@@ -17,6 +17,7 @@ internal sealed class PointerSpot
 {
     private const double Proximity = 17;
     private const int StampPixels = 72;
+    private const double EdgeFeather = 9;
     private static readonly Lazy<WriteableBitmap> DarkStamp = new(() => CreateStamp(true));
     private static readonly Lazy<WriteableBitmap> LightStamp = new(() => CreateStamp(false));
     private static readonly ConditionalWeakTable<Border, PointerSpot> Spots = new();
@@ -32,11 +33,45 @@ internal sealed class PointerSpot
     };
     private readonly TranslateTransform _offset = new();
     private readonly RectangleGeometry _clip = new();
+    private WriteableBitmap? _feathered;
+    private readonly byte[] _edgePixels = new byte[StampPixels * StampPixels * 4];
+    private (int X, int Y, int W, int H, bool Dark)? _lastFeather;
+
+    private ImageSource SpotlightImage(double x, double y, double width, double height, bool dark)
+    {
+        if (x >= EdgeFeather && y >= EdgeFeather &&
+            x + StampPixels <= width - EdgeFeather && y + StampPixels <= height - EdgeFeather)
+            return dark ? DarkStamp.Value : LightStamp.Value;
+
+        // Stop the reflection before its viewport clips. The alpha mask is rounded
+        // to a DIP and reused while stationary to avoid repainting the same pixels.
+        var key = ((int)Math.Round(x), (int)Math.Round(y), Math.Max(1, (int)Math.Round(width)),
+            Math.Max(1, (int)Math.Round(height)), dark);
+        if (_lastFeather != key)
+        {
+            _lastFeather = key;
+            _feathered ??= new WriteableBitmap(StampPixels, StampPixels);
+            PaintStamp(_edgePixels, dark, key.Item1, key.Item2, key.Item3, key.Item4);
+            WriteStamp(_feathered, _edgePixels);
+        }
+        return _feathered!;
+    }
+
+    internal static double EdgeGainForTest(double distance) =>
+        Math.Pow(Math.Clamp(distance / EdgeFeather, 0, 1), 1.6);
 
     private static WriteableBitmap CreateStamp(bool dark)
     {
         var image = new WriteableBitmap(StampPixels, StampPixels);
         var bytes = new byte[StampPixels * StampPixels * 4];
+        PaintStamp(bytes, dark);
+        WriteStamp(image, bytes);
+        return image;
+    }
+
+    private static void PaintStamp(byte[] bytes, bool dark, int xOffset = 0, int yOffset = 0,
+        int width = 0, int height = 0)
+    {
         for (var y = 0; y < StampPixels; y++)
         for (var x = 0; x < StampPixels; x++)
         {
@@ -44,15 +79,25 @@ internal sealed class PointerSpot
             var dy = (y + 0.5 - StampPixels * 0.5) / (StampPixels * 0.5);
             var distance = Math.Sqrt(dx * dx + dy * dy);
             var strength = Math.Pow(Math.Max(0, 1 - distance), 1.50);
+            if (width > 0 && height > 0)
+            {
+                var px = x + xOffset;
+                var py = y + yOffset;
+                var edge = Math.Min(Math.Min(px, width - 1 - px), Math.Min(py, height - 1 - py));
+                strength *= EdgeGainForTest(edge);
+            }
             var alpha = (byte)Math.Round(26 * strength);
             var neutral = (byte)(dark ? alpha : alpha * 30 / 255);
             var index = (y * StampPixels + x) * 4;
             bytes[index] = bytes[index + 1] = bytes[index + 2] = neutral;
             bytes[index + 3] = alpha;
         }
+    }
+
+    private static void WriteStamp(WriteableBitmap image, byte[] bytes)
+    {
         using (var pixels = image.PixelBuffer.AsStream()) pixels.Write(bytes, 0, bytes.Length);
         image.Invalidate();
-        return image;
     }
 
     internal static Border? LayerForSmoke(FrameworkElement target) =>
@@ -208,12 +253,12 @@ internal sealed class PointerSpot
         var outside = OutsideDistance(p, w, h);
         if (outside > 0 && (!allowProximity || outside >= Proximity)) return false;
         p = new Point(Math.Clamp(p.X, 0, w), Math.Clamp(p.Y, 0, h));
-        var stamp = _target.ActualTheme == ElementTheme.Dark ? DarkStamp.Value : LightStamp.Value;
-        if (!ReferenceEquals(_image.Source, stamp)) _image.Source = stamp;
         _clip.Rect = new Rect(0, 0, w, h);
         var edgeY = p.Y <= h / 2 ? 0 : h;
         _offset.X = p.X - StampPixels * 0.5;
         _offset.Y = p.Y * 0.87 + edgeY * 0.13 - StampPixels * 0.5;
+        var stamp = SpotlightImage(_offset.X, _offset.Y, w, h, _target.ActualTheme == ElementTheme.Dark);
+        if (!ReferenceEquals(_image.Source, stamp)) _image.Source = stamp;
         var step = 1 - outside / Proximity;
         _layer.Opacity = step * step * (3 - 2 * step);
         return true;
@@ -287,15 +332,15 @@ public sealed class SpotlightHook : DependencyObject
         {
             for (var node = VisualTreeHelper.GetParent(layer); node is not null; node = VisualTreeHelper.GetParent(node))
             {
-                if (node is FrameworkElement { Name: "ToolbarTabGroup" } group)
+                if (node is FrameworkElement { Name: "ToolbarTabGroup" or "TabStripContainer" } group)
                 {
-                    if (layer.Name == "ToolbarTabGroupGlow") PointerSpot.Attach(group, layer);
+                    if (layer.Name is "ToolbarTabGroupGlow" or "TabStripSpotGlow") PointerSpot.Attach(group, layer);
                     return; // The divider and both controls share a single uncut surface.
                 }
                 if (node is Microsoft.UI.Xaml.Controls.Primitives.ButtonBase button)
                 {
                     for (var parent = VisualTreeHelper.GetParent(button); parent is not null; parent = VisualTreeHelper.GetParent(parent))
-                        if (parent is FrameworkElement { Name: "ToolbarTabGroup" }) return;
+                        if (parent is FrameworkElement { Name: "ToolbarTabGroup" or "TabStripContainer" }) return;
                 }
                 if (node is Microsoft.UI.Xaml.Controls.Primitives.ButtonBase ||
                     node is FrameworkElement { Name: "AddressSuggestionRow" or "TabSpotTarget" })

@@ -62,7 +62,7 @@ public sealed partial class MainWindow
                 return false;
             }
 
-            if (IsSidebarVisible) SidebarPanel.Visibility = Visibility.Collapsed;
+            if (IsSidebarVisible) SetSidebarOpenWithMotion(false, animate: false);
             ShowReaderOverlay(tab, result, address);
             return true;
         }

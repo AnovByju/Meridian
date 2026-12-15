@@ -57,7 +57,7 @@ public sealed partial class MainWindow
     {
         var dark = AddressMenuTheme == ElementTheme.Dark;
         panel.RequestedTheme = AddressMenuTheme;
-        panel.CornerRadius = new CornerRadius(16);
+        panel.CornerRadius = new CornerRadius(19);
         panel.Padding = new Thickness(8, 8, 8, 8);
         panel.BorderThickness = new Thickness(1);
         var highContrast = false;
@@ -83,7 +83,7 @@ public sealed partial class MainWindow
         var width = AddressMenuWidth(AddressFieldBorder.ActualWidth, RootGrid.ActualWidth);
         var x = Math.Clamp(bar.X + (AddressFieldBorder.ActualWidth - width) / 2,
             8, Math.Max(8, RootGrid.ActualWidth - width - 8));
-        var y = bar.Y + AddressFieldBorder.ActualHeight + 6;
+        var y = bar.Y + AddressFieldBorder.ActualHeight + 4;
         return (x, y, width, Math.Max(42, Math.Min(398, RootGrid.ActualHeight - y - 8)));
     }
 
@@ -165,14 +165,14 @@ public sealed partial class MainWindow
                 {
                     ObserveOpticalPopup();
                     if (_opticalPopup is { IsOpen: true, Child: Border panel } &&
-                        panel.RequestedTheme == theme && panel.CornerRadius.Equals(new CornerRadius(16)) &&
+                        panel.RequestedTheme == theme && panel.CornerRadius.Equals(new CornerRadius(19)) &&
                         panel.BorderBrush is LinearGradientBrush && AddressMenuIsAligned)
                         return (true, true);
                     await Task.Delay(75);
                 }
                 var border = _opticalPopup?.Child as Border;
                 Diagnostics.Log("INFO", $"Address glass check: requested={theme}; actual={border?.RequestedTheme}; width={border?.ActualWidth:F0}; aligned={AddressMenuIsAligned}");
-                return (border is not null && border.RequestedTheme == theme && border.CornerRadius.Equals(new CornerRadius(16)), AddressMenuIsAligned);
+                return (border is not null && border.RequestedTheme == theme && border.CornerRadius.Equals(new CornerRadius(19)), AddressMenuIsAligned);
             }
             finally
             {

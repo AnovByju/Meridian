@@ -57,7 +57,7 @@ public sealed partial class MainWindow : Window
     internal FrameworkElement TooltipTestTarget => BackButton;
     internal bool IsDownloadsButtonVisible => DownloadsButton.Visibility == Visibility.Visible;
     internal bool IsExtensionsButtonVisible => ExtensionsButton.Visibility == Visibility.Visible;
-    internal bool IsSidebarVisible => SidebarPanel.Visibility == Visibility.Visible;
+    internal bool IsSidebarVisible => _sidebarTargetOpen;
     internal bool AddressBarHasBlueFocusHighlight =>
         AddressFieldBorder.BorderBrush is SolidColorBrush brush &&
         brush.Color.A == 255 && brush.Color.R == 74 && brush.Color.G == 144 && brush.Color.B == 255 &&
@@ -239,7 +239,8 @@ public sealed partial class MainWindow : Window
         {
             SidebarButton, BackButton, ForwardButton, ReloadStopButton, DownloadsButton,
             ShareButton, NewTabButton, TabOverviewButton, ProfileButton, SidebarCloseButton,
-            SidebarStartPageButton, SidebarHistoryButton, SidebarDownloadsButton, ExtensionsButton, SettingsButton
+            SidebarStartPageButton, SidebarHistoryButton, SidebarDownloadsButton, SidebarVerticalTabsButton,
+            PictureInPictureButton, ExtensionsButton, SettingsButton
         })
             MotionTokens.AttachGlassButtonFeedback(button, Store);
 
@@ -2113,28 +2114,15 @@ public sealed partial class MainWindow : Window
     private void DismissOnWebpageClick(BrowserTab tab)
     {
         if (!ReferenceEquals(ActiveTab, tab)) return;
-        if (IsSidebarVisible && !_appliedVerticalTabs)
-        {
-            RefreshBrowserMotion();
-            SidebarPanel.Visibility = Visibility.Collapsed;
-        }
+        if (IsSidebarVisible && !_appliedVerticalTabs) SetSidebarOpenWithMotion(false);
         if (IsTabOverviewOpen) SetTabOverviewOpen(false);
     }
 
     private void OnSidebarToggleClick(object sender, RoutedEventArgs e) => ToggleSidebar();
 
-    internal void ToggleSidebar()
-    {
-        RefreshBrowserMotion();
-        SidebarPanel.Visibility = IsSidebarVisible ? Visibility.Collapsed : Visibility.Visible;
-        RefreshOpticalSidebar();
-    }
+    internal void ToggleSidebar() => SetSidebarOpenWithMotion(!IsSidebarVisible);
 
-    private void OnSidebarCloseClick(object sender, RoutedEventArgs e)
-    {
-        RefreshBrowserMotion();
-        SidebarPanel.Visibility = Visibility.Collapsed;
-    }
+    private void OnSidebarCloseClick(object sender, RoutedEventArgs e) => SetSidebarOpenWithMotion(false);
 
     private async void OnSidebarStartPageClick(object sender, RoutedEventArgs e)
     {

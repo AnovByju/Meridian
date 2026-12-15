@@ -5,27 +5,31 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
-using Windows.UI;
 using Windows.UI.ViewManagement;
 
 namespace Meridian.Shell;
 
 public sealed partial class MainWindow
 {
-    private static readonly TimeSpan SidebarOpenMotion = TimeSpan.FromMilliseconds(156);
-    private static readonly TimeSpan SidebarCloseMotion = TimeSpan.FromMilliseconds(112);
+    private static readonly TimeSpan SidebarOpenMotion = TimeSpan.FromMilliseconds(168);
+    private static readonly TimeSpan SidebarCloseMotion = TimeSpan.FromMilliseconds(132);
     private static readonly TimeSpan AddressRevealMotion = TimeSpan.FromMilliseconds(76);
-    private static readonly TimeSpan NewTabRevealMotion = TimeSpan.FromMilliseconds(110);
-    private static readonly TimeSpan HistoryCueMotion = TimeSpan.FromMilliseconds(180);
+    private static readonly TimeSpan NewTabRevealMotion = TimeSpan.FromMilliseconds(108);
+    private static readonly TimeSpan ToolbarHistoryMotion = TimeSpan.FromMilliseconds(105);
+
     private readonly UISettings _browserMotionSystem = new();
     private readonly AccessibilitySettings _browserMotionAccessibility = new();
-    private bool? _sidebarMotionEnabled;
     private bool _browserMotionObserved;
+    private bool _sidebarTargetOpen;
+    private bool _sidebarExitKeepsLayout;
+    private long _sidebarMotionRevision;
+    private CompositionPropertySet? _sidebarPresentation;
+    private DispatcherTimer? _sidebarSettleTimer;
+    private long _sidebarSettleDeadline;
+    private UIElement? _addressRevealTarget;
     private long _newTabPointerTime = -1;
-    private Border? _historyMotionCue;
-    private FontIcon? _historyMotionArrow;
-    private DispatcherTimer? _historyMotionTimer;
 
+    private bool SidebarLayoutOpen => _sidebarTargetOpen || _sidebarExitKeepsLayout;
     private bool AllowsBrowserMotion() => !_isSelfTest && MotionTokens.ShouldAnimate(Store);
 
     private void InitializeBrowserMotion()
@@ -41,19 +45,12 @@ public sealed partial class MainWindow
             RefreshBrowserMotion();
         };
         RootGrid.Unloaded += (_, _) => StopBrowserMotionObservation();
-        TabStrip.SelectionChanged += (_, _) => ResetHistoryMotionCue();
         Closed += (_, _) => StopBrowserMotionObservation();
         Activated += (_, e) =>
         {
             if (e.WindowActivationState != WindowActivationState.Deactivated) RefreshBrowserMotion();
         };
-        SidebarButton.AddHandler(UIElement.PointerPressedEvent,
-            new PointerEventHandler((_, _) => RefreshBrowserMotion()), true);
-        SidebarButton.PreviewKeyDown += (_, _) => RefreshBrowserMotion();
-        SidebarPanel.SizeChanged += (_, e) =>
-        {
-            if (_sidebarMotionEnabled == true) SetSidebarMotionAnchor((float)e.NewSize.Height);
-        };
+        SidebarPanel.SizeChanged += (_, e) => SetSidebarMotionAnchor((float)e.NewSize.Height);
 
         NewTabButton.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) =>
         {
@@ -73,7 +70,8 @@ public sealed partial class MainWindow
             try { _browserMotionSystem.AnimationsEnabledChanged -= OnBrowserMotionSettingChanged; } catch { }
             try { _browserMotionAccessibility.HighContrastChanged -= OnBrowserMotionContrastChanged; } catch { }
         }
-        ResetHistoryMotionCue();
+        SettleSidebarPresentation();
+        if (_addressRevealTarget is { } panel) ResetAddressResultsMotion(panel);
     }
 
     private void OnBrowserMotionSettingChanged(UISettings _, UISettingsAnimationsEnabledChangedEventArgs args) =>
@@ -84,77 +82,156 @@ public sealed partial class MainWindow
 
     private void RefreshBrowserMotion()
     {
-        var enabled = AllowsBrowserMotion();
-        if (_sidebarMotionEnabled == enabled) return;
-        _sidebarMotionEnabled = enabled;
+        if (AllowsBrowserMotion()) return;
+        SettleSidebarPresentation();
+        if (_addressRevealTarget is { } panel) ResetAddressResultsMotion(panel);
+    }
+
+    private void SetSidebarOpenWithMotion(bool open, bool animate = true)
+    {
+        if (_sidebarTargetOpen == open)
+        {
+            if (!animate) SettleSidebarPresentation();
+            return;
+        }
+
+        // Keep near-term interactions tied to intent, not to the last rendered frame.
+        // In particular, closing releases the webpage's input before anything fades.
+        var physicallyVisible = SidebarPanel.Visibility == Visibility.Visible;
+        var useMotion = animate && SidebarPanel.XamlRoot is not null && AllowsBrowserMotion() &&
+            (open || physicallyVisible);
+        _sidebarTargetOpen = open;
+        _sidebarExitKeepsLayout = useMotion && !open && _appliedVerticalTabs;
+        SidebarPanel.IsHitTestVisible = open;
+        if (!open) ReturnSidebarFocus();
+        ++_sidebarMotionRevision;
+        _sidebarSettleTimer?.Stop();
+
+        if (!useMotion)
+        {
+            SettleSidebarPresentation();
+            RefreshOpticalSidebar();
+            return;
+        }
+
         try
         {
-            if (!enabled)
+            var presentation = GetSidebarPresentation();
+            SidebarPanel.Visibility = Visibility.Visible;
+            if (open) ApplyTabOrganization();
+            RefreshOpticalSidebar();
+            var duration = open ? SidebarOpenMotion : SidebarCloseMotion;
+            var revision = _sidebarMotionRevision;
+            var comp = presentation.Compositor;
+            var motion = comp.CreateScalarKeyFrameAnimation();
+            motion.Duration = duration;
+            motion.StopBehavior = AnimationStopBehavior.LeaveCurrentValue;
+            // StartingValue is the compositor's currently displayed phase, including
+            // an in-flight reveal or dismissal. Never snap to an endpoint on reversal.
+            motion.InsertExpressionKeyFrame(0, "this.StartingValue");
+            motion.InsertKeyFrame(1, open ? 1 : 0, MotionTokens.ChromeEase(comp));
+            var batch = comp.CreateScopedBatch(CompositionBatchTypes.Animation);
+            batch.Completed += (_, _) => DispatcherQueue.TryEnqueue(() =>
             {
-                ElementCompositionPreview.SetImplicitShowAnimation(SidebarPanel, null);
-                ElementCompositionPreview.SetImplicitHideAnimation(SidebarPanel, null);
-                var visual = ElementCompositionPreview.GetElementVisual(SidebarPanel);
-                visual.StopAnimation("Scale");
-                visual.StopAnimation("Opacity");
-                visual.Scale = Vector3.One;
-                visual.Opacity = 1;
-                if (_opticalPopup?.Child is UIElement panel) ResetAddressResultsMotion(panel);
-                ResetHistoryMotionCue();
-                return;
-            }
+                if (_sidebarMotionRevision == revision) SettleSidebarPresentation();
+            });
+            presentation.StartAnimation("Phase", motion);
+            batch.End();
 
-            SetSidebarMotionAnchor((float)SidebarPanel.ActualHeight);
-            var compositor = ElementCompositionPreview.GetElementVisual(SidebarPanel).Compositor;
-            ElementCompositionPreview.SetImplicitShowAnimation(SidebarPanel, SidebarMotion(compositor, true));
-            ElementCompositionPreview.SetImplicitHideAnimation(SidebarPanel, SidebarMotion(compositor, false));
+            // Minimized/occluded compositor targets may not report completion
+            // promptly. A guarded UI timer only settles final visibility; it
+            // never drives frames or delays logical visibility or hit testing.
+            if (_sidebarSettleTimer is null)
+            {
+                _sidebarSettleTimer = new DispatcherTimer();
+                _sidebarSettleTimer.Tick += (_, _) =>
+                {
+                    if (Environment.TickCount64 >= _sidebarSettleDeadline)
+                        SettleSidebarPresentation();
+                };
+            }
+            _sidebarSettleTimer.Interval = duration + TimeSpan.FromMilliseconds(115);
+            _sidebarSettleDeadline = Environment.TickCount64 + (long)_sidebarSettleTimer.Interval.TotalMilliseconds;
+            _sidebarSettleTimer.Start();
         }
-        catch { /* An unavailable composition layer must not affect native UI state. */ }
+        catch
+        {
+            SettleSidebarPresentation();
+            RefreshOpticalSidebar();
+        }
+    }
+
+    private CompositionPropertySet GetSidebarPresentation()
+    {
+        if (_sidebarPresentation is not null) return _sidebarPresentation;
+        var visual = ElementCompositionPreview.GetElementVisual(SidebarPanel);
+        var comp = visual.Compositor;
+        var presentation = comp.CreatePropertySet();
+        presentation.InsertScalar("Phase", SidebarPanel.Visibility == Visibility.Visible ? 1 : 0);
+        var opacity = comp.CreateExpressionAnimation("0.12 + 0.88 * motion.Phase");
+        opacity.SetReferenceParameter("motion", presentation);
+        var scale = comp.CreateExpressionAnimation("Vector3(0.923 + 0.077 * motion.Phase, 1, 1)");
+        scale.SetReferenceParameter("motion", presentation);
+        visual.StartAnimation("Opacity", opacity);
+        visual.StartAnimation("Scale", scale);
+        _sidebarPresentation = presentation;
+        SetSidebarMotionAnchor((float)SidebarPanel.ActualHeight);
+        return presentation;
     }
 
     private void SetSidebarMotionAnchor(float height)
     {
+        if (_sidebarPresentation is null) return;
         try
         {
-            ElementCompositionPreview.GetElementVisual(SidebarPanel).CenterPoint = new Vector3(0, height / 2, 0);
+            ElementCompositionPreview.GetElementVisual(SidebarPanel).CenterPoint = new Vector3(0, height * 0.5f, 0);
         }
         catch { }
     }
 
-    private static CompositionAnimationGroup SidebarMotion(Compositor compositor, bool open)
+    private void SettleSidebarPresentation()
     {
-        var duration = open ? SidebarOpenMotion : SidebarCloseMotion;
-        var ease = MotionEase(compositor);
-        var folded = new Vector3(0.965f, 0.996f, 1);
-        var opacity = compositor.CreateScalarKeyFrameAnimation();
-        opacity.Target = "Opacity";
-        opacity.Duration = duration;
-        opacity.StopBehavior = AnimationStopBehavior.SetToInitialValue;
-        var scale = compositor.CreateVector3KeyFrameAnimation();
-        scale.Target = "Scale";
-        scale.Duration = duration;
-        scale.StopBehavior = AnimationStopBehavior.SetToInitialValue;
-        if (open)
+        ++_sidebarMotionRevision;
+        _sidebarSettleTimer?.Stop();
+        _sidebarExitKeepsLayout = false;
+        try
         {
-            opacity.InsertKeyFrame(0, 0.82f);
-            scale.InsertKeyFrame(0, folded);
+            if (_sidebarPresentation is { } presentation)
+            {
+                presentation.StopAnimation("Phase");
+                presentation.InsertScalar("Phase", _sidebarTargetOpen ? 1 : 0);
+            }
         }
-        opacity.InsertKeyFrame(1, open ? 1 : 0, ease);
-        scale.InsertKeyFrame(1, open ? Vector3.One : folded, ease);
-        var group = compositor.CreateAnimationGroup();
-        group.Add(opacity);
-        group.Add(scale);
-        return group;
+        catch { /* Native state is still set below. */ }
+        SidebarPanel.IsHitTestVisible = _sidebarTargetOpen;
+        SidebarPanel.Visibility = _sidebarTargetOpen ? Visibility.Visible : Visibility.Collapsed;
+        ApplyTabOrganization();
+    }
+
+    private void ReturnSidebarFocus()
+    {
+        if (RootGrid.XamlRoot is not { } root || FocusManager.GetFocusedElement(root) is not DependencyObject focused) return;
+        for (DependencyObject? parent = focused; parent is not null; parent = VisualTreeHelper.GetParent(parent))
+        {
+            if (!ReferenceEquals(parent, SidebarPanel)) continue;
+            SidebarButton.Focus(FocusState.Programmatic);
+            break;
+        }
     }
 
     private void RevealAddressResults(UIElement panel)
     {
-        if (AllowsBrowserMotion()) RevealChromeOpacity(panel, 0.88f, AddressRevealMotion);
+        // Only a new opening can reveal. Changes in result count, scrolling,
+        // and keyboard selection don't replay presentation motion.
+        if (ReferenceEquals(_addressRevealTarget, panel)) return;
+        _addressRevealTarget = panel;
+        if (AllowsBrowserMotion()) MotionTokens.RevealChromeOpacity(panel, 0.91f, AddressRevealMotion);
     }
 
-    private static void ResetAddressResultsMotion(UIElement panel)
+    private void ResetAddressResultsMotion(UIElement panel)
     {
-        try { ElementCompositionPreview.GetElementVisual(panel).StopAnimation("Opacity"); }
-        catch { }
+        if (ReferenceEquals(_addressRevealTarget, panel)) _addressRevealTarget = null;
+        MotionTokens.StopChromeOpacity(panel);
     }
 
     private async Task OpenProfileNewTabWithMotionAsync()
@@ -165,13 +242,13 @@ public sealed partial class MainWindow
         var tab = await OpenProfileNewTabAsync();
         if (!pointerClick || !AllowsBrowserMotion() || !ReferenceEquals(tab, ActiveTab)) return;
 
-        // A newly realized tab may need the next layout pass. Selection and
-        // address focus are already complete; neither waits for this feedback.
+        // Animate only the new tab's realized shell. Never flash the plus button
+        // again after creation or delay selection, typing, or address focus.
         DispatcherQueue.TryEnqueue(() =>
         {
             if (!AllowsBrowserMotion() || !ReferenceEquals(tab, ActiveTab)) return;
-            var item = TabStrip.ContainerFromItem(tab) as UIElement;
-            RevealChromeOpacity(item ?? NewTabButton, 0.82f, NewTabRevealMotion);
+            if (TabStrip.ContainerFromItem(tab) is UIElement item)
+                MotionTokens.RevealChromeOpacity(item, 0.90f, NewTabRevealMotion);
         });
     }
 
@@ -181,88 +258,13 @@ public sealed partial class MainWindow
             !(forward ? tab.Engine.State.CanGoForward : tab.Engine.State.CanGoBack)) return false;
         if (forward) tab.Engine.GoForward();
         else tab.Engine.GoBack();
-        if (AllowsBrowserMotion() && !IsTabOverviewOpen && _readerOverlay is null)
-            ShowHistoryMotionCue(forward);
+
+        // Feedback stays on the directional actuator. Never cover/move live
+        // webpage content, add synthetic progress, or delay navigation.
+        var control = forward ? ForwardButton : BackButton;
+        if (AllowsBrowserMotion() && control.Visibility == Visibility.Visible && control.IsEnabled &&
+            !_isFullScreen && !IsTabOverviewOpen && _readerOverlay is null)
+            MotionTokens.RevealChromeOpacity(control, 0.88f, ToolbarHistoryMotion);
         return true;
     }
-
-    private void ShowHistoryMotionCue(bool forward)
-    {
-        try
-        {
-            if (_historyMotionCue is null)
-            {
-                _historyMotionArrow = new FontIcon
-                {
-                    FontSize = 16,
-                    Foreground = new SolidColorBrush(Color.FromArgb(255, 255, 255, 255))
-                };
-                _historyMotionCue = new Border
-                {
-                    Width = 34,
-                    Height = 34,
-                    CornerRadius = new CornerRadius(17),
-                    Margin = new Thickness(9, 0, 9, 0),
-                    VerticalAlignment = VerticalAlignment.Center,
-                    IsHitTestVisible = false,
-                    Background = new SolidColorBrush(Color.FromArgb(235, 30, 36, 48)),
-                    BorderBrush = new SolidColorBrush(Color.FromArgb(125, 255, 255, 255)),
-                    BorderThickness = new Thickness(1),
-                    Child = _historyMotionArrow,
-                    Visibility = Visibility.Collapsed
-                };
-                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(_historyMotionCue,
-                    Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
-                var webIndex = RootGrid.Children.IndexOf(WebViewHost);
-                RootGrid.Children.Insert(Math.Max(0, webIndex + 1), _historyMotionCue);
-                _historyMotionTimer = new DispatcherTimer { Interval = HistoryCueMotion };
-                _historyMotionTimer.Tick += (_, _) => ResetHistoryMotionCue();
-            }
-
-            ResetHistoryMotionCue();
-            var cue = _historyMotionCue;
-            Grid.SetRow(cue, Math.Max(0, RootGrid.RowDefinitions.Count - 1));
-            cue.HorizontalAlignment = forward ? HorizontalAlignment.Right : HorizontalAlignment.Left;
-            _historyMotionArrow!.Glyph = forward ? "\uE76C" : "\uE76B";
-            cue.Visibility = Visibility.Visible;
-            var visual = ElementCompositionPreview.GetElementVisual(cue);
-            var comp = visual.Compositor;
-            var fade = comp.CreateScalarKeyFrameAnimation();
-            fade.Duration = HistoryCueMotion;
-            fade.StopBehavior = AnimationStopBehavior.SetToInitialValue;
-            fade.InsertKeyFrame(0, 0.87f);
-            fade.InsertKeyFrame(0.36f, 0.87f);
-            fade.InsertKeyFrame(1, 0, MotionEase(comp));
-            visual.StartAnimation("Opacity", fade);
-            _historyMotionTimer!.Start();
-        }
-        catch { ResetHistoryMotionCue(); }
-    }
-
-    private void ResetHistoryMotionCue()
-    {
-        _historyMotionTimer?.Stop();
-        if (_historyMotionCue is not { } cue) return;
-        cue.Visibility = Visibility.Collapsed;
-        ResetAddressResultsMotion(cue);
-    }
-
-    private static void RevealChromeOpacity(UIElement target, float start, TimeSpan duration)
-    {
-        try
-        {
-            var visual = ElementCompositionPreview.GetElementVisual(target);
-            var comp = visual.Compositor;
-            var animation = comp.CreateScalarKeyFrameAnimation();
-            animation.Duration = duration;
-            animation.StopBehavior = AnimationStopBehavior.SetToInitialValue;
-            animation.InsertKeyFrame(0, start);
-            animation.InsertKeyFrame(1, 1, MotionEase(comp));
-            visual.StartAnimation("Opacity", animation);
-        }
-        catch { }
-    }
-
-    private static CompositionEasingFunction MotionEase(Compositor compositor) =>
-        compositor.CreateCubicBezierEasingFunction(new Vector2(0.18f, 0.78f), new Vector2(0.34f, 1));
 }

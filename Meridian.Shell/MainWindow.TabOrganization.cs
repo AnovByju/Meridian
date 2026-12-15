@@ -94,7 +94,7 @@ public sealed partial class MainWindow
 
         // The existing sidebar owns vertical tabs. Closing it exposes the horizontal fallback.
         var vertical = Store.GetBoolSetting(VerticalTabSetting, false) &&
-            IsSidebarVisible && RootGrid.ActualWidth >= 560;
+            SidebarLayoutOpen && RootGrid.ActualWidth >= 560;
         if (_appliedVerticalTabs == vertical) return;
         _appliedVerticalTabs = vertical;
 

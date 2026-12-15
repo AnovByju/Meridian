@@ -31,55 +31,42 @@ internal static class MotionTokens
         catch { return false; }
     }
 
+    internal static CompositionEasingFunction ChromeEase(Compositor compositor) =>
+        compositor.CreateCubicBezierEasingFunction(new Vector2(0.18f, 0.73f), new Vector2(0.31f, 1));
+
     public static void AttachGlassButtonFeedback(ButtonBase button, LocalDataStore? store = null)
     {
-        const float hoveredScale = 1.012f;
-        const float pressedScale = 0.975f;
-        var hovered = false;
+        const float pressedScale = 0.981f;
+        var pressTime = TimeSpan.FromMilliseconds(66);
+        var releaseTime = TimeSpan.FromMilliseconds(101);
         uint? pressedPointer = null;
 
-        button.PointerEntered += (_, e) =>
-        {
-            if (e.Pointer.PointerDeviceType == PointerDeviceType.Touch) return;
-            hovered = true;
-            if (pressedPointer is null && button.IsEnabled)
-                AnimateCenteredScale(button, hoveredScale, Fast, store);
-        };
-        button.PointerExited += (_, _) =>
-        {
-            hovered = false;
-            if (pressedPointer is null)
-                AnimateCenteredScale(button, 1, Fast, store);
-        };
-        // ButtonBase handles these routed events; observe them without changing capture or clicks.
+        // Keep the existing native hover, focus, and pressed states. A tiny
+        // compression belongs only to a real press, never to pointer proximity.
         button.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) =>
         {
             if (!button.IsEnabled || pressedPointer is not null ||
                 !e.GetCurrentPoint(button).Properties.IsLeftButtonPressed) return;
             pressedPointer = e.Pointer.PointerId;
-            AnimateCenteredScale(button, pressedScale, TimeSpan.FromMilliseconds(85), store);
+            AnimateCenteredScale(button, pressedScale, pressTime, store);
         }), true);
         button.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, e) =>
-        {
-            if (pressedPointer != e.Pointer.PointerId) return;
-            pressedPointer = null;
-            AnimateCenteredScale(button, hovered ? hoveredScale : 1, Fast, store);
-        }), true);
-        button.PointerCanceled += (_, e) => ResetPress(e);
-        button.PointerCaptureLost += (_, e) => ResetPress(e);
+            ResetPress(e.Pointer.PointerId)), true);
+        button.PointerExited += (_, e) => ResetPress(e.Pointer.PointerId);
+        button.PointerCanceled += (_, e) => ResetPress(e.Pointer.PointerId);
+        button.PointerCaptureLost += (_, e) => ResetPress(e.Pointer.PointerId);
         button.IsEnabledChanged += (_, _) =>
         {
             if (button.IsEnabled) return;
-            hovered = false;
             pressedPointer = null;
             AnimateCenteredScale(button, 1, TimeSpan.Zero, store);
         };
 
-        void ResetPress(PointerRoutedEventArgs e)
+        void ResetPress(uint pointer)
         {
-            if (pressedPointer != e.Pointer.PointerId) return;
+            if (pressedPointer != pointer) return;
             pressedPointer = null;
-            AnimateCenteredScale(button, hovered ? hoveredScale : 1, Fast, store);
+            AnimateCenteredScale(button, 1, releaseTime, store);
         }
     }
 
@@ -99,12 +86,34 @@ internal static class MotionTokens
             visual.CenterPoint = new Vector3((float)element.ActualWidth / 2, (float)element.ActualHeight / 2, 0);
             var comp = visual.Compositor;
             var animation = comp.CreateVector3KeyFrameAnimation();
-            var ease = comp.CreateCubicBezierEasingFunction(new Vector2(0.22f, 1), new Vector2(0.36f, 1));
-            animation.InsertKeyFrame(1, new Vector3(target, target, 1), ease);
+            animation.InsertExpressionKeyFrame(0, "this.StartingValue");
+            animation.InsertKeyFrame(1, new Vector3(target, target, 1), ChromeEase(comp));
             animation.Duration = duration;
             visual.StartAnimation("Scale", animation);
         }
         catch { /* Composition feedback is optional; leave the native control usable. */ }
+    }
+
+    internal static void RevealChromeOpacity(UIElement target, float start, TimeSpan duration)
+    {
+        try
+        {
+            var visual = ElementCompositionPreview.GetElementVisual(target);
+            var comp = visual.Compositor;
+            var animation = comp.CreateScalarKeyFrameAnimation();
+            animation.Duration = duration;
+            animation.StopBehavior = AnimationStopBehavior.SetToInitialValue;
+            animation.InsertKeyFrame(0, start);
+            animation.InsertKeyFrame(1, 1, ChromeEase(comp));
+            visual.StartAnimation("Opacity", animation);
+        }
+        catch { }
+    }
+
+    internal static void StopChromeOpacity(UIElement target)
+    {
+        try { ElementCompositionPreview.GetElementVisual(target).StopAnimation("Opacity"); }
+        catch { }
     }
 
     public static void EnableImplicitOffsetAndScale(UIElement element, LocalDataStore? store = null)

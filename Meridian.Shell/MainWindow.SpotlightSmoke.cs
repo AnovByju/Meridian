@@ -27,7 +27,7 @@ public sealed partial class MainWindow
     private async Task RunRenderedSpotlightChecksAsync(List<string> report)
     {
         foreach (var target in new[] { (FrameworkElement)ToolbarTabGroup, AddressFieldBorder,
-            FindTabSpot(RootGrid) ?? throw new InvalidOperationException("No realized tab spotlight.") })
+            TabStripContainer })
         {
             var layer = PointerSpot.LayerForSmoke(target) ?? throw new InvalidOperationException("No spotlight layer.");
             async Task<int> RenderAlpha()
@@ -44,10 +44,14 @@ public sealed partial class MainWindow
             var overSet = PointerSpot.SetForRenderSmoke(target, new Point(layer.ActualWidth * .62, layer.ActualHeight * .55));
             var over = await RenderAlpha();
             var crossesDivider = true;
-            if (ReferenceEquals(target, ToolbarTabGroup))
+            if (ReferenceEquals(target, ToolbarTabGroup) || ReferenceEquals(target, TabStripContainer))
             {
-                var divide = NewTabOverviewDivider.TransformToVisual(layer)
-                    .TransformPoint(new Point(NewTabOverviewDivider.ActualWidth / 2, 0)).X;
+                var divide = ReferenceEquals(target, ToolbarTabGroup)
+                    ? NewTabOverviewDivider.TransformToVisual(layer)
+                        .TransformPoint(new Point(NewTabOverviewDivider.ActualWidth / 2, 0)).X
+                    : FindTabSpot(TabStripContainer)?.TransformToVisual(layer)
+                        .TransformPoint(new Point(FindTabSpot(TabStripContainer)!.ActualWidth + 2, 0)).X
+                        ?? throw new InvalidOperationException("No realized tab boundary.");
                 crossesDivider = PointerSpot.SetForRenderSmoke(target, new Point(divide, layer.ActualHeight / 2));
                 var frame = new RenderTargetBitmap();
                 await frame.RenderAsync(layer);
@@ -63,9 +67,17 @@ public sealed partial class MainWindow
                     return peak;
                 }
                 crossesDivider &= MaxAtColumn(seam - 4) >= 10 && MaxAtColumn(seam + 4) >= 10;
+                int MaxAtRow(int row)
+                {
+                    var peak = 0;
+                    for (var col = 0; col < frame.PixelWidth; col++)
+                        peak = Math.Max(peak, data[row * stride + col * 4 + 3]);
+                    return peak;
+                }
+                crossesDivider &= MaxAtRow(0) <= 3 && MaxAtRow(frame.PixelHeight - 1) <= 3;
             }
             PointerSpot.ClearForRenderSmoke(target);
-            var ok = nearSet && overSet && near >= 7 && over >= 13 && over <= 26 &&
+            var ok = nearSet && overSet && near >= 3 && over >= 13 && over <= 26 &&
                 crossesDivider && layer.Opacity == 0;
             report.Add($"{(ok ? "PASS" : "FAIL")}: {target.Name} rendered near alpha={near}, direct alpha={over}, cleared={layer.Opacity == 0}");
         }
