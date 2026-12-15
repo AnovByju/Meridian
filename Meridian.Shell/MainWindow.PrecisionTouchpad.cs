@@ -12,27 +12,30 @@ public sealed partial class MainWindow
     private PrecisionTouchpadOverview? _precisionOverview;
     private DispatcherTimer? _precisionBridgeTimer;
     private int _precisionBridgeChecks;
-    internal bool PrecisionTouchpadOverviewAttachedForTest => _precisionOverview?.IsEnabled == true;
+    private bool _precisionPinchEnabled, _precisionHistorySwipeEnabled;
+    internal bool PrecisionTouchpadOverviewAttachedForTest => _precisionPinchEnabled && _precisionOverview?.IsEnabled == true;
 
     internal void RefreshPrecisionTouchpadOverview()
     {
         // Preview opt-in until the native path has been exercised on real hardware.
         const string setting = "precision_touchpad_overview";
-        var enabled = string.IsNullOrEmpty(Store.GetSetting(setting))
+        _precisionPinchEnabled = string.IsNullOrEmpty(Store.GetSetting(setting))
             ? Environment.GetCommandLineArgs().Contains("--precision-touchpad-overview", StringComparer.OrdinalIgnoreCase)
             : Store.GetBoolSetting(setting, false);
-        if (!enabled)
+        _precisionHistorySwipeEnabled = Store.GetBoolSetting("precision_touchpad_history_swipe", true);
+        if (!_precisionPinchEnabled && !_precisionHistorySwipeEnabled)
         {
             _precisionBridgeTimer?.Stop();
-            UpdateWebViewPinchZoom(enabled: true);
             if (_precisionOverview?.Detach() == true)
                 _precisionOverview = null;
+            UpdateWebViewTouchpadRoutes();
             return;
         }
 
         _precisionOverview ??= PrecisionTouchpadOverview.TryAttach(
-            WinRT.Interop.WindowNative.GetWindowHandle(this), TouchpadOverviewTarget, QueueTouchpadOverview);
-        UpdateWebViewPinchZoom(enabled: _precisionOverview?.IsEnabled != true);
+            WinRT.Interop.WindowNative.GetWindowHandle(this), TouchpadOverviewTarget, QueueTouchpadOverview,
+            PrepareHistorySwipe, () => _precisionPinchEnabled);
+        UpdateWebViewTouchpadRoutes();
         if (_precisionOverview is null)
             return;
 
@@ -78,17 +81,29 @@ public sealed partial class MainWindow
             _precisionBridgeTimer.Start();
     }
 
-    private void UpdateWebViewPinchZoom(bool enabled)
+    private void UpdateWebViewTouchpadRoutes()
     {
+        var attached = _precisionOverview?.IsEnabled == true;
+        var nativePinch = !(_precisionPinchEnabled && attached);
+        var history = !_precisionHistorySwipeEnabled ? HistorySwipeRoute.Disabled :
+            attached ? HistorySwipeRoute.Meridian : HistorySwipeRoute.Native;
         if (_registry.Get(WebView2EngineFactory.Id) is WebView2EngineFactory factory)
-            factory.PagePinchZoomEnabled = enabled;
+        {
+            factory.PagePinchZoomEnabled = nativePinch;
+            factory.HistorySwipeMode = history;
+        }
         foreach (var tab in Tabs)
             if (tab.Engine is WebView2TabEngine webView)
-                webView.PagePinchZoomEnabled = enabled;
+            {
+                if (webView.PagePinchZoomEnabled != nativePinch)
+                    webView.PagePinchZoomEnabled = nativePinch;
+                webView.SetHistorySwipeRoute(history);
+            }
     }
 
     private TouchpadOverviewMode TouchpadOverviewTarget(int screenX, int screenY)
     {
+        if (!_precisionPinchEnabled) return TouchpadOverviewMode.None;
         var point = new PrecisionTouchpadOverview.NativePoint { X = screenX, Y = screenY };
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         if (RootGrid.XamlRoot is not { RasterizationScale: > 0 } root ||
@@ -116,6 +131,7 @@ public sealed partial class MainWindow
     {
         DispatcherQueue.TryEnqueue(() =>
         {
+            if (!_precisionPinchEnabled) return;
             if (mode == TouchpadOverviewMode.Open && Tabs.Count > 0 &&
                 !IsTabOverviewOpen)
             {
@@ -167,27 +183,36 @@ internal sealed class PrecisionTouchpadOverview
     private bool _reportedNativeTouchpadFrame;
     private bool _reportedTranslatedPinch;
     internal bool IsEnabled => _enabled;
-    internal bool CanUseWebViewPinch => _enabled && GetForegroundWindow() == _hwnd &&
+    private readonly Func<bool> _pinchEnabled;
+    internal bool CanUseWebViewPinch => _pinchEnabled() && _enabled && GetForegroundWindow() == _hwnd &&
         (GetAsyncKeyState(VirtualControl) & 0x8000) == 0 && WindowsPinchEnabled();
 
+    internal bool CanUseHistorySwipeNow => _enabled && GetForegroundWindow() == _hwnd &&
+        (GetAsyncKeyState(VirtualControl) & 0x8000) == 0 && (GetAsyncKeyState(0x10) & 0x8000) == 0 &&
+        (GetAsyncKeyState(0x12) & 0x8000) == 0;
+
     private PrecisionTouchpadOverview(nint hwnd, RegisterWindow register, ReadFrame readFrame,
-        Func<int, int, TouchpadOverviewMode> target, Action<TouchpadOverviewMode> dispatch)
+        Func<int, int, TouchpadOverviewMode> target, Action<TouchpadOverviewMode> dispatch,
+        Func<int, int, Action<HistorySwipeDirection>?> historyTarget, Func<bool> pinchEnabled)
     {
         _hwnd = hwnd;
         _register = register;
         _readFrame = readFrame;
         _target = target;
         _dispatch = dispatch;
+        _pinchEnabled = pinchEnabled;
         _callback = WindowProc;
         _rawContacts = new PrecisionRawHidInput(hwnd,
             () => _enabled && GetForegroundWindow() == _hwnd && GetCursorPos(out var pointer) &&
                 WindowsPinchEnabled() && (GetAsyncKeyState(VirtualControl) & 0x8000) == 0
                 ? _target(pointer.X, pointer.Y) : TouchpadOverviewMode.None,
-            _dispatch);
+            _dispatch,
+            () => CanUseHistorySwipeNow && GetCursorPos(out var cursor)
+                ? historyTarget(cursor.X, cursor.Y) : null);
     }
 
     internal static PrecisionTouchpadOverview? TryAttach(nint hwnd, Func<int, int, TouchpadOverviewMode> target,
-        Action<TouchpadOverviewMode> dispatch)
+        Action<TouchpadOverviewMode> dispatch, Func<int, int, Action<HistorySwipeDirection>?> historyTarget, Func<bool> pinchEnabled)
     {
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000) || hwnd == 0)
             return null;
@@ -204,7 +229,7 @@ internal sealed class PrecisionTouchpadOverview
 
             var feature = new PrecisionTouchpadOverview(hwnd,
                 Marshal.GetDelegateForFunctionPointer<RegisterWindow>(register),
-                Marshal.GetDelegateForFunctionPointer<ReadFrame>(readFrame), target, dispatch);
+                Marshal.GetDelegateForFunctionPointer<ReadFrame>(readFrame), target, dispatch, historyTarget, pinchEnabled);
             if (!feature.AttachWindow(hwnd))
                 return null;
 

@@ -66,7 +66,8 @@ public partial class App : Application
                      cmd.Contains("--perf", StringComparer.OrdinalIgnoreCase) ||
                      cmd.Contains("--startup-smoke", StringComparer.OrdinalIgnoreCase) ||
                      cmd.Contains("--profiles-smoke", StringComparer.OrdinalIgnoreCase) ||
-                     cmd.Contains("--adguard-smoke", StringComparer.OrdinalIgnoreCase);
+                     cmd.Contains("--adguard-smoke", StringComparer.OrdinalIgnoreCase) ||
+                     cmd.Contains("--reader-smoke", StringComparer.OrdinalIgnoreCase);
 
         if (!isTest)
         {
@@ -95,6 +96,8 @@ public partial class App : Application
                 _ = RunAndExitAsync(() => ProfilesSmokeRunner.RunAsync(mainWindow));
             else if (cmd.Contains("--adguard-smoke", StringComparer.OrdinalIgnoreCase))
                 _ = RunAndExitAsync(() => AdGuardSmokeRunner.RunAsync(mainWindow));
+            else if (cmd.Contains("--reader-smoke", StringComparer.OrdinalIgnoreCase))
+                _ = RunAndExitAsync(() => ReaderViewSmokeRunner.RunAsync(mainWindow));
             else if (TryParseLaunchUrl(cmd, out var launchUri))
                 _ = mainWindow.OpenTabAsync(launchUri, activate: true);
         }

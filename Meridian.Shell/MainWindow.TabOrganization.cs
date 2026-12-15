@@ -1,0 +1,282 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Windows.UI;
+
+namespace Meridian.Shell;
+
+public sealed partial class MainWindow
+{
+    private const double VerticalTabRailWidth = 238;
+    private const string VerticalTabSetting = "vertical_tabs";
+    private bool _tabOrganizationInitialized;
+    private bool _appliedVerticalTabs;
+    private bool _tabOrganizationDialogOpen;
+
+    internal void SetVerticalTabs(bool enabled)
+    {
+        if (Store.GetBoolSetting(VerticalTabSetting, false) != enabled)
+            Store.SetSetting(VerticalTabSetting, enabled ? "1" : "0");
+        ApplyTabOrganization();
+    }
+
+    private void OnTabOrganizationLoaded(object sender, RoutedEventArgs e)
+    {
+        if (!_tabOrganizationInitialized)
+        {
+            _tabOrganizationInitialized = true;
+            RootGrid.SizeChanged += (_, _) => ApplyTabOrganization();
+        }
+        ApplyTabOrganization();
+    }
+
+    internal void RestoreOrganizationAfterWindowSession()
+    {
+        ApplyTabOrganization();
+        UpdateTabWidths();
+    }
+
+    private void OnToggleVerticalTabsClick(object sender, RoutedEventArgs e) =>
+        SetVerticalTabs(!Store.GetBoolSetting(VerticalTabSetting, false));
+
+    private void ApplyTabOrganization()
+    {
+        if (!_tabOrganizationInitialized) return;
+
+        // Keep compact windows usable without changing the saved direction.
+        var vertical = Store.GetBoolSetting(VerticalTabSetting, false) && RootGrid.ActualWidth >= 560;
+        if (_appliedVerticalTabs == vertical) return;
+        _appliedVerticalTabs = vertical;
+
+        var panelResource = vertical ? "VerticalTabItemsPanel" : "HorizontalTabItemsPanel";
+        TabStrip.ItemsPanel = (ItemsPanelTemplate)TabStrip.Resources[panelResource];
+        Grid.SetRow(TabStripContainer, vertical ? 4 : 1);
+        TabStripContainer.Width = vertical ? VerticalTabRailWidth : double.NaN;
+        TabStripContainer.Height = vertical ? double.NaN : 38;
+        TabStripContainer.HorizontalAlignment = vertical ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
+        TabStripContainer.Margin = vertical ? new Thickness(10, 4, 0, 10) : new Thickness(12, 2, 12, 4);
+        TabStripContainer.Padding = vertical ? new Thickness(6, 4, 6, 4) : new Thickness(3, 2, 3, 2);
+        TabStrip.Height = vertical ? double.NaN : 34;
+        VerticalTabRail.Visibility = vertical ? Visibility.Visible : Visibility.Collapsed;
+        ScrollViewer.SetHorizontalScrollMode(TabStrip, vertical ? ScrollMode.Disabled : ScrollMode.Auto);
+        ScrollViewer.SetHorizontalScrollBarVisibility(TabStrip,
+            vertical ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Hidden);
+        ScrollViewer.SetVerticalScrollMode(TabStrip, vertical ? ScrollMode.Auto : ScrollMode.Disabled);
+        ScrollViewer.SetVerticalScrollBarVisibility(TabStrip,
+            vertical ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled);
+        UpdateTabStripVisibility();
+        UpdateTabWidths();
+    }
+
+    private void UpdateVerticalTabViewport(Visibility tabsVisibility)
+    {
+        WebViewHost.Margin = _appliedVerticalTabs && tabsVisibility == Visibility.Visible
+            ? new Thickness(VerticalTabRailWidth + 20, 0, 0, 0)
+            : new Thickness(0);
+    }
+
+    private async void OnEditTabGroupClick(object sender, RoutedEventArgs e)
+    {
+        if (_tabOrganizationDialogOpen || sender is not FrameworkElement { Tag: BrowserTab tab } ||
+            !Tabs.Contains(tab) || RootGrid.XamlRoot is null)
+            return;
+
+        _tabOrganizationDialogOpen = true;
+        try
+        {
+            var available = Tabs.Select(t => t.TabGroupName)
+                .Where(name => name.Length != 0)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Order(StringComparer.OrdinalIgnoreCase);
+            var groups = new ComboBox
+            {
+                Header = "Group",
+                HorizontalAlignment = HorizontalAlignment.Stretch
+            };
+            groups.Items.Add(new ComboBoxItem { Content = "No group", Tag = "" });
+            groups.SelectedIndex = 0;
+            foreach (var group in available)
+            {
+                var item = new ComboBoxItem { Content = group, Tag = group };
+                groups.Items.Add(item);
+                if (string.Equals(group, tab.TabGroupName, StringComparison.OrdinalIgnoreCase))
+                    groups.SelectedItem = item;
+            }
+
+            var nameBox = new TextBox
+            {
+                Header = "Or create a group",
+                PlaceholderText = "Group name",
+                MaxLength = 48
+            };
+            var fields = new StackPanel { Spacing = 12 };
+            fields.Children.Add(groups);
+            fields.Children.Add(nameBox);
+            var dialog = new ContentDialog
+            {
+                Title = "Tab Group",
+                Content = fields,
+                PrimaryButtonText = "Save",
+                CloseButtonText = "Cancel",
+                DefaultButton = ContentDialogButton.Primary,
+                XamlRoot = RootGrid.XamlRoot
+            };
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary || !Tabs.Contains(tab))
+                return;
+
+            var entered = BrowserTab.NormalizeTabGroupName(nameBox.Text);
+            var target = entered.Length != 0 ? entered : (groups.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
+            AssignTabGroup(tab, target);
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log("INFO", $"Tab group dialog unavailable: {ex.GetType().Name}");
+        }
+        finally { _tabOrganizationDialogOpen = false; }
+    }
+
+    private async void OnRenameTabGroupClick(object sender, RoutedEventArgs e)
+    {
+        if (_tabOrganizationDialogOpen || sender is not FrameworkElement { Tag: BrowserTab anchor } ||
+            anchor.TabGroupName.Length == 0 || !Tabs.Contains(anchor) || RootGrid.XamlRoot is null)
+            return;
+
+        var existing = anchor.TabGroupName;
+        _tabOrganizationDialogOpen = true;
+        try
+        {
+            var input = new TextBox { Text = existing, MaxLength = 48, PlaceholderText = "Group name" };
+            var dialog = new ContentDialog
+            {
+                Title = "Rename Tab Group",
+                Content = input,
+                PrimaryButtonText = "Rename",
+                CloseButtonText = "Cancel",
+                DefaultButton = ContentDialogButton.Primary,
+                XamlRoot = RootGrid.XamlRoot
+            };
+            dialog.PrimaryButtonClick += (_, args) => args.Cancel = BrowserTab.NormalizeTabGroupName(input.Text).Length == 0;
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+            var requested = BrowserTab.NormalizeTabGroupName(input.Text);
+            var matching = Tabs.FirstOrDefault(t => !string.Equals(t.TabGroupName, existing, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(t.TabGroupName, requested, StringComparison.OrdinalIgnoreCase));
+            foreach (var tab in Tabs.Where(t => string.Equals(t.TabGroupName, existing, StringComparison.OrdinalIgnoreCase)))
+                tab.TabGroupName = matching?.TabGroupName ?? requested;
+            SaveCurrentSession();
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log("INFO", $"Rename tab group dialog unavailable: {ex.GetType().Name}");
+        }
+        finally { _tabOrganizationDialogOpen = false; }
+    }
+
+    private void AssignTabGroup(BrowserTab tab, string name)
+    {
+        name = BrowserTab.NormalizeTabGroupName(name);
+        if (!Tabs.Contains(tab) || string.Equals(tab.TabGroupName, name, StringComparison.Ordinal)) return;
+        var matching = name.Length == 0 ? null : Tabs.LastOrDefault(t =>
+            !ReferenceEquals(tab, t) && t.IsPinned == tab.IsPinned &&
+            string.Equals(t.TabGroupName, name, StringComparison.OrdinalIgnoreCase));
+        tab.TabGroupName = matching?.TabGroupName ?? name;
+
+        if (matching is not null)
+        {
+            var from = Tabs.IndexOf(tab);
+            var after = Tabs.IndexOf(matching) + (from > Tabs.IndexOf(matching) ? 1 : 0);
+            ReorderTab(from, after);
+        }
+        SaveCurrentSession();
+    }
+
+    internal bool VerifyTabOrganizationForTest()
+    {
+        if (!IsTestRun || Tabs.Count < 2) return false;
+        var selection = ActiveTab;
+        var order = Tabs.ToArray();
+        var names = order.Select(tab => tab.TabGroupName).ToArray();
+        var original = Store.GetBoolSetting(VerticalTabSetting, false);
+        try
+        {
+            AssignTabGroup(order[0], "Work");
+            AssignTabGroup(order[1], "work");
+            var grouped = order[0].TabGroupName == "Work" && order[1].TabGroupName == "Work";
+            SetVerticalTabs(true);
+            var vertical = RootGrid.ActualWidth < 560 || (_appliedVerticalTabs &&
+                Grid.GetRow(TabStripContainer) == 4 && WebViewHost.Margin.Left > 0);
+            SetVerticalTabs(false);
+            return grouped && vertical && !_appliedVerticalTabs &&
+                Grid.GetRow(TabStripContainer) == 1 &&
+                WebViewHost.Margin.Left == 0 && ReferenceEquals(selection, ActiveTab);
+        }
+        finally
+        {
+            for (var i = 0; i < order.Length; i++) order[i].TabGroupName = names[i];
+            for (var i = 0; i < order.Length; i++)
+            {
+                var current = Tabs.IndexOf(order[i]);
+                if (current >= 0 && current != i) ReorderTab(current, i);
+            }
+            SetVerticalTabs(original);
+            if (selection is not null && Tabs.Contains(selection)) SelectTab(selection);
+        }
+    }
+}
+
+internal sealed partial class BrowserTab
+{
+    private string _tabGroupName = "";
+    private bool _verticalTabPresentation;
+    public string TabGroupName
+    {
+        get => _tabGroupName;
+        set
+        {
+            value = NormalizeTabGroupName(value);
+            if (value == _tabGroupName) return;
+            _tabGroupName = value;
+            Changed(nameof(TabGroupName));
+            Changed(nameof(TabGroupMarkerVisibility));
+            Changed(nameof(TabGroupMarkerBrush));
+            Changed(nameof(TabGroupMenuText));
+            Changed(nameof(HasTabGroup));
+        }
+    }
+
+    internal bool VerticalTabPresentation
+    {
+        set
+        {
+            if (_verticalTabPresentation == value) return;
+            _verticalTabPresentation = value;
+            Changed(nameof(TitleVisibility));
+        }
+    }
+
+    public bool HasTabGroup => TabGroupName.Length != 0;
+    public string TabGroupMenuText => HasTabGroup ? $"Tab Group: {TabGroupName}…" : "Tab Group…";
+    public Visibility TabGroupMarkerVisibility => HasTabGroup ? Visibility.Visible : Visibility.Collapsed;
+    public Brush TabGroupMarkerBrush
+    {
+        get
+        {
+            uint hash = 2166136261;
+            foreach (var ch in TabGroupName) hash = unchecked((hash ^ char.ToUpperInvariant(ch)) * 16777619);
+            var rgb = (hash % 5) switch
+            {
+                0 => (0x61, 0xA8, 0xF8), 1 => (0xA4, 0x83, 0xE8), 2 => (0x47, 0xB8, 0x9C),
+                3 => (0xE1, 0x90, 0x55), _ => (0xD4, 0x7E, 0xA8)
+            };
+            return new SolidColorBrush(Color.FromArgb(255, (byte)rgb.Item1, (byte)rgb.Item2, (byte)rgb.Item3));
+        }
+    }
+
+    internal static string NormalizeTabGroupName(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return "";
+        // Avoid interpreting labels as paths or commands; keep them short and single-line.
+        var trimmed = value.Trim();
+        if (trimmed.Length > 48) trimmed = trimmed[..48].TrimEnd();
+        return string.Concat(trimmed.Where(ch => !char.IsControl(ch)));
+    }
+}

@@ -17,7 +17,7 @@ public sealed partial class MainWindow
     private readonly Uri? _initialProfileUri;
 
     internal string ProfileId => _profileId;
-    internal static MainWindow? FindProfileWindow(string id) => ProfileWindows.GetValueOrDefault(id);
+    internal static MainWindow? FindProfileWindow(string id) => ProfileWindows.GetValueOrDefault(id) ?? FindWorkspaceWindow(id);
     internal static BrowserProfile ReadDefaultProfile()
     {
         try { return Profiles.Read().First(p => p.IsDefault); }

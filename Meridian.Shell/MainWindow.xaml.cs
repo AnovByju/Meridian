@@ -30,7 +30,8 @@ public sealed partial class MainWindow : Window
         arg.Equals("--perf", StringComparison.OrdinalIgnoreCase) ||
         arg.Equals("--startup-smoke", StringComparison.OrdinalIgnoreCase) ||
         arg.Equals("--profiles-smoke", StringComparison.OrdinalIgnoreCase) ||
-        arg.Equals("--adguard-smoke", StringComparison.OrdinalIgnoreCase));
+        arg.Equals("--adguard-smoke", StringComparison.OrdinalIgnoreCase) ||
+        arg.Equals("--reader-smoke", StringComparison.OrdinalIgnoreCase));
     private static readonly string? RequestedDataRoot = GetRequestedDataRoot();
     internal static string AppDataRoot { get; } = ResolveAppDataRoot();
     private static string ShellDataRoot =>
@@ -134,7 +135,7 @@ public sealed partial class MainWindow : Window
     internal bool ToolbarButtonsHaveAccessibleNames => new FrameworkElement[]
     {
         SidebarButton, ProfileButton, SidebarCloseButton, SidebarStartPageButton, SidebarHistoryButton,
-        SidebarDownloadsButton, BackButton, ForwardButton, CopyUrlButton, ReloadStopButton, DownloadsButton,
+        SidebarDownloadsButton, BackButton, ForwardButton, ReloadStopButton, DownloadsButton,
         ShareButton, NewTabButton, TabOverviewButton, ExtensionsButton, SettingsButton
     }.All(element => !string.IsNullOrWhiteSpace(
         Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(element)));
@@ -188,10 +189,11 @@ public sealed partial class MainWindow : Window
 
     public MainWindow() : this(ReadDefaultProfile()) { }
 
-    private MainWindow(BrowserProfile profile, Uri? initialUri = null, bool trackSession = true, LocalDataStore? settings = null)
+    private MainWindow(BrowserProfile profile, Uri? initialUri = null, bool trackSession = true, LocalDataStore? settings = null, WorkspaceWindow? workspaceWindow = null)
     {
         _profileId = profile.Id;
         _initialProfileUri = initialUri;
+        _initialWorkspaceWindow = workspaceWindow;
         _trackProfileSession = trackSession;
         _dataRoot = BrowserProfiles.GetWebRoot(ShellDataRoot, profile.Id);
         var safeMode = Environment.GetCommandLineArgs().Contains("--safe-mode", StringComparer.OrdinalIgnoreCase);
@@ -222,10 +224,11 @@ public sealed partial class MainWindow : Window
         GlassSurface.ApplyLiquidGlass(RightActionsPill);
         GlassSurface.Apply(SidebarPanel, isSidebar: true);
         InitializeToolbarCustomization();
+        InitializeTabRecovery();
         MotionTokens.EnableImplicitOffsetAndScale(TabStripContainer, Store);
         foreach (var button in new Button[]
         {
-            SidebarButton, BackButton, ForwardButton, CopyUrlButton, ReloadStopButton, DownloadsButton,
+            SidebarButton, BackButton, ForwardButton, ReloadStopButton, DownloadsButton,
             ShareButton, NewTabButton, TabOverviewButton, ProfileButton, SidebarCloseButton,
             SidebarStartPageButton, SidebarHistoryButton, SidebarDownloadsButton, ExtensionsButton, SettingsButton
         })
@@ -248,6 +251,7 @@ public sealed partial class MainWindow : Window
         HistoryList.ItemsSource = Store.SearchHistory("");
         UpdateDownloadsIndicator();
         RegisterShortcuts();
+        InitializeReaderView();
         RefreshPrecisionTouchpadOverview();
 
         _suspendTimer.Tick += async (_, _) => await SuspendIdleTabsAsync();
@@ -255,7 +259,8 @@ public sealed partial class MainWindow : Window
         _tooltipTimer.Tick += (_, _) => PollTooltipBounds();
         Activated += (_, e) => { if (e.WindowActivationState == WindowActivationState.Deactivated) HideToolbarTooltip(); };
 
-        _ = InitializeStartupTabsAsync(_isSelfTest || isShots);
+        AttachWorkspaceSession();
+        _ = InitializeWorkspaceStartupAsync(_isSelfTest || isShots);
     }
 
     internal string BuildStartPageHtml(bool isDark)
@@ -990,8 +995,27 @@ public sealed partial class MainWindow : Window
             webView.SetPreferredColorScheme(theme == ElementTheme.Default ? null : theme == ElementTheme.Dark);
     }
 
+    private async Task InitializeWorkspaceStartupAsync(bool skipSession)
+    {
+        try
+        {
+            await InitializeStartupTabsAsync(skipSession);
+        }
+        finally
+        {
+            _workspaceReady = Tabs.Count > 0;
+            PersistWorkspaceSession();
+        }
+    }
+
     private async Task InitializeStartupTabsAsync(bool skipSession)
     {
+        if (_initialWorkspaceWindow is { } assigned)
+        {
+            await RestoreWorkspaceWindowAsync(assigned);
+            await UpdateExtensionsButtonVisibilityAsync();
+            return;
+        }
         if (_initialProfileUri is not null)
         {
             await OpenTabAsync(_initialProfileUri, activate: true);
@@ -1001,7 +1025,25 @@ public sealed partial class MainWindow : Window
         var openingMode = Store.GetSetting("profile_window_behavior");
         var restoreSession = openingMode == "last_session" ||
             (openingMode.Length == 0 && _profileId == BrowserProfile.DefaultId);
-        if (!skipSession && restoreSession && Store.RestoreSessionOnLaunch && Store.LoadSession() is { TabUrls.Count: > 0 } session)
+        var startup = Store.GetSetting("startup_behavior");
+        if (startup == "last_session") restoreSession = true;
+        else if (startup is "new_window" or "start_page") restoreSession = false;
+        var allowRestore = !skipSession && _trackProfileSession && !Store.SafeMode && Store.RestoreSessionOnLaunch;
+        _previousWorkspace = allowRestore ? WorkspaceSessions.Read(Store) : null;
+        if (restoreSession && _previousWorkspace is { Windows.Length: > 0 } workspace)
+        {
+            _previousWorkspace = null;
+            var profile = GetCurrentProfile();
+            // Register secondary windows before primary saves, so launch never rewrites
+            // the disk snapshot with just its first window while the rest are loading.
+            foreach (var saved in workspace.Windows.Skip(1))
+                new MainWindow(profile, trackSession: false, settings: Store, workspaceWindow: saved).Activate();
+            await RestoreWorkspaceWindowAsync(workspace.Windows[0]);
+            await UpdateExtensionsButtonVisibilityAsync();
+            Activate();
+            return;
+        }
+        if (allowRestore && restoreSession && Store.LoadSession() is { TabUrls.Count: > 0 } session)
         {
             foreach (var raw in session.TabUrls)
             {
@@ -1103,11 +1145,12 @@ public sealed partial class MainWindow : Window
 
     private void UpdateTabStripVisibility()
     {
-        var vis = Tabs.Count > 1 && (!_isFullScreen || _fullScreenToolbarVisible)
+        var vis = (Tabs.Count > 1 || (_appliedVerticalTabs && Tabs.Count > 0)) && (!_isFullScreen || _fullScreenToolbarVisible)
             ? Visibility.Visible
             : Visibility.Collapsed;
         TabStripContainer.Visibility = vis;
         TabStrip.Visibility = vis;
+        UpdateVerticalTabViewport(vis);
     }
 
     internal async Task<BrowserTab> OpenTabAsync(Uri? uri = null, bool activate = true, int? insertAtIndex = null, bool isPinned = false)
@@ -1150,7 +1193,10 @@ public sealed partial class MainWindow : Window
         engine.NavigationStarting += (_, _) => DispatcherQueue.TryEnqueue(() =>
         {
             if (ReferenceEquals(ActiveTab, tab))
+            {
+                CloseReaderView();
                 ResetToolbarTint();
+            }
         });
 
         engine.LoadCompleted += (_, e) => DispatcherQueue.TryEnqueue(() =>
@@ -1404,6 +1450,14 @@ public sealed partial class MainWindow : Window
     internal void UpdateTabWidths()
     {
         if (Tabs.Count == 0) return;
+        foreach (var tab in Tabs) tab.VerticalTabPresentation = _appliedVerticalTabs;
+        if (_appliedVerticalTabs)
+        {
+            var width = Math.Max(90, (TabStrip.ActualWidth > 32 ? TabStrip.ActualWidth : VerticalTabRailWidth - 12) - 14);
+            foreach (var tab in Tabs) tab.TabWidth = width;
+            UpdateTabTrack();
+            return;
+        }
         var available = TabStrip.ActualWidth > 32 ? TabStrip.ActualWidth : 900;
         var pinnedCount = Tabs.Count(t => t.IsPinned);
         var unpinnedCount = Tabs.Count - pinnedCount;
@@ -1438,6 +1492,11 @@ public sealed partial class MainWindow : Window
 
     private void UpdateTabTrack()
     {
+        if (_appliedVerticalTabs)
+        {
+            TabStripTrack.Visibility = Visibility.Collapsed;
+            return;
+        }
         var pinned = Tabs.Count(tab => tab.IsPinned);
         var offset = _tabTrackScrollViewer?.HorizontalOffset ?? 0;
         var inset = Math.Max(0, pinned * 38 - offset);
@@ -1559,13 +1618,16 @@ public sealed partial class MainWindow : Window
 
     private void SaveCurrentSession()
     {
-        if (_isSelfTest || !_trackProfileSession) return;
+        if (_isSelfTest) return;
+        PersistWorkspaceSession();
+        if (!_trackProfileSession || !_workspaceReady || _quittingWorkspace || Store.SafeMode) return;
         var urls = Tabs.Select(t => t.Engine.State.Uri?.AbsoluteUri ?? StartPageUri.AbsoluteUri);
         Store.SaveSession(urls, TabStrip.SelectedIndex);
     }
 
     private void OnTabSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        CloseReaderView();
         foreach (var tab in Tabs)
         {
             var isSelected = ReferenceEquals(tab, ActiveTab);
@@ -1950,7 +2012,7 @@ public sealed partial class MainWindow : Window
     private void OnRootGridPreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
         HideToolbarTooltip();
-        if (e.Key == VirtualKey.Escape && DismissTabOverviewFromEscape())
+        if (e.Key == VirtualKey.Escape && (CloseReaderView(focusSource: true) || DismissTabOverviewFromEscape()))
         {
             e.Handled = true;
             return;
@@ -2171,8 +2233,15 @@ public sealed partial class MainWindow : Window
             _ = CloseTabAsync(tab);
     }
 
-    private void OnBackClick(object sender, RoutedEventArgs e) => ActiveTab?.Engine.GoBack();
-    private void OnForwardClick(object sender, RoutedEventArgs e) => ActiveTab?.Engine.GoForward();
+    private void OnBackClick(object sender, RoutedEventArgs e)
+    {
+        if (!SkipNavigationClickAfterHold(BackButton)) ActiveTab?.Engine.GoBack();
+    }
+
+    private void OnForwardClick(object sender, RoutedEventArgs e)
+    {
+        if (!SkipNavigationClickAfterHold(ForwardButton)) ActiveTab?.Engine.GoForward();
+    }
     private void OnReloadStopClick(object sender, RoutedEventArgs e)
     {
         if (ActiveTab is null) return;
@@ -2193,7 +2262,7 @@ public sealed partial class MainWindow : Window
 
     private void UpdateAddressTextAlignment()
     {
-        var trailing = CopyUrlButton.Visibility == Visibility.Visible ? 56 : 30;
+        const int trailing = 30;
         AddressBar.Margin = new Thickness(0, 0, trailing, 0);
         AddressBar.Opacity = _isAddressEditing ? 1 : 0;
         AddressReadout.Visibility = _isAddressEditing ? Visibility.Collapsed : Visibility.Visible;
@@ -2217,24 +2286,11 @@ public sealed partial class MainWindow : Window
 
     internal string AddressTextAlignmentForTest =>
         $"visibility={AddressReadout.Visibility}, vertical={AddressReadout.VerticalAlignment}, textAlign={AddressReadout.TextAlignment}, margins={AddressReadout.Margin.Left:F0}/{AddressReadout.Margin.Right:F0}, length={AddressReadout.Text.Length}";
+    internal bool AddressHasOnlyReloadActionForTest => AddressActionsPanel.Children.Count == 1 && ReferenceEquals(AddressActionsPanel.Children[0], ReloadStopButton);
     internal bool AddressTextIsCenteredForTest =>
         AddressReadout is { Visibility: Visibility.Visible, VerticalAlignment: VerticalAlignment.Center, TextAlignment: TextAlignment.Center } &&
         Math.Abs(AddressReadout.Margin.Left - AddressReadout.Margin.Right) < 0.5 &&
         !string.IsNullOrWhiteSpace(AddressReadout.Text);
-
-    private void SetAddressHoverActions(bool visible)
-    {
-        var vis = visible ? Visibility.Visible : Visibility.Collapsed;
-        CopyUrlButton.Visibility = vis;
-        UpdateAddressTextAlignment();
-    }
-
-    private void OnAddressFieldPointerEntered(object sender, PointerRoutedEventArgs e) => SetAddressHoverActions(true);
-    private void OnAddressFieldPointerExited(object sender, PointerRoutedEventArgs e)
-    {
-        if (AddressBar.FocusState == FocusState.Unfocused)
-            SetAddressHoverActions(false);
-    }
 
     private void OnAddressBarGotFocus(object sender, RoutedEventArgs e)
     {
@@ -2243,7 +2299,7 @@ public sealed partial class MainWindow : Window
         AddressFieldBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 74, 144, 255));
         AddressFieldBorder.BorderThickness = new Thickness(2);
         AddressSecurityIcon.Visibility = Visibility.Collapsed;
-        SetAddressHoverActions(true);
+        UpdateAddressTextAlignment();
         if (ActiveTab?.Engine.State.Uri is { } uri && uri.Scheme != "data" && !IsStartPageUri(uri))
             AddressBar.Text = uri.AbsoluteUri;
         FindAddressEditor(AddressBar)?.SelectAll();
@@ -2258,7 +2314,7 @@ public sealed partial class MainWindow : Window
         AddressFocusBackground.Visibility = Visibility.Collapsed;
         AddressFieldBorder.BorderBrush = _defaultAddressBorderBrush;
         AddressFieldBorder.BorderThickness = new Thickness(1);
-        SetAddressHoverActions(false);
+        UpdateAddressTextAlignment();
         if (ActiveTab is not null)
             SyncToolbarToTab(ActiveTab);
     }
@@ -2464,6 +2520,7 @@ public sealed partial class MainWindow : Window
         AddAccel(VirtualKey.T, VirtualKeyModifiers.Control, () => _ = OpenProfileNewTabAsync());
         AddAccel(VirtualKey.T, VirtualKeyModifiers.Menu | VirtualKeyModifiers.Shift, ShowToolbarCustomization);
         AddAccel(VirtualKey.N, VirtualKeyModifiers.Control, OpenAnotherProfileWindow);
+        AddAccel(VirtualKey.Q, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, QuitAndSaveWindows);
         AddAccel(VirtualKey.T, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => _ = ReopenLastClosedTabAsync());
         AddAccel(VirtualKey.W, VirtualKeyModifiers.Control, () => { if (ActiveTab is not null) _ = CloseTabAsync(ActiveTab); });
         AddAccel(VirtualKey.L, VirtualKeyModifiers.Control, () => AddressBar.Focus(FocusState.Keyboard));
@@ -2503,7 +2560,7 @@ public sealed partial class MainWindow : Window
     }
 }
 
-internal sealed class BrowserTab : INotifyPropertyChanged
+internal sealed partial class BrowserTab : INotifyPropertyChanged
 {
     public IBrowserTabEngine Engine { get; }
     public DateTime LastActiveUtc { get; set; } = DateTime.UtcNow;
@@ -2615,7 +2672,7 @@ internal sealed class BrowserTab : INotifyPropertyChanged
     public string PinMenuText => IsPinned ? "Unpin Tab" : "Pin Tab";
     public string MuteMenuText => IsMuted ? "Unmute Tab" : "Mute Tab";
     public string AudioGlyph => IsMuted ? "\uE74F" : "\uE767";
-    public Visibility TitleVisibility => IsPinned ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility TitleVisibility => IsPinned && !_verticalTabPresentation ? Visibility.Collapsed : Visibility.Visible;
     public Visibility PinnedVisibility => IsPinned ? Visibility.Visible : Visibility.Collapsed;
     public Visibility CloseVisibility => !IsPinned && IsHovered ? Visibility.Visible : Visibility.Collapsed;
     public Visibility SelectedVisibility => IsSelected ? Visibility.Visible : Visibility.Collapsed;

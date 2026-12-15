@@ -75,7 +75,7 @@
 
             <Border x:Name="DragRegionLeft" Grid.Column="2" Background="Transparent" />
 
-            <Border x:Name="AddressFieldBorder" Grid.Column="0" Grid.ColumnSpan="7" Width="0" Height="38" HorizontalAlignment="Center" Margin="4,7,4,7" CornerRadius="19" Background="Transparent" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" BorderThickness="1" PointerEntered="OnAddressFieldPointerEntered" PointerExited="OnAddressFieldPointerExited">
+            <Border x:Name="AddressFieldBorder" Grid.Column="0" Grid.ColumnSpan="7" Width="0" Height="38" HorizontalAlignment="Center" Margin="4,7,4,7" CornerRadius="19" Background="Transparent" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" BorderThickness="1">
                 <Grid>
                     <Border x:Name="AddressFocusBackground" Margin="2" CornerRadius="17" Background="#204A90FF" Visibility="Collapsed" IsHitTestVisible="False" />
                     <Border
@@ -197,9 +197,7 @@
                                FontSize="14" TextTrimming="CharacterEllipsis" IsHitTestVisible="False"
                                AutomationProperties.AccessibilityView="Raw" />
                     <StackPanel x:Name="AddressActionsPanel" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Spacing="1" Margin="0,0,2,0">
-                        <Button x:Name="CopyUrlButton" Click="OnCopyUrlClick" Width="28" Height="28" Padding="0" Background="Transparent" BorderThickness="0" CornerRadius="7" Visibility="Collapsed" AutomationProperties.Name="Copy URL" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
-                            <FontIcon Glyph="&#xE8C8;" FontSize="12" />
-                        </Button>
+
                         <Button x:Name="ReloadStopButton" Click="OnReloadStopClick" Width="28" Height="28" Padding="0" Background="Transparent" BorderThickness="0" CornerRadius="7" AutomationProperties.Name="Reload (Ctrl+R)" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
                             <FontIcon x:Name="ReloadStopIcon" Glyph="&#xE72C;" FontSize="12" />
                         </Button>
@@ -327,10 +325,13 @@
 
         <Border x:Name="TabStripContainer" Grid.Row="1" ManipulationMode="Scale" ManipulationCompleted="OnChromePinchCompleted" Visibility="Collapsed" Margin="12,2,12,4" CornerRadius="19" Height="38" Padding="3,2" Background="Transparent" BorderBrush="Transparent" BorderThickness="0">
             <Grid>
+                <Border x:Name="VerticalTabRail" Margin="-4,-2" CornerRadius="15" Visibility="Collapsed"
+                        BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        Background="{ThemeResource AcrylicBackgroundFillColorDefaultBrush}" IsHitTestVisible="False" />
                 <Border x:Name="TabStripTrack" Height="30" VerticalAlignment="Center" CornerRadius="15"
                         Background="{ThemeResource TextFillColorPrimaryBrush}" Opacity="0.09" IsHitTestVisible="False" />
         <ListView
-            x:Name="TabStrip"
+            x:Name="TabStrip" Loaded="OnTabOrganizationLoaded"
             Height="34"
             Padding="0"
             Background="Transparent"
@@ -344,6 +345,14 @@
             SizeChanged="OnTabStripSizeChanged"
             DragItemsCompleted="OnTabStripDragItemsCompleted"
             SelectionChanged="OnTabSelectionChanged">
+            <ListView.Resources>
+                <ItemsPanelTemplate x:Key="HorizontalTabItemsPanel">
+                    <StackPanel Orientation="Horizontal" Spacing="4" />
+                </ItemsPanelTemplate>
+                <ItemsPanelTemplate x:Key="VerticalTabItemsPanel">
+                    <StackPanel Orientation="Vertical" Spacing="4" />
+                </ItemsPanelTemplate>
+            </ListView.Resources>
             <ListView.ItemsPanel>
                 <ItemsPanelTemplate>
                     <StackPanel Orientation="Horizontal" Spacing="4" />
@@ -403,6 +412,10 @@
                                 <MenuFlyoutItem Text="{Binding MuteMenuText}" Click="OnTabMuteClick" Tag="{Binding}" />
                                 <MenuFlyoutItem Text="Picture-in-Picture" Click="OnPictureInPictureClick" Tag="{Binding}" />
                                 <MenuFlyoutSeparator />
+                                <MenuFlyoutItem Text="{Binding TabGroupMenuText}" Click="OnEditTabGroupClick" Tag="{Binding}" />
+                                <MenuFlyoutItem Text="Rename Tab Group…" IsEnabled="{Binding HasTabGroup}" Click="OnRenameTabGroupClick" Tag="{Binding}" />
+                                <MenuFlyoutItem Text="Toggle Vertical Tabs" Click="OnToggleVerticalTabsClick" />
+                                <MenuFlyoutSeparator />
                                 <MenuFlyoutItem Text="Close Other Tabs" Click="OnTabCloseOthersClick" Tag="{Binding}" />
                                 <MenuFlyoutItem Text="Move to New Window" Click="OnTabMoveToNewWindowClick" Tag="{Binding}" />
                             </MenuFlyout>
@@ -429,6 +442,7 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <Grid Grid.Column="0" Width="14" Height="14">
                                 <Ellipse Width="10" Height="10" Stroke="{ThemeResource ControlStrongStrokeColorDefaultBrush}" StrokeThickness="1" />
@@ -440,6 +454,8 @@
                                 <Image Source="{Binding Favicon}" Width="14" Height="14" Visibility="{Binding FaviconVisibility}" />
     </Grid>
                                 <TextBlock Grid.Column="1" Text="{Binding Title}" Visibility="{Binding TitleVisibility}" Margin="6,0,0,0" FontSize="13" Foreground="{Binding TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                <Ellipse Grid.Column="2" Width="7" Height="7" Margin="5,0,0,0" Fill="{Binding TabGroupMarkerBrush}"
+                                         Visibility="{Binding TabGroupMarkerVisibility}" ToolTipService.ToolTip="{Binding TabGroupName}" AutomationProperties.Name="{Binding TabGroupName}" />
                             </Grid>
                             <Button Grid.Column="2" Click="OnTabAudioClick" Tag="{Binding}" Visibility="{Binding AudioVisibility}" Width="22" Height="22" Padding="0" Background="Transparent" BorderThickness="0" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
                                 <FontIcon Glyph="{Binding AudioGlyph}" FontSize="11" />

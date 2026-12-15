@@ -13,6 +13,7 @@ public sealed class WebView2EngineFactory : IEngineFactory
     private static readonly Dictionary<string, CoreWebView2Environment> Environments = new(StringComparer.OrdinalIgnoreCase);
 
     internal bool PagePinchZoomEnabled { get; set; } = true;
+    internal HistorySwipeRoute HistorySwipeMode { get; set; }
 
     public string EngineId => Id;
 
@@ -87,7 +88,11 @@ public sealed class WebView2EngineFactory : IEngineFactory
 
     public async Task<IBrowserTabEngine> CreateAsync(TabEngineOptions options, CancellationToken ct = default)
     {
-        var engine = new WebView2TabEngine { PagePinchZoomEnabled = PagePinchZoomEnabled };
+        var engine = new WebView2TabEngine
+        {
+            PagePinchZoomEnabled = PagePinchZoomEnabled,
+            InitialHistorySwipeRoute = HistorySwipeMode
+        };
         await engine.InitializeAsync(options, ct);
         return engine;
     }

@@ -139,7 +139,19 @@ public sealed partial class SettingsWindow : Window
     private void BuildGeneralPane()
     {
         AddHeading("General");
-        AddComboRow("Meridian opens with:", "startup_behavior", "start_page",
+        var recovery = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var quitWithWindows = new Button { Content = "Quit and save windows" };
+        quitWithWindows.Click += (_, _) => _main.QuitAndSaveWindows();
+        recovery.Children.Add(quitWithWindows);
+        var restoreWindows = new Button { Content = "Restore Last Session", IsEnabled = _main.CanRestorePreviousWorkspace };
+        restoreWindows.Click += async (_, _) =>
+        {
+            restoreWindows.IsEnabled = false;
+            await _main.RestorePreviousWorkspaceAsync();
+        };
+        recovery.Children.Add(restoreWindows);
+        PaneContentHost.Children.Add(recovery);
+        AddComboRow("Meridian opens with:", "startup_behavior", _main.ProfileId == BrowserProfile.DefaultId ? "last_session" : "start_page",
             [("start_page", "Start Page"), ("last_session", "All windows from last session"), ("new_window", "A new window")]);
         AddComboRow("New tabs open with:", "new_tab_behavior", "start_page",
             [("start_page", "Start Page"), ("homepage", "Homepage"), ("empty", "Empty Page")]);
@@ -220,6 +232,9 @@ public sealed partial class SettingsWindow : Window
         AddComboRow("Open pages in tabs instead of windows:", "tab_creation_policy", "automatically",
             [("automatically", "Automatically"), ("always", "Always"), ("never", "Never")]);
         AddCheckRow("Ctrl-click opens a link in a new tab", "ctrl_click_makes_tabs", true);
+        AddCheckRow("Show vertical tabs", "vertical_tabs", false, _main.SetVerticalTabs);
+        AddCheckRow("Use two-finger swipes for page history", "precision_touchpad_history_swipe", true,
+            _ => _main.RefreshPrecisionTouchpadOverview());
         AddCheckRow("Use touchpad pinch for Tab Overview", "precision_touchpad_overview", false,
             _ => _main.RefreshPrecisionTouchpadOverview());
         PaneContentHost.Children.Add(new TextBlock

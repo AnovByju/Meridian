@@ -388,11 +388,18 @@ internal static class SelfTestRunner
             Record("ForwardButtonEnabledAndInvoked", window.InvokeNavigationButtonForTest(forward: true));
             await WaitUntilAsync(() => tab1.Engine.State.Title == "Page B", 5000);
             Record("Forward", tab1.Engine.State.Title == "Page B", tab1.Engine.State.Title);
+            var recovery = await window.VerifyTabRecoveryForTestAsync(tab1, pageA, pageB);
+            Record("NewTabMenuReopensRecentlyClosed", recovery.Recent);
+            Record("BackHistorySelectsActualEntry", recovery.Back);
+            Record("ForwardHistorySelectsActualEntry", recovery.Forward);
+            Record("PrecisionTouchpadHistorySwipeRecognition", PrecisionHistorySwipeRecognizer.VerifyFixture());
+            Record("AddressFieldRetainsReloadWithoutCopyUrlButton", window.AddressHasOnlyReloadActionForTest);
 
             var tab2 = await window.OpenTabAsync(pageA, activate: true);
             await WaitUntilAsync(() => tab2.Engine.State.Title == "Page A", 5000);
             Record("OpenTab", window.Tabs.Count == 2 && ReferenceEquals(window.ActiveTab, tab2));
             Record("TabStripShownWithTwoTabs", window.IsTabStripVisible);
+            Record("NamedGroupsAndVerticalTabsPreserveSelection", window.VerifyTabOrganizationForTest());
             var smartAddress = await window.VerifySmartAddressBarAsync(tab1);
             Record("SmartAddressLocalCategories", smartAddress.Categories);
             Record("SmartAddressSwitchesWithoutNavigation", smartAddress.SwitchTab);
@@ -835,6 +842,10 @@ internal static class SelfTestRunner
             }
             finally { alignmentSettings.AppWindow.Resize(settingsWindowSize); }
             alignmentSettings.Close();
+            Record("WindowSessionStorePreservesWindowsAndProfileIsolation",
+                MainWindow.VerifyWorkspaceSessionForTest(Path.Combine(MainWindow.AppDataRoot, "workspace-smoke")));
+            Record("WindowSessionReopensTwoWindowsWithSelectedTabsAndGroups",
+                await window.VerifyWorkspaceWindowRestoreForTestAsync(pageA, pageB));
 
         }
         catch (Exception ex)

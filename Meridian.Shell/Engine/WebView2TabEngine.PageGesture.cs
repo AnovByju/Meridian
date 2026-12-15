@@ -2,6 +2,8 @@ using Microsoft.Web.WebView2.Core;
 
 namespace Meridian.Shell.Engine;
 
+internal enum HistorySwipeRoute { Native, Meridian, Disabled }
+
 public sealed partial class WebView2TabEngine
 {
     private readonly string _pageGestureToken = Guid.NewGuid().ToString("N");
@@ -10,8 +12,55 @@ public sealed partial class WebView2TabEngine
     internal event EventHandler<bool>? PagePinchGesture;
     internal event EventHandler? PagePrimaryClicked;
 
+    private HistorySwipeRoute _historySwipeRoute;
+    internal HistorySwipeRoute InitialHistorySwipeRoute { get; set; }
+    private bool _customHistorySwipeApplied;
+    private bool _pendingCustomHistorySwipe;
+    private ulong _pendingHistoryNavigationId;
+    internal long CustomHistoryDocument { get; private set; }
+    internal bool CustomHistorySwipeReady => _historySwipeRoute == HistorySwipeRoute.Meridian && _customHistorySwipeApplied;
+
+    // The Microsoft WebView setting takes effect on the next page navigation.
+    // Only opt into the custom path once the current document has applied the
+    // change. This prevents two history steps if native overscroll also fires.
+    internal void SetHistorySwipeRoute(HistorySwipeRoute route)
+    {
+        if (_core is null || route == _historySwipeRoute) return;
+        try
+        {
+            _core.Settings.IsSwipeNavigationEnabled = route == HistorySwipeRoute.Native;
+            _historySwipeRoute = route;
+            _customHistorySwipeApplied = false;
+        }
+        catch (Exception ex)
+        {
+            _historySwipeRoute = HistorySwipeRoute.Native;
+            _customHistorySwipeApplied = false;
+            Diagnostics.Log("INFO", $"Native history swipe setting unavailable: {ex.GetType().Name}");
+        }
+    }
+
+    private void InstallHistorySwipeRoute(CoreWebView2 core)
+    {
+        SetHistorySwipeRoute(InitialHistorySwipeRoute);
+        core.NavigationStarting += (_, e) =>
+        {
+            _pendingHistoryNavigationId = e.NavigationId;
+            _pendingCustomHistorySwipe = _historySwipeRoute == HistorySwipeRoute.Meridian;
+            _customHistorySwipeApplied = false;
+            ++CustomHistoryDocument;
+        };
+        core.NavigationCompleted += (_, e) =>
+        {
+            if (e.NavigationId == _pendingHistoryNavigationId)
+                _customHistorySwipeApplied = e.IsSuccess && _pendingCustomHistorySwipe;
+        };
+        core.HistoryChanged += (_, _) => ++CustomHistoryDocument;
+    }
+
     private async Task InstallPageGestureRouteAsync(CoreWebView2 core)
     {
+        InstallHistorySwipeRoute(core);
         // WebView2 can translate Precision Touchpad pinch to Ctrl-wheel
         // (browser zoom, not viewport pinch zoom). Track trusted Control
         // keystrokes separately, and intercept only the synthesized wheel form.

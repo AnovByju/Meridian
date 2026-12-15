@@ -15,6 +15,9 @@ internal sealed class PrecisionRawHidInput : IDisposable
     private readonly Func<TouchpadOverviewMode> _target;
     private readonly Action<TouchpadOverviewMode> _dispatch;
     private readonly PrecisionPinchRecognizer _recognizer = new();
+    private readonly PrecisionHistorySwipeRecognizer _swipe = new();
+    private readonly Func<Action<HistorySwipeDirection>?> _newSwipe;
+    private Action<HistorySwipeDirection>? _finishSwipe;
     private readonly Dictionary<uint, (uint X, uint Y, bool Tip)> _contacts = new(5);
     private readonly ushort[] _usages = new ushort[16];
     private readonly byte[] _buffer = new byte[8192];
@@ -24,11 +27,12 @@ internal sealed class PrecisionRawHidInput : IDisposable
     private long _lastReport;
     private bool _logged;
 
-    internal PrecisionRawHidInput(nint hwnd, Func<TouchpadOverviewMode> target, Action<TouchpadOverviewMode> dispatch)
+    internal PrecisionRawHidInput(nint hwnd, Func<TouchpadOverviewMode> target, Action<TouchpadOverviewMode> dispatch, Func<Action<HistorySwipeDirection>?> newSwipe)
     {
         _hwnd = hwnd;
         _target = target;
         _dispatch = dispatch;
+        _newSwipe = newSwipe;
     }
 
     internal void Activate()
@@ -55,6 +59,9 @@ internal sealed class PrecisionRawHidInput : IDisposable
     private void Reset()
     {
         _recognizer.ContactCountChanged(0);
+        _swipe.Cancel();
+        _swipe.ContactCountChanged(0, Environment.TickCount64);
+        _finishSwipe = null;
         _contacts.Clear();
         _expected = 0;
         _lastReport = 0;
@@ -167,6 +174,11 @@ internal sealed class PrecisionRawHidInput : IDisposable
         var a = active[0]; var b = active[1];
         _recognizer.Update(a.Key, b.Key, a.Value.X, a.Value.Y, b.Value.X, b.Value.Y,
             _recognizer.NeedsTarget ? _target() : TouchpadOverviewMode.None);
+
+        var first = _swipe.NeedsTarget;
+        if (first) _finishSwipe = _newSwipe();
+        _swipe.Update(a.Key, b.Key, a.Value.X, a.Value.Y, b.Value.X, b.Value.Y,
+            _lastReport, first && _finishSwipe is not null);
     }
 
     private bool Value(ushort page, ushort link, ushort usage, nint report, uint length, out uint value) =>
@@ -175,6 +187,11 @@ internal sealed class PrecisionRawHidInput : IDisposable
     private void FinishFrame(int active)
     {
         var action = _recognizer.ContactCountChanged(active);
+        var direction = _swipe.ContactCountChanged(active, _lastReport);
+        var finish = _finishSwipe;
+        _finishSwipe = null;
+        if (action == TouchpadOverviewMode.None && direction != HistorySwipeDirection.None)
+            finish?.Invoke(direction);
         if (action != TouchpadOverviewMode.None)
         {
             Diagnostics.Log("INFO", "Precision touchpad recognized foreground HID pinch");
