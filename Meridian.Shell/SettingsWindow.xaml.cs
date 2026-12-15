@@ -24,6 +24,7 @@ public sealed partial class SettingsWindow : Window
     {
         _main = main;
         InitializeComponent();
+        PointerSpot.RegisterWindowSurface(SettingsRoot, SettingsSpotlightSurface);
         SettingsRoot.RequestedTheme = _main.Store.GetSetting("theme", "system") switch
         {
             "light" => ElementTheme.Light,

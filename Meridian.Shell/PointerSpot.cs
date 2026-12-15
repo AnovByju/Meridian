@@ -16,11 +16,69 @@ namespace Meridian.Shell;
 internal sealed class PointerSpot
 {
     private const double Proximity = 17;
+    private static readonly bool RenderProbeOnly = Environment.GetCommandLineArgs().Contains("--spotlight-smoke", StringComparer.OrdinalIgnoreCase);
     private const int StampPixels = 72;
     private const double EdgeFeather = 9;
     private static readonly Lazy<WriteableBitmap> DarkStamp = new(() => CreateStamp(true));
     private static readonly Lazy<WriteableBitmap> LightStamp = new(() => CreateStamp(false));
+    private static readonly ConditionalWeakTable<FrameworkElement, SharedSpotlight> WindowSurfaces = new();
     private static readonly ConditionalWeakTable<Border, PointerSpot> Spots = new();
+    private SharedSpotlight? _sharedSpot;
+
+    // The input target only decides when to light up. Drawing is independent,
+    // on a topmost input-transparent layer the size of the window, not the button.
+    private sealed class SharedSpotlight(Border surface)
+    {
+        private readonly TranslateTransform _translation = new();
+        private readonly RectangleGeometry _clip = new();
+        private Image? _image;
+        private PointerSpot? _owner;
+        internal Border Layer => surface;
+
+        internal void Draw(PointerSpot owner, Point point, double opacity, bool dark)
+        {
+            if (_image is null)
+            {
+                _image = new Image
+                {
+                    Width = StampPixels, Height = StampPixels, IsHitTestVisible = false,
+                    HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
+                    RenderTransform = _translation
+                };
+                surface.Child = _image;
+                surface.Clip = _clip;
+            }
+            var width = surface.ActualWidth;
+            var height = surface.ActualHeight;
+            var bitmap = dark ? DarkStamp.Value : LightStamp.Value;
+            if (!ReferenceEquals(bitmap, _image.Source)) _image.Source = bitmap;
+            _clip.Rect = new Rect(0, 0, width, height);
+            // Near the physical window frame, keep the entire circle in the
+            // window rather than cutting its peak in half at the desktop edge.
+            var radius = StampPixels * .5;
+            _translation.X = Math.Clamp(point.X - radius, 0, Math.Max(0, width - StampPixels));
+            _translation.Y = Math.Clamp(point.Y - radius, 0, Math.Max(0, height - StampPixels));
+            _owner = owner;
+            surface.Opacity = opacity;
+        }
+
+        internal void Clear(PointerSpot owner)
+        {
+            if (!ReferenceEquals(_owner, owner)) return;
+            _owner = null;
+            surface.Opacity = 0;
+        }
+    }
+
+    internal static void RegisterWindowSurface(FrameworkElement root, Border surface) =>
+        WindowSurfaces.GetValue(root, _ => new SharedSpotlight(surface));
+
+    private SharedSpotlight? FindWindowSurface()
+    {
+        for (DependencyObject? node = _target; node is not null; node = VisualTreeHelper.GetParent(node))
+            if (node is FrameworkElement element && WindowSurfaces.TryGetValue(element, out var shared)) return shared;
+        return null;
+    }
     private static readonly ConditionalWeakTable<FrameworkElement, PointerSpot> Targets = new();
     private static readonly Lazy<AccessibilitySettings> Accessibility = new(() => new AccessibilitySettings());
     private readonly FrameworkElement _target;
@@ -100,8 +158,11 @@ internal sealed class PointerSpot
         image.Invalidate();
     }
 
-    internal static Border? LayerForSmoke(FrameworkElement target) =>
+    internal static Border? TargetForSmoke(FrameworkElement target) =>
         Targets.TryGetValue(target, out var spot) ? spot._layer : null;
+
+    internal static Border? LayerForSmoke(FrameworkElement target) =>
+        Targets.TryGetValue(target, out var spot) ? spot.FindWindowSurface()?.Layer ?? spot._layer : null;
     private readonly DispatcherTimer _watchdog = new() { Interval = TimeSpan.FromMilliseconds(35) };
     private POINT _last;
     private IntPtr _foreground, _surface;
@@ -123,6 +184,7 @@ internal sealed class PointerSpot
     // when Windows owns hit testing around the window's non-client toolbar.
     internal static void PollWindow(IntPtr hwnd, FrameworkElement root, ref PointerSpot? polled)
     {
+        if (RenderProbeOnly) return;
         if (!GetCursorPos(out var cursor))
         { ClearPolled(ref polled); return; }
         var surface = WindowFromPoint(cursor);
@@ -234,6 +296,7 @@ internal sealed class PointerSpot
 
     private void Follow(object sender, PointerRoutedEventArgs e)
     {
+        if (RenderProbeOnly) return;
         if (e.Pointer.PointerDeviceType != PointerDeviceType.Mouse ||
             _target is Control { IsEnabled: false } || !GetCursorPos(out var cursor))
         { Clear(); return; }
@@ -245,13 +308,34 @@ internal sealed class PointerSpot
         _watchdog.Start();
     }
 
-    private bool Show(Point p, bool allowProximity = false)
+    private bool Show(Point p, bool allowProximity = false, bool useShared = true)
     {
         var w = _layer.ActualWidth;
         var h = _layer.ActualHeight;
         if (Accessibility.Value.HighContrast || w <= 0 || h <= 0 || !double.IsFinite(p.X + p.Y)) return false;
         var outside = OutsideDistance(p, w, h);
         if (outside > 0 && (!allowProximity || outside >= Proximity)) return false;
+        var step = 1 - outside / Proximity;
+        var opacity = step * step * (3 - 2 * step);
+        if (useShared && FindWindowSurface() is { } shared &&
+            shared.Layer.ActualWidth >= StampPixels && shared.Layer.ActualHeight >= StampPixels)
+        {
+            try
+            {
+                var location = _layer.TransformToVisual(shared.Layer).TransformPoint(p);
+                if (double.IsFinite(location.X + location.Y))
+                {
+                    if (_sharedSpot is { } older && !ReferenceEquals(older, shared)) older.Clear(this);
+                    _sharedSpot = shared;
+                    _layer.Opacity = 0;
+                    shared.Draw(this, location, opacity, _target.ActualTheme == ElementTheme.Dark);
+                    return true;
+                }
+            }
+            catch (InvalidOperationException) { /* A native popup may have its own root. */ }
+        }
+        _sharedSpot?.Clear(this);
+        _sharedSpot = null;
         p = new Point(Math.Clamp(p.X, 0, w), Math.Clamp(p.Y, 0, h));
         _clip.Rect = new Rect(0, 0, w, h);
         var edgeY = p.Y <= h / 2 ? 0 : h;
@@ -259,8 +343,7 @@ internal sealed class PointerSpot
         _offset.Y = p.Y * 0.87 + edgeY * 0.13 - StampPixels * 0.5;
         var stamp = SpotlightImage(_offset.X, _offset.Y, w, h, _target.ActualTheme == ElementTheme.Dark);
         if (!ReferenceEquals(_image.Source, stamp)) _image.Source = stamp;
-        var step = 1 - outside / Proximity;
-        _layer.Opacity = step * step * (3 - 2 * step);
+        _layer.Opacity = opacity;
         return true;
     }
 
@@ -274,19 +357,21 @@ internal sealed class PointerSpot
     {
         _watchdog.Stop();
         _layer.Opacity = 0;
+        _sharedSpot?.Clear(this);
+        _sharedSpot = null;
     }
 
     internal static bool VerifyForTest(Border layer)
     {
         if (!Spots.TryGetValue(layer, out var spot)) return false;
-        if (Accessibility.Value.HighContrast) return !spot.Show(new Point(4, 4)) && layer.Opacity == 0;
+        if (Accessibility.Value.HighContrast) return !spot.Show(new Point(4, 4), useShared: false) && layer.Opacity == 0;
         try
         {
             var w = layer.ActualWidth;
             var h = layer.ActualHeight;
-            if (!spot.Show(new Point(w * 0.20, h * 0.5)) || layer.Opacity != 1) return false;
+            if (!spot.Show(new Point(w * 0.20, h * 0.5), useShared: false) || layer.Opacity != 1) return false;
             var x = spot._offset.X;
-            if (!spot.Show(new Point(w * 0.80, h * 0.5)) || spot._offset.X <= x ||
+            if (!spot.Show(new Point(w * 0.80, h * 0.5), useShared: false) || spot._offset.X <= x ||
                 spot._image.Source is not WriteableBitmap { PixelWidth: StampPixels }) return false;
             spot._last = new POINT { X = 100, Y = 100 };
             spot._foreground = (IntPtr)1;
@@ -294,9 +379,9 @@ internal sealed class PointerSpot
             spot.Check(spot._last, (IntPtr)1, (IntPtr)2);
             if (layer.Opacity != 1) return false;
             spot.Check(new POINT { X = 140, Y = 100 }, (IntPtr)1, (IntPtr)3);
-            if (layer.Opacity != 0 || spot.Show(new Point(-1, 5))) return false;
-            return spot.Show(new Point(-4, h / 2), allowProximity: true) && layer.Opacity is > 0 and < 1 &&
-                !spot.Show(new Point(-20, h / 2), allowProximity: true);
+            if (layer.Opacity != 0 || spot.Show(new Point(-1, 5), useShared: false)) return false;
+            return spot.Show(new Point(-4, h / 2), allowProximity: true, useShared: false) && layer.Opacity is > 0 and < 1 &&
+                !spot.Show(new Point(-20, h / 2), allowProximity: true, useShared: false);
         }
         finally { spot.Clear(); }
     }

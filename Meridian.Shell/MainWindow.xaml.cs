@@ -208,6 +208,7 @@ public sealed partial class MainWindow : Window
         };
         RootGrid.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(OnOverviewOutsidePointerPressed), handledEventsToo: true);
         _defaultAddressBorderBrush = AddressFieldBorder.BorderBrush;
+        PointerSpot.RegisterWindowSurface(RootGrid, WindowSpotlightSurface);
         PointerSpot.Attach(AddressFieldBorder, AddressHoverGlow);
         AppIcon.Apply(this);
         TitleBarLogo.Source = new BitmapImage(new Uri(AppIcon.LogoPath));

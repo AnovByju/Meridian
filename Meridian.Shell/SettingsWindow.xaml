@@ -47,5 +47,6 @@
                 <!-- Populated dynamically per pane -->
             </StackPanel>
         </ScrollViewer>
+        <Border x:Name="SettingsSpotlightSurface" Grid.RowSpan="3" Opacity="0" IsHitTestVisible="False" />
     </Grid>
 </Window>

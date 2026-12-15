@@ -13,7 +13,7 @@ public sealed partial class MainWindow
 {
     private static readonly TimeSpan SidebarOpenMotion = TimeSpan.FromMilliseconds(168);
     private static readonly TimeSpan SidebarCloseMotion = TimeSpan.FromMilliseconds(132);
-    private static readonly TimeSpan AddressRevealMotion = TimeSpan.FromMilliseconds(76);
+    private static readonly TimeSpan AddressRevealMotion = TimeSpan.FromMilliseconds(138);
     private static readonly TimeSpan NewTabRevealMotion = TimeSpan.FromMilliseconds(108);
     private static readonly TimeSpan ToolbarHistoryMotion = TimeSpan.FromMilliseconds(105);
 
@@ -26,7 +26,12 @@ public sealed partial class MainWindow
     private CompositionPropertySet? _sidebarPresentation;
     private DispatcherTimer? _sidebarSettleTimer;
     private long _sidebarSettleDeadline;
-    private UIElement? _addressRevealTarget;
+    private FrameworkElement? _addressRevealTarget;
+    private Visual? _addressRevealVisual;
+    private bool _addressRevealStarted;
+    private Vector3 _addressRevealRestScale;
+    private Vector3 _addressRevealRestCenter;
+    private float _addressRevealRestOpacity;
     private long _newTabPointerTime = -1;
 
     private bool SidebarLayoutOpen => _sidebarTargetOpen || _sidebarExitKeepsLayout;
@@ -84,7 +89,7 @@ public sealed partial class MainWindow
     {
         if (AllowsBrowserMotion()) return;
         SettleSidebarPresentation();
-        if (_addressRevealTarget is { } panel) ResetAddressResultsMotion(panel);
+        StopAddressRevealPresentation();
     }
 
     private void SetSidebarOpenWithMotion(bool open, bool animate = true)
@@ -221,17 +226,89 @@ public sealed partial class MainWindow
 
     private void RevealAddressResults(UIElement panel)
     {
-        // Only a new opening can reveal. Changes in result count, scrolling,
-        // and keyboard selection don't replay presentation motion.
-        if (ReferenceEquals(_addressRevealTarget, panel)) return;
-        _addressRevealTarget = panel;
-        if (AllowsBrowserMotion()) MotionTokens.RevealChromeOpacity(panel, 0.91f, AddressRevealMotion);
+        if (panel is not FrameworkElement surface || ReferenceEquals(_addressRevealTarget, surface)) return;
+        if (_addressRevealTarget is { } previous) ResetAddressResultsMotion(previous);
+        _addressRevealTarget = surface;
+        // A reused popup can arrive already measured. On its first opening
+        // use the natural size notification instead of waiting or faking layout.
+        surface.SizeChanged += OnAddressRevealSizeChanged;
+        TryStartAddressReveal();
+    }
+
+    private void OnAddressRevealSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (!ReferenceEquals(sender, _addressRevealTarget)) return;
+        if (_addressRevealVisual is { } visual)
+            visual.CenterPoint = new Vector3((float)e.NewSize.Width * 0.5f, 0, 0);
+        else if (!_addressRevealStarted)
+            TryStartAddressReveal();
+    }
+
+    private void TryStartAddressReveal()
+    {
+        if (_addressRevealStarted || _addressRevealTarget is not { ActualWidth: > 1, ActualHeight: > 1 } surface) return;
+        _addressRevealStarted = true;
+        if (!AllowsBrowserMotion()) return;
+
+        try
+        {
+            // Composition sits on top of the native Popup's layout and its
+            // XAML alignment transform. Never change popup offsets, layout,
+            // focus or hit-test state to make this entrance happen.
+            var visual = ElementCompositionPreview.GetElementVisual(surface);
+            _addressRevealRestScale = visual.Scale;
+            _addressRevealRestOpacity = visual.Opacity;
+            _addressRevealRestCenter = visual.CenterPoint;
+            _addressRevealVisual = visual;
+            visual.CenterPoint = new Vector3((float)surface.ActualWidth * 0.5f, 0, 0);
+
+            var comp = visual.Compositor;
+            var curve = MotionTokens.ChromeEase(comp);
+            var scale = comp.CreateVector3KeyFrameAnimation();
+            scale.Duration = AddressRevealMotion;
+            scale.StopBehavior = AnimationStopBehavior.SetToFinalValue;
+            scale.InsertKeyFrame(0, _addressRevealRestScale * new Vector3(0.975f, 0.91f, 1));
+            scale.InsertKeyFrame(1, _addressRevealRestScale, curve);
+
+            var opacity = comp.CreateScalarKeyFrameAnimation();
+            opacity.Duration = AddressRevealMotion;
+            opacity.StopBehavior = AnimationStopBehavior.SetToFinalValue;
+            opacity.InsertKeyFrame(0, _addressRevealRestOpacity * 0.64f);
+            opacity.InsertKeyFrame(1, _addressRevealRestOpacity, curve);
+
+            var group = comp.CreateAnimationGroup();
+            scale.Target = "Scale";
+            opacity.Target = "Opacity";
+            group.Add(scale);
+            group.Add(opacity);
+            visual.StartAnimationGroup(group);
+        }
+        catch { StopAddressRevealPresentation(); }
+    }
+
+    private void StopAddressRevealPresentation()
+    {
+        var visual = _addressRevealVisual;
+        _addressRevealVisual = null;
+        if (visual is null) return;
+        try
+        {
+            visual.StopAnimation("Scale");
+            visual.StopAnimation("Opacity");
+            visual.Scale = _addressRevealRestScale;
+            visual.Opacity = _addressRevealRestOpacity;
+            visual.CenterPoint = _addressRevealRestCenter;
+        }
+        catch { /* The popup may already be detached; WinUI still owns its lifecycle. */ }
     }
 
     private void ResetAddressResultsMotion(UIElement panel)
     {
-        if (ReferenceEquals(_addressRevealTarget, panel)) _addressRevealTarget = null;
-        MotionTokens.StopChromeOpacity(panel);
+        if (!ReferenceEquals(_addressRevealTarget, panel)) return;
+        _addressRevealTarget!.SizeChanged -= OnAddressRevealSizeChanged;
+        _addressRevealTarget = null;
+        _addressRevealStarted = false;
+        StopAddressRevealPresentation();
     }
 
     private async Task OpenProfileNewTabWithMotionAsync()

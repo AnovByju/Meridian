@@ -3,6 +3,8 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.Foundation;
+using Windows.Graphics.Imaging;
+using Windows.Storage.Streams;
 
 namespace Meridian.Shell;
 
@@ -21,65 +23,78 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) { report.Add("FAIL: " + ex.Message); }
         await File.WriteAllLinesAsync(log, report);
-        return report.Count == 3 && report.All(line => line.StartsWith("PASS:", StringComparison.Ordinal)) ? 0 : 1;
+        return report.Count == 4 && report.All(line => line.StartsWith("PASS:", StringComparison.Ordinal)) ? 0 : 1;
     }
 
     private async Task RunRenderedSpotlightChecksAsync(List<string> report)
     {
-        foreach (var target in new[] { (FrameworkElement)ToolbarTabGroup, AddressFieldBorder,
-            TabStripContainer })
+        var captures = new List<(byte[] Pixels, int Width, int Height)>();
+        foreach (var target in new[] { (FrameworkElement)ToolbarTabGroup, SidebarButton, AddressFieldBorder, TabStripContainer })
         {
+            var bounds = PointerSpot.TargetForSmoke(target) ?? throw new InvalidOperationException("No spotlight target.");
             var layer = PointerSpot.LayerForSmoke(target) ?? throw new InvalidOperationException("No spotlight layer.");
-            async Task<int> RenderAlpha()
+            var edgeX = ReferenceEquals(target, TabStripContainer)
+                ? FindTabSpot(TabStripContainer)?.TransformToVisual(bounds).TransformPoint(
+                    new Point(FindTabSpot(TabStripContainer)!.ActualWidth + 2, 0)).X
+                    ?? throw new InvalidOperationException("No realized tab boundary.")
+                : 2.0;
+            var at = new Point(edgeX, bounds.ActualHeight * 0.5);
+            var nearSet = PointerSpot.SetForRenderSmoke(target, new Point(at.X, -4));
+            var nearOpacity = layer.Opacity;
+            var directSet = PointerSpot.SetForRenderSmoke(target, at);
+            var frame = new RenderTargetBitmap();
+            await frame.RenderAsync(layer);
+            var pixels = (await frame.GetPixelsAsync()).ToArray();
+            var toLayer = bounds.TransformToVisual(layer).TransformPoint(at);
+            var seam = (int)Math.Round(toLayer.X * frame.PixelWidth / layer.ActualWidth);
+            int MaxAtColumn(int col)
             {
-                var bitmap = new RenderTargetBitmap();
-                await bitmap.RenderAsync(layer);
-                var pixels = (await bitmap.GetPixelsAsync()).ToArray();
-                int alpha = 0;
-                for (var i = 3; i < pixels.Length; i += 4) alpha = Math.Max(alpha, pixels[i]);
-                return alpha;
+                if (col < 0 || col >= frame.PixelWidth) return 0;
+                var peak = 0;
+                for (var row = 0; row < frame.PixelHeight; row++)
+                    peak = Math.Max(peak, pixels[(row * frame.PixelWidth + col) * 4 + 3]);
+                return peak;
             }
-            var nearSet = PointerSpot.SetForRenderSmoke(target, new Point(layer.ActualWidth / 2, layer.ActualHeight + 4));
-            var near = await RenderAlpha();
-            var overSet = PointerSpot.SetForRenderSmoke(target, new Point(layer.ActualWidth * .62, layer.ActualHeight * .55));
-            var over = await RenderAlpha();
-            var crossesDivider = true;
-            if (ReferenceEquals(target, ToolbarTabGroup) || ReferenceEquals(target, TabStripContainer))
+            var left = MaxAtColumn(seam - 10);
+            var right = MaxAtColumn(seam + 10);
+            var full = pixels.Where((_, i) => i % 4 == 3).Select(x => (int)x).DefaultIfEmpty().Max();
+            try
             {
-                var divide = ReferenceEquals(target, ToolbarTabGroup)
-                    ? NewTabOverviewDivider.TransformToVisual(layer)
-                        .TransformPoint(new Point(NewTabOverviewDivider.ActualWidth / 2, 0)).X
-                    : FindTabSpot(TabStripContainer)?.TransformToVisual(layer)
-                        .TransformPoint(new Point(FindTabSpot(TabStripContainer)!.ActualWidth + 2, 0)).X
-                        ?? throw new InvalidOperationException("No realized tab boundary.");
-                crossesDivider = PointerSpot.SetForRenderSmoke(target, new Point(divide, layer.ActualHeight / 2));
-                var frame = new RenderTargetBitmap();
-                await frame.RenderAsync(layer);
-                var data = (await frame.GetPixelsAsync()).ToArray();
-                var stride = frame.PixelWidth * 4;
-                var seam = (int)Math.Round(divide * frame.PixelWidth / layer.ActualWidth);
-                int MaxAtColumn(int column)
-                {
-                    if (column < 0 || column >= frame.PixelWidth) return 0;
-                    var peak = 0;
-                    for (var row = 0; row < frame.PixelHeight; row++)
-                        peak = Math.Max(peak, data[row * stride + column * 4 + 3]);
-                    return peak;
-                }
-                crossesDivider &= MaxAtColumn(seam - 4) >= 10 && MaxAtColumn(seam + 4) >= 10;
-                int MaxAtRow(int row)
-                {
-                    var peak = 0;
-                    for (var col = 0; col < frame.PixelWidth; col++)
-                        peak = Math.Max(peak, data[row * stride + col * 4 + 3]);
-                    return peak;
-                }
-                crossesDivider &= MaxAtRow(0) <= 3 && MaxAtRow(frame.PixelHeight - 1) <= 3;
+                var view = new RenderTargetBitmap();
+                await view.RenderAsync(RootGrid);
+                var slice = (await view.GetPixelsAsync()).ToArray();
+                var top = Math.Min(view.PixelHeight, (int)Math.Ceiling(103 * view.PixelHeight / RootGrid.ActualHeight));
+                captures.Add((slice, view.PixelWidth, top));
             }
+            catch (Exception ex) { Diagnostics.Log("INFO", $"Spotlight screenshot not available: {ex.GetType().Name}"); }
             PointerSpot.ClearForRenderSmoke(target);
-            var ok = nearSet && overSet && near >= 3 && over >= 13 && over <= 26 &&
-                crossesDivider && layer.Opacity == 0;
-            report.Add($"{(ok ? "PASS" : "FAIL")}: {target.Name} rendered near alpha={near}, direct alpha={over}, cleared={layer.Opacity == 0}");
+            var ok = nearSet && nearOpacity is > 0 and < 1 && directSet &&
+                !ReferenceEquals(bounds, layer) && left >= 5 && right >= 5 && full is >= 14 and <= 26 && layer.Opacity == 0;
+            report.Add($"{(ok ? "PASS" : "FAIL")}: {target.Name} alpha on both sides={left}/{right}, peak={full}, cleared={layer.Opacity == 0}");
+        }
+        if (captures.Count > 0)
+        {
+            var width = captures[0].Width;
+            var matching = captures.Where(x => x.Width == width).ToArray();
+            var height = matching.Sum(x => x.Height);
+            var output = new byte[width * height * 4];
+            var row = 0;
+            foreach (var capture in matching)
+            {
+                System.Buffer.BlockCopy(capture.Pixels, 0, output, row * width * 4, capture.Height * width * 4);
+                row += capture.Height;
+            }
+            using var stream = new InMemoryRandomAccessStream();
+            var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, stream);
+            encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied,
+                (uint)width, (uint)height, 96, 96, output);
+            await encoder.FlushAsync();
+            stream.Seek(0);
+            using var reader = new DataReader(stream.GetInputStreamAt(0));
+            await reader.LoadAsync((uint)stream.Size);
+            var bytes = new byte[(int)stream.Size];
+            reader.ReadBytes(bytes);
+            await File.WriteAllBytesAsync(Path.Combine(AppDataRoot, "Meridian spotlight check.png"), bytes);
         }
     }
 
