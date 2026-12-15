@@ -29,7 +29,8 @@ public sealed partial class MainWindow : Window
         arg.Equals("--screenshots", StringComparison.OrdinalIgnoreCase) ||
         arg.Equals("--perf", StringComparison.OrdinalIgnoreCase) ||
         arg.Equals("--startup-smoke", StringComparison.OrdinalIgnoreCase) ||
-        arg.Equals("--profiles-smoke", StringComparison.OrdinalIgnoreCase));
+        arg.Equals("--profiles-smoke", StringComparison.OrdinalIgnoreCase) ||
+        arg.Equals("--adguard-smoke", StringComparison.OrdinalIgnoreCase));
     private static readonly string? RequestedDataRoot = GetRequestedDataRoot();
     internal static string AppDataRoot { get; } = ResolveAppDataRoot();
     private static string ShellDataRoot =>
@@ -1583,6 +1584,7 @@ public sealed partial class MainWindow : Window
             }
         }
         SaveCurrentSession();
+        QueueDefaultAdGuard();
     }
 
     private void SyncToolbarToTab(BrowserTab tab)

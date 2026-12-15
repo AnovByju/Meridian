@@ -291,6 +291,36 @@ public sealed partial class SettingsWindow : Window
     private void BuildExtensionsPane()
     {
         AddHeading("Extensions & Diagnostics");
+        var status = new TextBlock { Text = _main.AdGuardDisplayStatus, TextWrapping = TextWrapping.Wrap };
+        PaneContentHost.Children.Add(status);
+        var adGuardActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var install = new Button { Content = "Install or retry AdGuard" };
+        var skip = new Button { Content = "Keep automatic install off" };
+        var manage = new Button { Content = "Manage extensions" };
+        void RefreshAdGuard()
+        {
+            status.Text = _main.AdGuardDisplayStatus;
+            install.IsEnabled = !_main.AdGuardWasProvisioned && !_main.AdGuardIsInstalling;
+            skip.IsEnabled = !_main.AdGuardWasProvisioned && !_main.AdGuardSkipped;
+        }
+        install.Click += async (_, _) =>
+        {
+            var installation = _main.ProvisionAdGuardAsync(explicitRequest: true);
+            RefreshAdGuard();
+            await installation;
+            RefreshAdGuard();
+        };
+        skip.Click += (_, _) =>
+        {
+            try { _main.SkipAdGuardProvisioning(); RefreshAdGuard(); }
+            catch (Exception ex) { status.Text = $"Could not save the preference: {ex.Message}"; }
+        };
+        manage.Click += async (_, _) => await _main.ShowExtensionsManagerAsync();
+        adGuardActions.Children.Add(install);
+        adGuardActions.Children.Add(skip);
+        adGuardActions.Children.Add(manage);
+        PaneContentHost.Children.Add(adGuardActions);
+        RefreshAdGuard();
         string wv2Ver;
         try { wv2Ver = CoreWebView2Environment.GetAvailableBrowserVersionString(); }
         catch { wv2Ver = "Unavailable"; }
