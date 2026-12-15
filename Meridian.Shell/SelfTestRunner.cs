@@ -55,6 +55,8 @@ internal static class SelfTestRunner
             Record("StartPageChromeTransparency", window.StartPageChromeOverlaysPage);
             Record("ToolbarTargetsEnlarged", window.ToolbarControlsUseLargerTargets);
             Record("SidebarUsesLiquidGlass", window.SidebarUsesLiquidGlass);
+            var sidebarMotion = await window.VerifySidebarMotionHitTargetsAsync();
+            Record("SidebarClickTargetsStayAlignedDuringMotion", sidebarMotion.Pass, sidebarMotion.Detail);
             var opticalPage = new byte[80 * 80 * 4];
             for (var y = 0; y < 80; y++)
                 for (var x = 9; x < 15; x++)
@@ -806,7 +808,20 @@ internal static class SelfTestRunner
             {
                 var fsHtml = "data:text/html," + Uri.EscapeDataString("<html><body style='margin:0'><button id='fs' style='width:200px;height:100px' onclick='document.documentElement.requestFullscreen()'>FS</button></body></html>");
                 await wv2.NavigateAsync(new Uri(fsHtml));
-                await Task.Delay(300);
+                // Wait for the fixture's real click target, rather than assuming
+                // a fixed delay is enough after switching away from another WebView.
+                var fullscreenButtonReady = false;
+                for (var attempt = 0; attempt < 60 && !fullscreenButtonReady; attempt++)
+                {
+                    try
+                    {
+                        fullscreenButtonReady = (await wv2.ExecuteScriptAsync(
+                            "document.readyState === 'complete' && document.elementFromPoint(50,50)?.id === 'fs'")) == "true";
+                    }
+                    catch (InvalidOperationException) { /* Navigation can temporarily detach the old document. */ }
+                    if (!fullscreenButtonReady) await Task.Delay(50);
+                }
+                if (!fullscreenButtonReady) throw new InvalidOperationException("Fullscreen test button never became ready");
                 await wv2.CallDevToolsProtocolAsync("Input.dispatchMouseEvent", "{\"type\":\"mousePressed\",\"x\":50,\"y\":50,\"button\":\"left\",\"clickCount\":1}");
                 await wv2.CallDevToolsProtocolAsync("Input.dispatchMouseEvent", "{\"type\":\"mouseReleased\",\"x\":50,\"y\":50,\"button\":\"left\",\"clickCount\":1}");
                 await WaitUntilAsync(() => window.IsFullScreen, 3000);

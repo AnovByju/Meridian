@@ -12,6 +12,9 @@ namespace Meridian.Shell;
 /// <summary>Permanent painted base under the optional optical layer in the floating sidebar.</summary>
 internal static class SidebarGlass
 {
+    private const byte DarkWashAlpha = 192;
+    private const byte LightWashAlpha = 212;
+
     private static readonly ConditionalWeakTable<XamlRoot, Material> Windows = new();
     private static readonly ConditionalWeakTable<Border, Material> Panels = new();
     private static readonly Lazy<AccessibilitySettings> Accessibility = new(() => new AccessibilitySettings());
@@ -139,7 +142,7 @@ internal static class SidebarGlass
         var shade = dark ? Color.FromArgb(255, 12, 18, 30) : Color.FromArgb(255, 221, 231, 246);
         var top = Mix(tint, white, dark ? 0.045 : 0.22);
         var bottom = Mix(tint, shade, 0.17);
-        var a = translucent ? dark ? (byte)182 : (byte)202 : (byte)255;
+        var a = translucent ? (dark ? DarkWashAlpha : LightWashAlpha) : (byte)255;
         Color Glaze(Color color, int offset = 0) =>
             Color.FromArgb((byte)Math.Min(255, a + offset), color.R, color.G, color.B);
         top = Glaze(top);
@@ -162,7 +165,7 @@ internal static class SidebarGlass
 
     internal static bool IsStableOpeningFill(Brush? brush) =>
         brush is LinearGradientBrush gradient && gradient.GradientStops.Count >= 3 &&
-            gradient.GradientStops.All(stop => stop.Color.A >= 182) ||
+            gradient.GradientStops.All(stop => stop.Color.A >= DarkWashAlpha) ||
         brush is SolidColorBrush { Color.A: 255 };
 
     // Limit the page-color contribution. A saturated or very bright site must not dictate

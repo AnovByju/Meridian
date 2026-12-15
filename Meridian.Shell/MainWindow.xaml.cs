@@ -229,7 +229,9 @@ public sealed partial class MainWindow : Window
         GlassSurface.ApplyLiquidGlass(SidebarPill);
         GlassSurface.ApplyLiquidGlass(NavPill, useSoftRim: true);
         GlassSurface.ApplyLiquidGlass(RightActionsPill);
-        GlassSurface.Apply(SidebarPanel, isSidebar: true);
+        // Keep the interactive sidebar in the window plane; 3D shadow elevation
+        // can leave WinUI hit testing out of sync with the painted controls.
+        GlassSurface.Apply(SidebarPanel, withShadow: false, isSidebar: true);
         InitializeToolbarCustomization();
         InitializeChromeMenuAppearance();
         InitializeTabRecovery();

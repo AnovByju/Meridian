@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using Windows.UI.ViewManagement;
 
 namespace Meridian.Shell;
@@ -23,7 +24,7 @@ public sealed partial class MainWindow
     private bool _sidebarTargetOpen;
     private bool _sidebarExitKeepsLayout;
     private long _sidebarMotionRevision;
-    private CompositionPropertySet? _sidebarPresentation;
+    private Storyboard? _sidebarFade;
     private DispatcherTimer? _sidebarSettleTimer;
     private long _sidebarSettleDeadline;
     private FrameworkElement? _addressRevealTarget;
@@ -55,7 +56,6 @@ public sealed partial class MainWindow
         {
             if (e.WindowActivationState != WindowActivationState.Deactivated) RefreshBrowserMotion();
         };
-        SidebarPanel.SizeChanged += (_, e) => SetSidebarMotionAnchor((float)e.NewSize.Height);
 
         NewTabButton.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) =>
         {
@@ -98,7 +98,7 @@ public sealed partial class MainWindow
         StopTabPageSwipe();
     }
 
-    private void SetSidebarOpenWithMotion(bool open, bool animate = true)
+    private void SetSidebarOpenWithMotion(bool open, bool animate = true, bool verifyAnimatedPath = false)
     {
         if (_sidebarTargetOpen == open)
         {
@@ -109,7 +109,7 @@ public sealed partial class MainWindow
         // Keep near-term interactions tied to intent, not to the last rendered frame.
         // In particular, closing releases the webpage's input before anything fades.
         var physicallyVisible = SidebarPanel.Visibility == Visibility.Visible;
-        var useMotion = animate && SidebarPanel.XamlRoot is not null && AllowsBrowserMotion() &&
+        var useMotion = animate && SidebarPanel.XamlRoot is not null && (AllowsBrowserMotion() || (_isSelfTest && verifyAnimatedPath)) &&
             (open || physicallyVisible);
         _sidebarTargetOpen = open;
         _sidebarExitKeepsLayout = useMotion && !open && _appliedVerticalTabs;
@@ -128,40 +128,33 @@ public sealed partial class MainWindow
 
         try
         {
-            var presentation = GetSidebarPresentation();
-            // A fresh opening reveals an already-painted material. Fading its whole
-            // container up from near zero mixed it with a black page at the first frame.
-            if (open && !physicallyVisible)
-                presentation.InsertScalar("SurfaceOpacity", 1);
+            // Keep the painted material and its hit targets at their final geometry.
+            // Animate native opacity only; an independent Composition scale moves
+            // pixels without moving XAML's click targets.
+            var from = open && !physicallyVisible ? 0.94 : SidebarPanel.Opacity;
+            _sidebarFade?.Stop();
+            SidebarPanel.Opacity = from;
             SidebarPanel.Visibility = Visibility.Visible;
             if (open) ApplyTabOrganization();
             RefreshOpticalSidebar();
             var duration = open ? SidebarOpenMotion : SidebarCloseMotion;
             var revision = _sidebarMotionRevision;
-            var comp = presentation.Compositor;
-            var motion = comp.CreateScalarKeyFrameAnimation();
-            motion.Duration = duration;
-            motion.StopBehavior = AnimationStopBehavior.LeaveCurrentValue;
-            // StartingValue is the compositor's currently displayed phase, including
-            // an in-flight reveal or dismissal. Never snap to an endpoint on reversal.
-            motion.InsertExpressionKeyFrame(0, "this.StartingValue");
-            motion.InsertKeyFrame(1, open ? 1 : 0, MotionTokens.ChromeEase(comp));
-            var batch = comp.CreateScopedBatch(CompositionBatchTypes.Animation);
-            batch.Completed += (_, _) => DispatcherQueue.TryEnqueue(() =>
+            var fade = new DoubleAnimation
+            {
+                From = from, To = open ? 1 : 0, Duration = new Duration(duration),
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                EnableDependentAnimation = true
+            };
+            Storyboard.SetTarget(fade, SidebarPanel);
+            Storyboard.SetTargetProperty(fade, "Opacity");
+            var storyboard = new Storyboard();
+            storyboard.Children.Add(fade);
+            storyboard.Completed += (_, _) =>
             {
                 if (_sidebarMotionRevision == revision) SettleSidebarPresentation();
-            });
-            presentation.StartAnimation("Phase", motion);
-            if (!open || physicallyVisible)
-            {
-                var fade = comp.CreateScalarKeyFrameAnimation();
-                fade.Duration = duration;
-                fade.StopBehavior = AnimationStopBehavior.LeaveCurrentValue;
-                fade.InsertExpressionKeyFrame(0, "this.StartingValue");
-                fade.InsertKeyFrame(1, open ? 1 : 0, MotionTokens.ChromeEase(comp));
-                presentation.StartAnimation("SurfaceOpacity", fade);
-            }
-            batch.End();
+            };
+            _sidebarFade = storyboard;
+            storyboard.Begin();
 
             // Minimized/occluded compositor targets may not report completion
             // promptly. A guarded UI timer only settles final visibility; it
@@ -186,33 +179,45 @@ public sealed partial class MainWindow
         }
     }
 
-    private CompositionPropertySet GetSidebarPresentation()
+    internal async Task<(bool Pass, string Detail)> VerifySidebarMotionHitTargetsAsync()
     {
-        if (_sidebarPresentation is not null) return _sidebarPresentation;
+        if (IsSidebarVisible || SidebarPanel.XamlRoot is null) return (false, "sidebar already open or XAML unavailable");
         var visual = ElementCompositionPreview.GetElementVisual(SidebarPanel);
-        var comp = visual.Compositor;
-        var presentation = comp.CreatePropertySet();
-        presentation.InsertScalar("Phase", SidebarPanel.Visibility == Visibility.Visible ? 1 : 0);
-        presentation.InsertScalar("SurfaceOpacity", SidebarPanel.Visibility == Visibility.Visible ? 1 : 0);
-        var opacity = comp.CreateExpressionAnimation("motion.SurfaceOpacity");
-        opacity.SetReferenceParameter("motion", presentation);
-        var scale = comp.CreateExpressionAnimation("Vector3(0.923 + 0.077 * motion.Phase, 1, 1)");
-        scale.SetReferenceParameter("motion", presentation);
-        visual.StartAnimation("Opacity", opacity);
-        visual.StartAnimation("Scale", scale);
-        _sidebarPresentation = presentation;
-        SetSidebarMotionAnchor((float)SidebarPanel.ActualHeight);
-        return presentation;
-    }
 
-    private void SetSidebarMotionAnchor(float height)
-    {
-        if (_sidebarPresentation is null) return;
+        bool HitsCloseButton(Windows.Foundation.Point point)
+        {
+            if (!SidebarPanel.IsHitTestVisible || SidebarPanel.Visibility != Visibility.Visible) return false;
+            foreach (var hit in VisualTreeHelper.FindElementsInHostCoordinates(point, SidebarPanel))
+                for (DependencyObject? node = hit; node is not null; node = VisualTreeHelper.GetParent(node))
+                    if (ReferenceEquals(node, SidebarCloseButton)) return true;
+            return false;
+        }
+
         try
         {
-            ElementCompositionPreview.GetElementVisual(SidebarPanel).CenterPoint = new Vector3(0, height * 0.5f, 0);
+            SetSidebarOpenWithMotion(true, verifyAnimatedPath: true);
+            await Task.Delay(32);
+            RootGrid.UpdateLayout();
+            var local = new Windows.Foundation.Point(SidebarCloseButton.ActualWidth / 2,
+                SidebarCloseButton.ActualHeight / 2);
+            var point = SidebarCloseButton.TransformToVisual(RootGrid).TransformPoint(local);
+            var initial = _sidebarSettleTimer?.IsEnabled == true && visual.Scale == Vector3.One &&
+                HitsCloseButton(point);
+            await Task.Delay(45);
+            var opening = visual.Scale == Vector3.One && HitsCloseButton(point);
+            var inputOpening = SidebarPanel.IsHitTestVisible;
+            SetSidebarOpenWithMotion(false, verifyAnimatedPath: true);
+            var released = !SidebarPanel.IsHitTestVisible && !HitsCloseButton(point);
+            SetSidebarOpenWithMotion(true, verifyAnimatedPath: true);
+            var reversed = SidebarPanel.IsHitTestVisible && HitsCloseButton(point);
+            await Task.Delay(320);
+            var final = SidebarCloseButton.TransformToVisual(RootGrid).TransformPoint(local);
+            var finalHit = HitsCloseButton(final);
+            var stable = Math.Abs(final.X - point.X) < 0.5 && Math.Abs(final.Y - point.Y) < 0.5;
+            return (initial && opening && released && reversed && finalHit && stable,
+                $"first={initial}, opening={opening}, closingReleases={released}, reversal={reversed}, settled={finalHit}, openingInput={inputOpening}, finalInput={SidebarPanel.IsHitTestVisible}, nativeOpacity={SidebarPanel.Opacity}, stable={stable}, point={point}, final={final}, scale={visual.Scale}");
         }
-        catch { }
+        finally { SetSidebarOpenWithMotion(false, animate: false); }
     }
 
     private void SettleSidebarPresentation()
@@ -220,17 +225,9 @@ public sealed partial class MainWindow
         ++_sidebarMotionRevision;
         _sidebarSettleTimer?.Stop();
         _sidebarExitKeepsLayout = false;
-        try
-        {
-            if (_sidebarPresentation is { } presentation)
-            {
-                presentation.StopAnimation("Phase");
-                presentation.StopAnimation("SurfaceOpacity");
-                presentation.InsertScalar("Phase", _sidebarTargetOpen ? 1 : 0);
-                presentation.InsertScalar("SurfaceOpacity", _sidebarTargetOpen ? 1 : 0);
-            }
-        }
-        catch { /* Native state is still set below. */ }
+        _sidebarFade?.Stop();
+        _sidebarFade = null;
+        SidebarPanel.Opacity = 1;
         SidebarPanel.IsHitTestVisible = _sidebarTargetOpen;
         SidebarPanel.Visibility = _sidebarTargetOpen ? Visibility.Visible : Visibility.Collapsed;
         ApplyTabOrganization();
