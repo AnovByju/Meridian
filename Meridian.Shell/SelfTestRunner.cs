@@ -655,6 +655,22 @@ internal static class SelfTestRunner
             // 1x1 valid PNG
             File.WriteAllBytes(tmpPng, Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="));
             var addedBg = await StartPageManager.AddCustomBackgroundAsync(window.Store, tmpPng);
+            if (addedBg is not null)
+            {
+                var wallpaperTab = await window.OpenTabAsync(window.StartPageUri, activate: true);
+                await WaitUntilAsync(() => wallpaperTab.Engine.State.Title == "Start Page" && !wallpaperTab.Engine.State.IsLoading, 5000);
+                var wallpaper = await wallpaperTab.Engine.ExecuteScriptAsync(
+                    "getComputedStyle(document.getElementById('bgLayer')).backgroundImage");
+                var thumbnail = await wallpaperTab.Engine.ExecuteScriptAsync(
+                    "getComputedStyle(document.querySelector('.bg-thumb.active')).backgroundImage");
+                Record("CustomWallpaperUsesFullImageNotThumbnail",
+                    wallpaper.Contains(Path.GetFileName(addedBg.FullPath), StringComparison.Ordinal) &&
+                    !wallpaper.Contains("_thumb", StringComparison.Ordinal) &&
+                    thumbnail.Contains(Path.GetFileName(addedBg.ThumbPath), StringComparison.Ordinal));
+                await window.CloseTabAsync(wallpaperTab);
+            }
+            else
+                Record("CustomWallpaperUsesFullImageNotThumbnail", false, "test image failed to import");
             var deletedBg = addedBg is not null && StartPageManager.DeleteCustomBackground(window.Store, addedBg.Id);
             try { File.Delete(tmpPng); } catch { }
             Record("StartPageCustomBgAddDelete", addedBg is not null && deletedBg);

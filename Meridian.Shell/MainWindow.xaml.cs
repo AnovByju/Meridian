@@ -463,8 +463,9 @@ public sealed partial class MainWindow : Window
         foreach (var c in customBgs)
         {
             var cls = bgEnabled && activeBgId == c.Id ? "bg-thumb active" : "bg-thumb";
-            var thumbName = Path.GetFileName(File.Exists(c.ThumbPath) ? c.ThumbPath : c.FullPath);
-            sb.Append($"<div class='{cls}' data-bg-id='{c.Id}' role='button' tabindex='0' aria-label='Use custom background' style=\"background:url('https://meridian.backgrounds/{thumbName}') center/cover\"></div>");
+            var thumbName = Uri.EscapeDataString(Path.GetFileName(File.Exists(c.ThumbPath) ? c.ThumbPath : c.FullPath));
+            var fullName = Uri.EscapeDataString(Path.GetFileName(c.FullPath));
+            sb.Append($"<div class='{cls}' data-bg-id='{c.Id}' data-bg-full='https://meridian.backgrounds/{fullName}' role='button' tabindex='0' aria-label='Use custom background' style=\"background:url('https://meridian.backgrounds/{thumbName}') center/cover\"></div>");
         }
         sb.Append("</div><input id='bgFile' type='file' accept='image/*' hidden /></div>");
         sb.Append(BuildEditorScript());
@@ -817,7 +818,10 @@ public sealed partial class MainWindow : Window
               `.bg-thumb[data-bg-id="${state.backgroundId}"]`
             );
             if (thumb) {
-              bgLayer.style.background = thumb.style.background;
+              const fullImage = thumb.dataset.bgFull;
+              bgLayer.style.background = fullImage
+                ? `url("${fullImage}") center / cover no-repeat fixed`
+                : thumb.style.background;
             }
           };
           const selectBackground = id => {
