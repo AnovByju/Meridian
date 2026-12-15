@@ -3,6 +3,7 @@ using System.Diagnostics;
 using Meridian.Core.Data;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Windows.ApplicationModel.DataTransfer;
 
 namespace Meridian.Shell;
 
@@ -17,6 +18,8 @@ public sealed partial class VaultDeskView : UserControl
     private string? _project;
     private int _offset;
     private bool _isOpen;
+    private bool _draggingFile;
+    private bool _refreshAfterDrag;
 
     public VaultDeskView()
     {
@@ -28,6 +31,8 @@ public sealed partial class VaultDeskView : UserControl
     internal event Action? CloseRequested;
     internal event Action? ListRequested;
     internal event Action<Uri>? SourceRequested;
+    internal event Func<bool>? FileDragStarted;
+    internal event Action<DataPackageOperation>? FileDragFinished;
 
     internal Task ShowAsync(VaultDownloadCatalog catalog)
     {
@@ -39,13 +44,43 @@ public sealed partial class VaultDeskView : UserControl
     internal void Hide()
     {
         _isOpen = false;
+        EndFileDrag(DataPackageOperation.None);
         _pending?.Cancel();
         _media.Stop();
     }
 
     internal void FocusDesk() => SearchListButton.Focus(FocusState.Programmatic);
 
-    internal Task RefreshAsync() => LoadAsync(append: false);
+    internal Task RefreshAsync()
+    {
+        if (!_draggingFile) return LoadAsync(append: false);
+        _refreshAfterDrag = true;
+        return Task.CompletedTask;
+    }
+
+    private bool BeginFileDrag()
+    {
+        if (!_isOpen || _draggingFile || FileDragStarted?.Invoke() != true) return false;
+        _draggingFile = true;
+        _pending?.Cancel();
+        _media.Stop();
+        return true;
+    }
+
+    private void EndFileDrag(DataPackageOperation result)
+    {
+        if (!_draggingFile) return;
+        _draggingFile = false;
+        var refresh = _refreshAfterDrag;
+        _refreshAfterDrag = false;
+        FileDragFinished?.Invoke(result);
+        if (refresh && _isOpen) _ = RefreshAsync();
+    }
+
+    private void ShowFileDragUnavailable()
+    {
+        if (_isOpen) Status.Text = "This file is not available to drag.";
+    }
 
     private void OnDoneClick(object sender, RoutedEventArgs e) => CloseRequested?.Invoke();
     private void OnListClick(object sender, RoutedEventArgs e) => ListRequested?.Invoke();
@@ -70,7 +105,7 @@ public sealed partial class VaultDeskView : UserControl
 
     private async Task LoadAsync(bool append)
     {
-        if (!_isOpen || _catalog is not { } catalog) return;
+        if (!_isOpen || _draggingFile || _catalog is not { } catalog) return;
         _pending?.Cancel();
         var tokenSource = new CancellationTokenSource();
         _pending = tokenSource;
@@ -105,12 +140,13 @@ public sealed partial class VaultDeskView : UserControl
                 if (!IsCurrent(tokenSource)) return;
                 var existing = new HashSet<string>(_files.Select(tile => tile.Item.FullPath), StringComparer.OrdinalIgnoreCase);
                 foreach (var item in results.Take(PageSize))
-                    if (existing.Add(item.FullPath)) _files.Add(new VaultDeskTileModel(item, _media, Reveal, OpenSource));
+                    if (existing.Add(item.FullPath)) _files.Add(new VaultDeskTileModel(item, _media, Reveal, OpenSource,
+                        BeginFileDrag, EndFileDrag, ShowFileDragUnavailable));
                 _offset = offset + Math.Min(results.Count, PageSize);
                 var more = results.Count > PageSize;
                 MoreButton.Visibility = more ? Visibility.Visible : Visibility.Collapsed;
                 Status.Text = _files.Count == 0 ? "No files in this project yet." :
-                    $"{_files.Count} {(_files.Count == 1 ? "file" : "files")}{(more ? " shown" : "")}";
+                    $"{_files.Count} {(_files.Count == 1 ? "file" : "files")}{(more ? " shown" : "")}  ·  Drag a preview to an app or to the page below.";
                 if (!append && _files.Count > 0) FileGrid.ScrollIntoView(_files[0]);
             }
         }
@@ -192,4 +228,5 @@ public sealed record VaultDeskProjectCard(string Name, int Count, bool IsActive)
 }
 
 internal sealed record VaultDeskTileModel(VaultDownloadEntry Item, VaultDeskMediaPreview Media,
-    Action<string> Reveal, Action<Uri> OpenSource);
+    Action<string> Reveal, Action<Uri> OpenSource, Func<bool> BeginFileDrag,
+    Action<DataPackageOperation> EndFileDrag, Action FileDragUnavailable);

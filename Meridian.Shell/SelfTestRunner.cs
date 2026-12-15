@@ -656,6 +656,53 @@ internal static class SelfTestRunner
             Record("VaultDeskLeavesSavedPathsAlone", File.Exists(fixtureImage) && File.Exists(projectDownload!.FilePath));
 
 
+
+            var dragPackage = new Windows.ApplicationModel.DataTransfer.DataPackage();
+            var dragEntry = deskCatalog.ReadDeskProject(project.Name).Single(item => item.FullPath == projectDownload!.FilePath);
+            var dragReady = await VaultFileDrag.SetCopyFileAsync(dragPackage, dragEntry);
+            var dataView = dragPackage.GetView();
+            var storageItems = dragReady ? await dataView.GetStorageItemsAsync() : [];
+            Record("VaultDragOffersOriginalFileOnlyAsCopy",
+                dragReady && dataView.RequestedOperation == Windows.ApplicationModel.DataTransfer.DataPackageOperation.Copy &&
+                dataView.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.StorageItems) &&
+                !dataView.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.Text) &&
+                !dataView.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.WebLink) &&
+                storageItems.Count == 1 && storageItems[0].Path == dragEntry.FullPath);
+
+            var vaultUploadPage = server.Url("/vault-upload");
+            await NavigateAndWaitAsync(downloadTab, vaultUploadPage);
+            await window.OpenVaultDeskForTestAsync();
+            var exposed = window.RevealVaultPageForDragForTest() && window.VaultWebPageExposedForDragForTest;
+            Record("VaultDragExposesWebPageWithoutUnloadingDesk", exposed &&
+                ReferenceEquals(downloadTab, window.ActiveTab));
+            var expectedDrop = Path.GetFileName(dragEntry.FullPath) + ":" + new FileInfo(dragEntry.FullPath).Length;
+            var siteReceivedFile = false;
+            if (exposed && storageItems.Count == 1 && downloadTab.Engine is Engine.WebView2TabEngine dropEngine)
+            {
+                // Separately exercise the disposable page's real DataTransfer.files
+                // via Chromium's test protocol. Windows packaging is checked above.
+                foreach (var type in new[] { "dragEnter", "dragOver", "drop" })
+                {
+                    var json = System.Text.Json.JsonSerializer.Serialize(new
+                    {
+                        type, x = 60, y = 60,
+                        data = new { items = Array.Empty<object>(), files = new[] { storageItems[0].Path }, dragOperationsMask = 1 }
+                    });
+                    await dropEngine.CallDevToolsProtocolAsync("Input.dispatchDragEvent", json);
+                }
+                for (var attempt = 0; attempt < 30 && !siteReceivedFile; attempt++)
+                {
+                    var received = await dropEngine.ExecuteScriptAsync("window.vaultReceived");
+                    siteReceivedFile = received == System.Text.Json.JsonSerializer.Serialize(expectedDrop);
+                    if (!siteReceivedFile) await Task.Delay(50);
+                }
+            }
+            Record("VaultWebUploadTargetReceivesARealFile", siteReceivedFile);
+            Record("VaultCancelRestoresDeskAndSourceFile", window.RestoreVaultAfterCancelForTest() &&
+                File.Exists(dragEntry.FullPath) && new FileInfo(dragEntry.FullPath).Length == 4096);
+            window.CloseVaultListForTest();
+
+
             var tempStore = new LocalDataStore(Path.Combine(Path.GetTempPath(), "meridian-selftest-store"));
             tempStore.ClearHistory();
             tempStore.RecordVisit("Test Page", "https://example.com/test");
@@ -1237,6 +1284,26 @@ internal static class SelfTestRunner
                         }
                         var html = path switch
                         {
+                            "/vault-upload" => """
+                                <!doctype html><meta charset="utf-8"><title>Vault Drop Test</title>
+                                <style>html,body{margin:0;min-height:100vh}main{min-height:100vh;background:#152843;color:white;padding:20px;box-sizing:border-box}</style>
+                                <main id="target"><h1>Drop a Vault file here</h1><p id="result">Waiting for a file</p></main>
+                                <script>
+                                  addEventListener('dragover', event => {
+                                    event.preventDefault();
+                                    event.dataTransfer.dropEffect = 'copy';
+                                  });
+                                  addEventListener('drop', async event => {
+                                    event.preventDefault();
+                                    const file = event.dataTransfer.files[0];
+                                    if (!file) return;
+                                    const bytes = await file.arrayBuffer();
+                                    window.vaultReceived = file.name + ':' + bytes.byteLength;
+                                    document.querySelector('#result').textContent = window.vaultReceived;
+                                  });
+                                </script>
+                                """,
+
                             "/pageA" => "<html><head><title>Page A</title></head><body><h1>Page A</h1><p>Alpha beta gamma</p></body></html>",
                             "/pageB" => "<html><head><title>Page B</title></head><body><h1>Page B</h1><p>Delta epsilon</p></body></html>",
                             "/chrome-color" => "<html><head><meta name=\"theme-color\" content=\"#2468AC\"><title>Chrome Color</title></head><body style=\"background:#123456\"></body></html>",

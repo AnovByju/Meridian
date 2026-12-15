@@ -7,6 +7,7 @@
         <Grid RowSpacing="5">
             <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
             <Border CornerRadius="10" Background="{ThemeResource ControlFillColorSecondaryBrush}"
+                    CanDrag="True" DragStarting="OnFileDragStarting" DropCompleted="OnFileDropCompleted"
                     PointerEntered="OnPreviewEnter" PointerExited="OnPreviewExit" PointerCanceled="OnPreviewExit">
                 <Grid>
                     <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="4">

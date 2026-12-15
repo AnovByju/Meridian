@@ -32,6 +32,8 @@ public sealed partial class MainWindow
                 _vaultDesk.CloseRequested += () => CloseVaultList(focusSource: true);
                 _vaultDesk.ListRequested += () => _ = ShowVaultListAsync();
                 _vaultDesk.SourceRequested += uri => _ = OpenVaultSourceAsync(uri);
+                _vaultDesk.FileDragStarted += ExposePageForVaultFileDrag;
+                _vaultDesk.FileDragFinished += RestoreAfterVaultFileDrag;
             }
             VaultHost.Child = _vaultDesk;
             if (focusSearch) DispatcherQueue.TryEnqueue(() =>

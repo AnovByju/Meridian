@@ -3,12 +3,14 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Windows.ApplicationModel.DataTransfer;
 
 namespace Meridian.Shell;
 
 public sealed partial class VaultDeskTile : UserControl
 {
     private VaultDeskTileModel? _model;
+    private VaultDeskTileModel? _draggingModel;
     private CancellationTokenSource? _visualRequest;
 
     public VaultDeskTile()
@@ -106,6 +108,37 @@ public sealed partial class VaultDeskTile : UserControl
     private async void OnPreviewClick(object sender, RoutedEventArgs e)
     {
         if (_model is { } model) await model.Media.EnterAsync(model.Item, Media);
+    }
+
+    private async void OnFileDragStarting(UIElement sender, DragStartingEventArgs args)
+    {
+        var deferral = args.GetDeferral();
+        try
+        {
+            if (_model is not { } model) { args.Cancel = true; return; }
+            if (!await VaultFileDrag.SetCopyFileAsync(args.Data, model.Item) ||
+                !IsLoaded || !ReferenceEquals(_model, model) || !model.BeginFileDrag())
+            {
+                args.Cancel = true;
+                model.FileDragUnavailable();
+                return;
+            }
+            args.AllowedOperations = DataPackageOperation.Copy;
+            _draggingModel = model;
+        }
+        catch (Exception ex)
+        {
+            args.Cancel = true;
+            Diagnostics.Log("Vault", $"File drag could not start ({ex.GetType().Name})");
+        }
+        finally { deferral.Complete(); }
+    }
+
+    private void OnFileDropCompleted(UIElement sender, DropCompletedEventArgs args)
+    {
+        var model = _draggingModel;
+        _draggingModel = null;
+        model?.EndFileDrag(args.DropResult);
     }
 
     private void OnRevealClick(object sender, RoutedEventArgs e)
