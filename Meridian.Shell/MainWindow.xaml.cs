@@ -1663,8 +1663,9 @@ public sealed partial class MainWindow : Window
 
     private void OnTabSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        StopTabPageSwipe();
+        var previous = e.RemovedItems.OfType<BrowserTab>().FirstOrDefault();
         CloseReaderView();
-        PresentTabPointerSelection();
         foreach (var tab in Tabs)
         {
             var isSelected = ReferenceEquals(tab, ActiveTab);
@@ -1683,6 +1684,7 @@ public sealed partial class MainWindow : Window
                     _ = UpdateToolbarTintAsync(tab, uri);
             }
         }
+        PresentTabPointerSelection(previous);
         SaveCurrentSession();
         UpdateTabDividers();
         QueueDefaultAdGuard();

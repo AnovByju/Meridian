@@ -9,7 +9,7 @@ using Windows.UI.ViewManagement;
 
 namespace Meridian.Shell;
 
-/// <summary>Stable, sunlight-tinted base for the floating sidebar before optical sampling.</summary>
+/// <summary>Permanent painted base under the optional optical layer in the floating sidebar.</summary>
 internal static class SidebarGlass
 {
     private static readonly ConditionalWeakTable<XamlRoot, Material> Windows = new();
@@ -41,8 +41,6 @@ internal static class SidebarGlass
         internal Color? PageTint { get; set; }
         private XamlRoot? _root;
         private bool _observingColors;
-        private bool? _lastDark;
-        private bool _lastHighContrast;
 
         internal void Load()
         {
@@ -89,12 +87,6 @@ internal static class SidebarGlass
             catch { }
 
             var (tint, fallback) = CreateColors(dark, PageTint);
-            // A same-theme optical image can remain in this window until the existing
-            // navigation invalidation clears it. Visibility alone must not replace it.
-            var keepImage = _lastDark == dark && !_lastHighContrast && !highContrast &&
-                panel.Background is ImageBrush;
-            _lastDark = dark;
-            _lastHighContrast = highContrast;
             try
             {
                 panel.BorderThickness = new Thickness(1);
@@ -107,7 +99,7 @@ internal static class SidebarGlass
                     return;
                 }
 
-                if (!keepImage) panel.Background = CreateOpeningFill(dark, tint);
+                ApplyStableFill(panel, dark, tint);
                 panel.BorderBrush = GlassSurface.CreatePanelRim(dark);
                 if (withShadow)
                 {
@@ -129,22 +121,32 @@ internal static class SidebarGlass
 
     // Paint independently of compositor backdrop acquisition. The opaque stops use
     // the same tone as DrawOpticalRim, so near-black pages can't darken an opening frame.
-    private static LinearGradientBrush CreateOpeningFill(bool dark, Color tint)
+    private static void ApplyStableFill(Border panel, bool dark, Color tint)
     {
-        var gradient = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0.86, 1) };
         var white = Color.FromArgb(255, 255, 255, 255);
         var shade = dark ? Color.FromArgb(255, 12, 18, 30) : Color.FromArgb(255, 221, 231, 246);
-        gradient.GradientStops.Add(new GradientStop { Offset = 0, Color = Mix(tint, white, dark ? 0.045 : 0.22) });
+        var top = Mix(tint, white, dark ? 0.045 : 0.22);
+        var bottom = Mix(tint, shade, 0.17);
+        if (panel.Background is LinearGradientBrush old && old.GradientStops.Count == 3)
+        {
+            // Keep this brush attached across tab/theme changes and optical uploads.
+            old.GradientStops[0].Color = top;
+            old.GradientStops[1].Color = tint;
+            old.GradientStops[2].Color = bottom;
+            return;
+        }
+        var gradient = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0.86, 1) };
+        gradient.GradientStops.Add(new GradientStop { Offset = 0, Color = top });
         gradient.GradientStops.Add(new GradientStop { Offset = 0.53, Color = tint });
-        gradient.GradientStops.Add(new GradientStop { Offset = 1, Color = Mix(tint, shade, 0.17) });
-        return gradient;
+        gradient.GradientStops.Add(new GradientStop { Offset = 1, Color = bottom });
+        panel.Background = gradient;
     }
 
     internal static bool IsStableOpeningFill(Brush? brush) =>
-        brush is ImageBrush ||
         brush is LinearGradientBrush gradient && gradient.GradientStops.Count >= 3 &&
             gradient.GradientStops.All(stop => stop.Color.A == 255) ||
         brush is SolidColorBrush { Color.A: 255 };
+
     // Limit the page-color contribution. A saturated or very bright site must not dictate
     // foreground contrast, and the solid fallback must remain readable without transparency.
     internal static (Color Tint, Color Fallback) CreateColors(bool dark, Color? page)

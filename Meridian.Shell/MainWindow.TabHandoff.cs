@@ -11,7 +11,7 @@ namespace Meridian.Shell;
 public sealed partial class MainWindow
 {
     private BrowserTab? _tabHandoffPointerTab;
-    private Point _tabHandoffPointerOrigin;
+
     private long _tabHandoffPointerDeadline;
     private FrameworkElement? _tabHandoffCloseButton;
     private long _tabHandoffCloseDeadline;
@@ -31,20 +31,18 @@ public sealed partial class MainWindow
 
     private void PrepareTabPointerSelection(FrameworkElement source, BrowserTab tab, PointerRoutedEventArgs e)
     {
-        if (!e.GetCurrentPoint(source).Properties.IsLeftButtonPressed ||
-            !TryTabHandoffOrigin(source, out var origin)) return;
+        if (!e.GetCurrentPoint(source).Properties.IsLeftButtonPressed) return;
         _tabHandoffPointerTab = tab;
-        _tabHandoffPointerOrigin = origin;
         _tabHandoffPointerDeadline = Environment.TickCount64 + 380;
     }
 
-    private void PresentTabPointerSelection()
+    private void PresentTabPointerSelection(BrowserTab? previous)
     {
         var tab = _tabHandoffPointerTab;
         _tabHandoffPointerTab = null;
-        if (tab is not null && ReferenceEquals(tab, ActiveTab) &&
+        if (previous is not null && tab is not null && ReferenceEquals(tab, ActiveTab) &&
             Environment.TickCount64 <= _tabHandoffPointerDeadline)
-            PresentTabHandoff(_tabHandoffPointerOrigin, TabHandoffKind.Select);
+            PresentTabPageSwipe(previous, tab);
     }
 
     private void OnTabCloseMotionLoaded(object sender, RoutedEventArgs e)
@@ -86,7 +84,7 @@ public sealed partial class MainWindow
         catch { }
     }
 
-    private enum TabHandoffKind { New, Select, CloseActive, CloseBackground }
+    private enum TabHandoffKind { New, CloseActive, CloseBackground }
 
     private void PresentTabHandoff(Point origin, TabHandoffKind kind)
     {
@@ -113,7 +111,7 @@ public sealed partial class MainWindow
                 _ => page
             };
             var fromSize = kind == TabHandoffKind.CloseActive ? new Vector2(58, 20) : new Vector2(24, 24);
-            var toSize = close ? new Vector2(13, 13) : new Vector2(longReveal ? 82 : 59, 18);
+            var toSize = close ? new Vector2(13, 13) : new Vector2(82, 18);
             var host = ElementCompositionPreview.GetElementVisual(TabHandoffLayer);
             var compositor = host.Compositor;
             var ease = MotionTokens.ChromeEase(compositor);

@@ -27,6 +27,9 @@ public sealed partial class MainWindow
 
     private void InitializeChromeMenuAppearance()
     {
+        PrepareNativeAddressPaint();
+        RootGrid.ActualThemeChanged += (_, _) => PrepareNativeAddressPaint();
+        AddressBar.Loaded += (_, _) => ObserveOpticalPopup();
         RootGrid.LayoutUpdated += (_, _) =>
         {
             var now = Environment.TickCount64;
@@ -69,27 +72,79 @@ public sealed partial class MainWindow
             panel.BorderBrush = new SolidColorBrush(ui.GetColorValue(UIColorType.Foreground));
             return;
         }
-        var tone = GlassSurface.PanelTone(dark);
-        panel.Background = GlassSurface.CreatePanelFill(dark, tone, tone);
+        // Opaque tinted frost with a permanent light edge. Native acrylic
+        // can briefly draw its uninitialized backdrop as black; a delayed
+        // preview-image swap can expose the same GPU upload gap.
+        panel.Background = CreateAddressFirstPaint(dark);
         panel.BorderBrush = GlassSurface.CreatePanelRim(dark);
     }
 
-    internal static double AddressMenuWidth(double addressWidth, double windowWidth) =>
-        Math.Clamp(addressWidth, 1, Math.Max(1, windowWidth - 16));
+    private void PrepareNativeAddressPaint()
+    {
+        // AutoSuggestBox is sealed and can instantiate its flyout just before
+        // Opened. Update the template's brush in place before it can draw.
+        // Both normal dictionaries follow Appearance even when the address
+        // editor itself temporarily follows the active site's color scheme.
+        var wanted = CreateAddressFirstPaint(AddressMenuTheme == ElementTheme.Dark);
+        foreach (var key in new[] { "Default", "Light" })
+        {
+            if (!AddressBar.Resources.ThemeDictionaries.TryGetValue(key, out var item) ||
+                item is not ResourceDictionary dictionary ||
+                !dictionary.TryGetValue("AutoSuggestBoxSuggestionsListBackground", out var value) ||
+                value is not LinearGradientBrush native) continue;
+            for (var i = 0; i < Math.Min(native.GradientStops.Count, wanted.GradientStops.Count); i++)
+                native.GradientStops[i].Color = wanted.GradientStops[i].Color;
+        }
+    }
+
+    private static LinearGradientBrush CreateAddressFirstPaint(bool dark)
+    {
+        var brush = new LinearGradientBrush { StartPoint = new Point(0.0, 0.0), EndPoint = new Point(.69, 1) };
+        brush.GradientStops.Add(new GradientStop { Offset = 0, Color = dark
+            ? Color.FromArgb(255, 49, 58, 71) : Color.FromArgb(255, 250, 252, 255) });
+        brush.GradientStops.Add(new GradientStop { Offset = .43, Color = dark
+            ? Color.FromArgb(255, 39, 47, 59) : Color.FromArgb(255, 241, 246, 252) });
+        brush.GradientStops.Add(new GradientStop { Offset = 1, Color = dark
+            ? Color.FromArgb(255, 33, 41, 52) : Color.FromArgb(255, 230, 238, 248) });
+        return brush;
+    }
+
+    internal static double AddressMenuWidth(double addressWidth, double windowWidth, double? center = null)
+    {
+        const double inset = 8, expansion = 32;
+        var axis = Math.Clamp(center ?? windowWidth / 2, inset, Math.Max(inset, windowWidth - inset));
+        var available = 2 * Math.Min(axis - inset, windowWidth - inset - axis);
+        return Math.Clamp(addressWidth + expansion, 1, Math.Max(1, available));
+    }
 
     private (double X, double Y, double Width, double Height) GetAddressMenuBounds()
     {
-        var bar = AddressFieldBorder.TransformToVisual(RootGrid).TransformPoint(new Point());
-        var width = AddressMenuWidth(AddressFieldBorder.ActualWidth, RootGrid.ActualWidth);
-        var x = Math.Clamp(bar.X + (AddressFieldBorder.ActualWidth - width) / 2,
-            8, Math.Max(8, RootGrid.ActualWidth - width - 8));
-        var y = bar.Y + AddressFieldBorder.ActualHeight + 4;
-        return (x, y, width, Math.Max(42, Math.Min(398, RootGrid.ActualHeight - y - 8)));
+        var field = AddressFieldBorder.TransformToVisual(RootGrid)
+            .TransformBounds(new Rect(0, 0, AddressFieldBorder.ActualWidth, AddressFieldBorder.ActualHeight));
+        var center = Math.Clamp(field.X + field.Width / 2, 8, Math.Max(8, RootGrid.ActualWidth - 8));
+        var width = AddressMenuWidth(field.Width, RootGrid.ActualWidth, center);
+        var y = field.Bottom + 4;
+        return (center - width / 2, y, width, Math.Max(42, Math.Min(398, RootGrid.ActualHeight - y - 8)));
+    }
+
+    private void PrepareAddressMenuGeometry(Border panel)
+    {
+        if (RootGrid.ActualWidth < 100 || AddressFieldBorder.ActualWidth < 20) return;
+        var wanted = GetAddressMenuBounds();
+        if (panel.MinWidth != 0) panel.MinWidth = 0;
+        if (panel.MaxWidth != wanted.Width) panel.MaxWidth = wanted.Width;
+        if (panel.Width != wanted.Width) panel.Width = wanted.Width;
+        if (panel.MaxHeight != wanted.Height) panel.MaxHeight = wanted.Height;
     }
 
     private void AttachAddressMenuLayout(Border panel)
     {
+        ApplyAddressMenuMaterial(panel);
+        PrepareAddressMenuGeometry(panel);
         panel.RenderTransform = _addressPopupOffset;
+        // Keep the first *visible* frame at the aligned attachment point.
+        // Opacity does not change the Popup's native layout or input.
+        panel.Opacity = 0;
         panel.SizeChanged += (_, _) => QueueAddressMenuPosition();
         panel.LayoutUpdated += (_, _) =>
         {
@@ -102,7 +157,7 @@ public sealed partial class MainWindow
         AddressFieldBorder.SizeChanged += (_, _) => QueueAddressMenuPosition();
         RootGrid.ActualThemeChanged += (_, _) =>
         {
-            if (_opticalPopup is { IsOpen: true, Child: Border open }) ApplyAddressMenuMaterial(open);
+            if (_opticalPopup?.Child is Border menu) ApplyAddressMenuMaterial(menu);
         };
     }
 
@@ -115,9 +170,10 @@ public sealed partial class MainWindow
             try
             {
                 var wanted = GetAddressMenuBounds();
-                var at = panel.TransformToVisual(RootGrid).TransformPoint(new Point());
-                return Math.Abs(at.X - wanted.X) <= 3 && Math.Abs(at.Y - wanted.Y) <= 3 &&
-                    Math.Abs(panel.ActualWidth - wanted.Width) <= 3;
+                var actual = panel.TransformToVisual(RootGrid)
+                    .TransformBounds(new Rect(0, 0, panel.ActualWidth, panel.ActualHeight));
+                return Math.Abs(actual.Left - wanted.X) <= 2 && Math.Abs(actual.Top - wanted.Y) <= 2 &&
+                    Math.Abs(actual.Right - (wanted.X + wanted.Width)) <= 2;
             }
             catch { return false; }
         }
@@ -156,7 +212,11 @@ public sealed partial class MainWindow
             var dy = wanted.Y - at.Y;
             if (Math.Abs(dx) > .5) _addressPopupOffset.X += dx;
             if (Math.Abs(dy) > .5) _addressPopupOffset.Y += dy;
-            if (AddressMenuIsAligned) RevealAddressResults(panel);
+            if (AddressMenuIsAligned)
+            {
+                if (panel.Opacity < 1) panel.Opacity = 1;
+                RevealAddressResults(panel);
+            }
         }
         catch (ArgumentException) { /* Native popup is being detached. */ }
         catch (InvalidOperationException) { /* Wait for the next layout. */ }

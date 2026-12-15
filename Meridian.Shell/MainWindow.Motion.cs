@@ -80,6 +80,7 @@ public sealed partial class MainWindow
         CancelAddressExitFrame();
         if (_addressRevealTarget is { } panel) ResetAddressResultsMotion(panel);
         StopTabHandoff();
+        StopTabPageSwipe();
     }
 
     private void OnBrowserMotionSettingChanged(UISettings _, UISettingsAnimationsEnabledChangedEventArgs args) =>
@@ -94,6 +95,7 @@ public sealed partial class MainWindow
         SettleSidebarPresentation();
         StopAddressRevealPresentation();
         StopTabHandoff();
+        StopTabPageSwipe();
     }
 
     private void SetSidebarOpenWithMotion(bool open, bool animate = true)

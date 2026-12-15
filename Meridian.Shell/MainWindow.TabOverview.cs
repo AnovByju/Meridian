@@ -16,7 +16,7 @@ namespace Meridian.Shell;
 public sealed partial class MainWindow
 {
     private static readonly TimeSpan OverviewOpenDuration = TimeSpan.FromMilliseconds(250);
-    private static readonly TimeSpan OverviewCloseDuration = TimeSpan.FromMilliseconds(180);
+    private static readonly TimeSpan OverviewCloseDuration = TimeSpan.FromMilliseconds(240);
     private static readonly Vector3 OverviewRestingScale = new(0.974f, 0.974f, 1);
     private bool _isTabOverviewOpen;
     private int _tabOverviewRevision;
@@ -38,7 +38,7 @@ public sealed partial class MainWindow
         return true;
     }
 
-    internal async Task<(bool Reverse, bool Escape, bool Select, bool Reduced, bool? Snapshot)> VerifyTabOverviewMotionAsync()
+    internal async Task<(bool Reverse, bool Escape, bool Select, bool Reduced, bool? Snapshot, bool CloseZoom)> VerifyTabOverviewMotionAsync()
     {
         var initial = ActiveTab!;
         var other = Tabs.First(tab => !ReferenceEquals(tab, initial));
@@ -64,6 +64,11 @@ public sealed partial class MainWindow
 
             var escapeHandled = DismissTabOverviewFromEscape();
             var ignoresInputDuringClose = !TabOverviewOverlay.IsHitTestVisible;
+            var zoom = !usesMotion || _overviewFlight is { Opening: false } closing &&
+                closing.To.Width > closing.From.Width && closing.To.Height > closing.From.Height &&
+                Math.Abs(closing.Image.Width - closing.To.Width) < 1 &&
+                Math.Abs(closing.Image.Height - closing.To.Height) < 1 &&
+                closing.Image.Stretch == Stretch.Fill && !closing.Image.IsHitTestVisible;
             await Task.Delay(OverviewCloseDuration + TimeSpan.FromMilliseconds(180));
             var escape = escapeHandled && ignoresInputDuringClose && !IsTabOverviewOpen &&
                 TabOverviewOverlay.Visibility == Visibility.Collapsed && _overviewFlight is null;
@@ -86,7 +91,7 @@ public sealed partial class MainWindow
             var reduced = shown && TabOverviewOverlay.Visibility == Visibility.Collapsed &&
                 !TabOverviewOverlay.IsHitTestVisible && _overviewFlight is null &&
                 _overviewSnapshotEnterCount == entries && _overviewSnapshotExitCount == exits;
-            return (reverse, escape, select, reduced, snapshot);
+            return (reverse, escape, select, reduced, snapshot, zoom);
         }
         finally
         {
@@ -138,18 +143,20 @@ public sealed partial class MainWindow
             var usedCachedPreview = !resumed && ActiveTab is { PreviewImage: { } cached } cachedTab &&
                 TryStartOverviewFlight(cachedTab, cached, open: true, revision);
             _ = RefreshTabOverviewPreviewsAsync(revision, allowActiveFlight: !resumed && !usedCachedPreview);
+            _ = RevealOverviewRefractionAsync(revision);
         }
         else
         {
             TabOverviewOverlay.IsHitTestVisible = false;
             var destinationTab = select ?? ActiveTab;
-            if (select is not null) SelectTab(select);
+            // Resolve the current card before selecting another tab can refresh the viewport.
             if (destinationTab is { PreviewImage: { } preview })
             {
                 var interrupted = previousFlight is { Opening: true } opening && ReferenceEquals(opening.Tab, destinationTab)
                     ? CurrentFlightBounds(opening) : (Rect?)null;
                 TryStartOverviewFlight(destinationTab, preview, open: false, revision, interrupted);
             }
+            if (select is not null) SelectTab(select);
             RestoreFocusAfterOverview(select);
         }
 
@@ -244,9 +251,13 @@ public sealed partial class MainWindow
 
             var start = from ?? (open ? pageBounds : cardBounds);
             var end = open ? cardBounds : pageBounds;
+            // Close from a page-sized image: scaling a thumbnail crop to full screen
+            // left the screenshot enlarged/cropped when the actual page took over.
+            var artwork = open ? start : end;
             var image = new Image
             {
-                Source = source, Width = start.Width, Height = start.Height, Stretch = Stretch.UniformToFill,
+                Source = source, Width = artwork.Width, Height = artwork.Height,
+                Stretch = open ? Stretch.UniformToFill : Stretch.Fill,
                 IsHitTestVisible = false
             };
             AutomationProperties.SetAccessibilityView(image, AccessibilityView.Raw);
@@ -257,8 +268,12 @@ public sealed partial class MainWindow
             var visual = ElementCompositionPreview.GetElementVisual(image);
             var comp = visual.Compositor;
             var corners = comp.CreateRoundedRectangleGeometry();
-            corners.Size = new Vector2((float)start.Width, (float)start.Height);
-            corners.CornerRadius = new Vector2(open ? 6 : 9);
+            corners.Size = new Vector2((float)artwork.Width, (float)artwork.Height);
+            var fromScale = new Vector3((float)(start.Width / artwork.Width), (float)(start.Height / artwork.Height), 1);
+            var toScale = new Vector3((float)(end.Width / artwork.Width), (float)(end.Height / artwork.Height), 1);
+            var startRadius = open ? new Vector2(6) : new Vector2(9 / fromScale.X, 9 / fromScale.Y);
+            corners.CornerRadius = startRadius;
+            if (!open) visual.Scale = fromScale;
             visual.Clip = comp.CreateGeometricClip(corners);
             var duration = open ? OverviewOpenDuration : OverviewCloseDuration;
             var ease = comp.CreateCubicBezierEasingFunction(new Vector2(0.2f, 0.78f), new Vector2(0.23f, 1));
@@ -266,10 +281,10 @@ public sealed partial class MainWindow
             position.InsertKeyFrame(1, new Vector3((float)end.X, (float)end.Y, 0), ease);
             position.Duration = duration;
             var scale = comp.CreateVector3KeyFrameAnimation();
-            scale.InsertKeyFrame(1, new Vector3((float)(end.Width / start.Width), (float)(end.Height / start.Height), 1), ease);
+            scale.InsertKeyFrame(1, toScale, ease);
             scale.Duration = duration;
             var fade = comp.CreateScalarKeyFrameAnimation();
-            fade.InsertKeyFrame(0.82f, 1);
+            fade.InsertKeyFrame(open ? 0.82f : 0.9f, 1);
             fade.InsertKeyFrame(1, 0);
             fade.Duration = duration;
 
@@ -283,6 +298,14 @@ public sealed partial class MainWindow
             visual.Properties.StartAnimation("Translation", position);
             visual.StartAnimation("Scale", scale);
             visual.StartAnimation("Opacity", fade);
+            if (!open)
+            {
+                var radius = comp.CreateVector2KeyFrameAnimation();
+                radius.Duration = duration;
+                radius.InsertKeyFrame(0, startRadius);
+                radius.InsertKeyFrame(0.82f, Vector2.Zero, ease);
+                corners.StartAnimation("CornerRadius", radius);
+            }
             batch.End();
             if (open) _overviewSnapshotEnterCount++; else _overviewSnapshotExitCount++;
             Diagnostics.Log("INFO", open ? "Tab overview page-to-card transition started" : "Tab overview card-to-page transition started");
@@ -358,11 +381,13 @@ public sealed partial class MainWindow
                 : comp.CreateCubicBezierEasingFunction(new Vector2(0.35f, 0), new Vector2(0.64f, 1));
             var opacity = comp.CreateScalarKeyFrameAnimation();
             opacity.InsertExpressionKeyFrame(0, "this.StartingValue");
-            opacity.InsertKeyFrame(1, open ? 1 : 0, ease);
+            var zoomingBack = !open && _overviewFlight is { Opening: false };
+            opacity.InsertKeyFrame(zoomingBack ? 0.72f : 1f, open ? 1 : 0, ease);
             opacity.Duration = duration;
             var scale = comp.CreateVector3KeyFrameAnimation();
             scale.InsertExpressionKeyFrame(0, "this.StartingValue");
-            scale.InsertKeyFrame(1, open ? Vector3.One : OverviewRestingScale, ease);
+            // The card moves on close, not the grid behind it.
+            scale.InsertKeyFrame(1, open || zoomingBack ? Vector3.One : OverviewRestingScale, ease);
             scale.Duration = duration;
 
             var batch = comp.CreateScopedBatch(CompositionBatchTypes.Animation);
@@ -378,7 +403,11 @@ public sealed partial class MainWindow
     private void CompleteTabOverviewMotion(bool open, int revision)
     {
         if (revision != _tabOverviewRevision) return; // a reversed transition owns the current state
-        if (!open) TabOverviewOverlay.Visibility = Visibility.Collapsed;
+        if (!open)
+        {
+            TabOverviewOverlay.Visibility = Visibility.Collapsed;
+            ResetOverviewRefraction();
+        }
         try
         {
             var visual = ElementCompositionPreview.GetElementVisual(TabOverviewOverlay);
@@ -400,6 +429,7 @@ public sealed partial class MainWindow
             TabOverviewOverlay.Background = (Brush)Application.Current.Resources["ApplicationPageBackgroundThemeBrush"];
             TabOverviewOverlay.BorderBrush = (Brush)Application.Current.Resources["SystemControlForegroundBaseHighBrush"];
             TabOverviewTint.Background = null;
+            ResetOverviewRefraction();
             return;
         }
 
@@ -408,10 +438,14 @@ public sealed partial class MainWindow
         var readable = pageColor is { } tint ? KeepChromeReadable(tint, theme) : baseTone;
         static byte Mix(byte tone, byte page) => (byte)((tone * 3 + page) / 4);
         var materialTone = Color.FromArgb(255, Mix(baseTone.R, readable.R), Mix(baseTone.G, readable.G), Mix(baseTone.B, readable.B));
-        var fill = GlassSurface.CreatePanelFill(dark, materialTone, materialTone);
-        // A broad overview needs more tint than the toolbar to hold contrast over a busy page.
-        fill.TintOpacity = dark ? 0.76 : 0.79;
-        fill.AlwaysUseFallback = !OpticalGlassAllowed();
+        // Keep a readable surface underneath the optical pass so a late GPU texture
+        // cannot briefly expose the black webpage underneath.
+        var fill = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0.86, 1) };
+        static Color Shade(Color tone, int n) => Color.FromArgb(255,
+            (byte)Math.Clamp(tone.R + n, 0, 255), (byte)Math.Clamp(tone.G + n, 0, 255), (byte)Math.Clamp(tone.B + n, 0, 255));
+        fill.GradientStops.Add(new GradientStop { Offset = 0, Color = Shade(materialTone, dark ? 12 : 7) });
+        fill.GradientStops.Add(new GradientStop { Offset = 0.51, Color = materialTone });
+        fill.GradientStops.Add(new GradientStop { Offset = 1, Color = Shade(materialTone, dark ? -6 : -9) });
         TabOverviewOverlay.Background = fill;
         TabOverviewOverlay.BorderBrush = GlassSurface.CreatePanelRim(dark);
 
@@ -435,6 +469,37 @@ public sealed partial class MainWindow
         TabOverviewTint.Background = wash;
     }
 
+    private void ResetOverviewRefraction()
+    {
+        TabOverviewRefraction.Background = null;
+        var visual = ElementCompositionPreview.GetElementVisual(TabOverviewRefraction);
+        visual.StopAnimation("Opacity");
+        visual.Opacity = 0;
+    }
+
+    private async Task RevealOverviewRefractionAsync(int revision)
+    {
+        if (!OpticalGlassAllowed()) return;
+        if (MotionTokens.ShouldAnimate(Store)) await Task.Delay(OverviewOpenDuration);
+        bool Current() => IsTabOverviewOpen && revision == _tabOverviewRevision;
+        if (!Current()) return;
+        await SetOpticalGlassAsync(TabOverviewRefraction, Current);
+        if (!Current() || TabOverviewRefraction.Background is not ImageBrush) return;
+        var visual = ElementCompositionPreview.GetElementVisual(TabOverviewRefraction);
+        if (!MotionTokens.ShouldAnimate(Store))
+        {
+            visual.Opacity = 0.88f;
+            return;
+        }
+
+        var reveal = visual.Compositor.CreateScalarKeyFrameAnimation();
+        reveal.Duration = TimeSpan.FromMilliseconds(145);
+        reveal.StopBehavior = AnimationStopBehavior.SetToFinalValue;
+        reveal.InsertKeyFrame(0, 0);
+        reveal.InsertKeyFrame(1, 0.88f, MotionTokens.ChromeEase(visual.Compositor));
+        visual.StartAnimation("Opacity", reveal);
+    }
+
     internal bool VerifyTabOverviewGlassForTest()
     {
         if (_isHighContrast) return true;
@@ -442,13 +507,13 @@ public sealed partial class MainWindow
         try
         {
             UpdateTabOverviewPalette(Color.FromArgb(255, 24, 28, 38));
-            var dark = TabOverviewOverlay.Background as AcrylicBrush;
+            var dark = TabOverviewOverlay.Background as LinearGradientBrush;
             var darkApplied = TabOverviewOverlay.RequestedTheme == ElementTheme.Dark &&
                 TabOverviewOverlay.BorderBrush is LinearGradientBrush && TabOverviewTint.Background is LinearGradientBrush;
             UpdateTabOverviewPalette(Color.FromArgb(255, 244, 246, 252));
-            var light = TabOverviewOverlay.Background as AcrylicBrush;
-            return darkApplied && dark is { } && dark.FallbackColor.R >= 20 && dark.FallbackColor.R < 80 &&
-                light is { } && light.FallbackColor.R > 200 &&
+            var light = TabOverviewOverlay.Background as LinearGradientBrush;
+            return darkApplied && dark is { } && dark.GradientStops[1].Color.R >= 20 && dark.GradientStops[1].Color.R < 80 &&
+                light is { } && light.GradientStops[1].Color.R > 200 &&
                 TabOverviewOverlay.RequestedTheme == ElementTheme.Light &&
                 TabOverviewOverlay.BorderBrush is LinearGradientBrush && TabOverviewTint.Background is LinearGradientBrush;
         }

@@ -16,12 +16,11 @@ public sealed partial class MainWindow
     private Popup? _opticalPopup;
     private readonly SemaphoreSlim _opticalCapture = new(1, 1);
     private long _opticalSidebarRevision;
-    private Brush? _sidebarGlassFallback;
 
     private void DiscardOpticalBackdrop()
     {
         ++_opticalSidebarRevision;
-        if (SidebarPanel.Background is ImageBrush) SidebarPanel.Background = _sidebarGlassFallback;
+        ClearSidebarOpticalFrame();
         if (_opticalPopup?.IsOpen == true) AddressBar.IsSuggestionListOpen = false;
     }
 
@@ -40,13 +39,24 @@ public sealed partial class MainWindow
         _opticalPopup = popup;
         if (popup.Child is Border sizedPanel) AttachAddressMenuLayout(sizedPanel);
         long revision = 0;
-        void Open()
+        async void Open()
         {
             if (popup.Child is not Border panel) return;
             ApplyAddressMenuMaterial(panel);
-            QueueAddressMenuPosition();
+            PrepareAddressMenuGeometry(panel);
             var ticket = ++revision;
-            _ = SetOpticalGlassAsync(panel, () => popup.IsOpen && ticket == revision, addressMenu: true);
+            AlignAddressMenu();
+            QueueAddressMenuPosition();
+            // A template with deferred native layout must never leave results
+            // invisible. The fill is already painted even on this fallback.
+            await Task.Delay(84);
+            if (ticket != revision || !popup.IsOpen || !ReferenceEquals(popup, _opticalPopup) || panel.Opacity >= 1) return;
+            AlignAddressMenu();
+            if (panel.Opacity < 1)
+            {
+                panel.Opacity = 1;
+                RevealAddressResults(panel);
+            }
         }
         popup.Opened += (_, _) => Open();
         popup.Closed += (_, _) =>
@@ -57,10 +67,12 @@ public sealed partial class MainWindow
                 return;
             }
             ++revision;
-            _addressPopupOffset.X = _addressPopupOffset.Y = 0;
+            // Retain the previous placement correction throughout the next
+            // native opening; the measured position will absorb layout changes.
             if (popup.Child is Border panel)
             {
                 ResetAddressResultsMotion(panel, animateExit: true);
+                panel.Opacity = 0;
                 ApplyAddressMenuMaterial(panel);
             }
         };
@@ -71,7 +83,6 @@ public sealed partial class MainWindow
     {
         var ticket = ++_opticalSidebarRevision;
         if (!IsSidebarVisible) return;
-        if (SidebarPanel.Background is not ImageBrush) _sidebarGlassFallback = SidebarPanel.Background;
         _ = SetOpticalGlassAsync(SidebarPanel, () => IsSidebarVisible && ticket == _opticalSidebarRevision);
     }
 
@@ -81,8 +92,8 @@ public sealed partial class MainWindow
         ToggleSidebar();
         try
         {
-            for (var i = 0; i < 30 && SidebarPanel.Background is not ImageBrush; i++) await Task.Delay(60);
-            var sidebar = SidebarPanel.Background is ImageBrush;
+            for (var i = 0; i < 30 && !HasSidebarOpticalFrame; i++) await Task.Delay(60);
+            var sidebar = HasSidebarOpticalFrame;
             ToggleSidebar();
             AddressBar.ItemsSource = GetAddressSuggestions("=2+2");
             try
@@ -91,7 +102,7 @@ public sealed partial class MainWindow
                 for (var i = 0; i < 40; i++)
                 {
                     ObserveOpticalPopup();
-                    if (_opticalPopup?.Child is Border { Background: ImageBrush }) return (sidebar, true, false);
+                    if (_opticalPopup?.Child is Border { Background: LinearGradientBrush } && AddressMenuIsAligned) return (sidebar, true, false);
                     await Task.Delay(60);
                 }
                 return (sidebar, false, false);
@@ -179,7 +190,10 @@ public sealed partial class MainWindow
             await image.SetSourceAsync(output);
             if (Current() && OpticalGlassAllowed() && dark == (panel.ActualTheme == ElementTheme.Dark) &&
                 Math.Abs(panel.ActualWidth - pw) < 2 && Math.Abs(panel.ActualHeight - ph) < 2)
-                panel.Background = new ImageBrush { ImageSource = image, Stretch = Stretch.Fill };
+            {
+                if (ReferenceEquals(panel, SidebarPanel)) PresentSidebarOpticalFrame(image);
+                else panel.Background = new ImageBrush { ImageSource = image, Stretch = Stretch.Fill };
+            }
         }
         catch (Exception ex)
         {
