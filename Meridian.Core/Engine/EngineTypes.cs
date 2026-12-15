@@ -39,7 +39,15 @@ public sealed class LoadCompletedEventArgs(Uri uri, string title, bool success) 
 public sealed class NewWindowRequestedEventArgs(Uri uri, NewWindowDisposition disposition) : EventArgs
 { public Uri Uri { get; } = uri; public NewWindowDisposition Disposition { get; } = disposition; public bool Handled { get; set; } }
 public sealed class DownloadRequestedEventArgs(Uri uri, string suggestedName) : EventArgs
-{ public Uri Uri { get; } = uri; public string SuggestedName { get; } = suggestedName; public bool Cancel { get; set; } public string? ResultPath { get; set; } }
+{
+    public Uri Uri { get; } = uri;
+    public Uri? SourcePageUri { get; init; }
+    public string SuggestedName { get; } = suggestedName;
+    public bool Cancel { get; set; }
+    public bool SuppressDefaultUi { get; set; }
+    public string? ResultPath { get; set; }
+    public Action? OnCompleted { get; set; }
+}
 public sealed class PermissionRequestedEventArgs(string origin, PermissionKind kind) : EventArgs
 { public string Origin { get; } = origin; public PermissionKind Kind { get; } = kind; public PermissionDecision Decision { get; set; } = PermissionDecision.Ask; }
 

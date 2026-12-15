@@ -473,12 +473,49 @@ internal static class SelfTestRunner
             await window.ClearFindAsync();
             Record("FindInPage", findCount == 3, $"count={findCount}");
 
+            var receiptStart = DateTimeOffset.UtcNow;
+            var sourcePage = server.Url("/find");
+            var downloadTab = window.ActiveTab!;
             var dlCountBefore = window.Store.Downloads.Count;
-            await window.ActiveTab!.Engine.ExecuteScriptAsync($"location.href='{server.Url("/download")}'");
-            await WaitUntilAsync(() => window.Store.Downloads.Count > dlCountBefore, 5000);
-            var dlOk = window.Store.Downloads.Count > dlCountBefore;
-            Record("Downloads", dlOk, dlOk ? window.Store.Downloads[0].FileName : "none");
+            await downloadTab.Engine.ExecuteScriptAsync($"location.href='{server.Url("/download")}'");
+            await WaitUntilAsync(() => window.Store.Downloads.Count > dlCountBefore, 8000);
+            var firstDownload = window.Store.Downloads.Count > dlCountBefore ? window.Store.Downloads[0] : null;
+            var dlOk = firstDownload is { Status: "Saved to Vault" } && File.Exists(firstDownload.FilePath) &&
+                string.Equals(Path.GetDirectoryName(firstDownload.FilePath), window.VaultUnsortedForTest, StringComparison.OrdinalIgnoreCase) &&
+                await File.ReadAllTextAsync(firstDownload.FilePath) == "meridian download test";
+            Record("Downloads", dlOk, firstDownload?.FileName ?? "none");
             Record("DownloadsButtonShownWhenPresent", window.IsDownloadsButtonVisible);
+
+            var firstRecord = dlOk ? window.ReadVaultForTest().SingleOrDefault(entry =>
+                entry.FullPath.Equals(firstDownload!.FilePath, StringComparison.OrdinalIgnoreCase)) : null;
+            Record("VaultRecordsSourceForCompletedDownload",
+                firstRecord is not null && firstRecord.SourcePageUri == sourcePage &&
+                firstRecord.DownloadedUtc >= receiptStart && firstRecord.DownloadedUtc <= DateTimeOffset.UtcNow &&
+                firstRecord.Organization == "Unsorted" &&
+                string.Equals(firstRecord.FileType.ToString(), "Document", StringComparison.OrdinalIgnoreCase));
+
+            // Reopen the page to perform a distinct navigation, then download a
+            // different payload using the same Content-Disposition filename.
+            await NavigateAndWaitAsync(downloadTab, server.Url("/find?second=1"));
+            var secondSource = server.Url("/find?second=1");
+            var secondCountBefore = window.Store.Downloads.Count;
+            await downloadTab.Engine.ExecuteScriptAsync($"location.href='{server.Url("/download?second=1")}'");
+            await WaitUntilAsync(() => window.Store.Downloads.Count > secondCountBefore, 8000);
+            var secondDownload = window.Store.Downloads.Count > secondCountBefore ? window.Store.Downloads[0] : null;
+            var differentFiles = dlOk && secondDownload is { Status: "Saved to Vault" } &&
+                !secondDownload.FilePath.Equals(firstDownload!.FilePath, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(Path.GetDirectoryName(secondDownload.FilePath), window.VaultUnsortedForTest, StringComparison.OrdinalIgnoreCase) &&
+                File.Exists(secondDownload.FilePath) &&
+                await File.ReadAllTextAsync(firstDownload.FilePath) == "meridian download test" &&
+                await File.ReadAllTextAsync(secondDownload.FilePath) == "meridian second download";
+            Record("VaultSameNameDoesNotOverwrite", differentFiles &&
+                firstDownload!.FileName == "meridian-test.txt" && secondDownload!.FileName == "meridian-test (1).txt");
+            Record("VaultPersistsDistinctSourceRecords", differentFiles && window.ReadVaultForTest().Any(entry =>
+                entry.FullPath.Equals(secondDownload!.FilePath, StringComparison.OrdinalIgnoreCase) && entry.SourcePageUri == secondSource));
+            Record("VaultNormalizesUnsafeFileNames",
+                MainWindow.SafeVaultFileName("NUL.txt") == "_NUL.txt" &&
+                MainWindow.SafeVaultFileName(@"..\outside.txt") == "outside.txt" &&
+                MainWindow.SafeVaultFileName("filename.txt   ") == "filename.txt");
 
             var tempStore = new LocalDataStore(Path.Combine(Path.GetTempPath(), "meridian-selftest-store"));
             tempStore.ClearHistory();
@@ -1013,7 +1050,8 @@ internal static class SelfTestRunner
                         var path = ctx.Request.Url?.AbsolutePath;
                         if (path == "/download")
                         {
-                            var dlBytes = Encoding.UTF8.GetBytes("meridian download test");
+                            var dlBytes = Encoding.UTF8.GetBytes(ctx.Request.QueryString["second"] == "1"
+                                ? "meridian second download" : "meridian download test");
                             ctx.Response.ContentType = "application/octet-stream";
                             ctx.Response.AddHeader("Content-Disposition", "attachment; filename=\"meridian-test.txt\"");
                             ctx.Response.ContentLength64 = dlBytes.Length;

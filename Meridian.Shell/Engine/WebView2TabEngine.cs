@@ -226,12 +226,37 @@ public sealed partial class WebView2TabEngine : IBrowserTabEngine
 
         _core.DownloadStarting += (_, e) =>
         {
-            if (!Uri.TryCreate(e.DownloadOperation.Uri, UriKind.Absolute, out var uri)) return;
-            var args = new DownloadRequestedEventArgs(uri, Path.GetFileName(e.ResultFilePath));
+            var download = e.DownloadOperation;
+            if (!Uri.TryCreate(download.Uri, UriKind.Absolute, out var uri)) return;
+            var name = Path.GetFileName(e.ResultFilePath);
+            if (System.Net.Http.Headers.ContentDispositionHeaderValue.TryParse(download.ContentDisposition, out var disposition))
+            {
+                // The suggested Windows path can already be numbered against an
+                // unrelated folder. Prefer the response's filename when supplied.
+                var headerName = (disposition.FileNameStar ?? disposition.FileName)?.Trim('"');
+                if (!string.IsNullOrWhiteSpace(headerName)) name = headerName;
+            }
+            var args = new DownloadRequestedEventArgs(uri, name)
+            {
+                // Track the preceding page, not the attachment returned by its navigation.
+                SourcePageUri = _state.Uri
+            };
             DownloadRequested?.Invoke(this, args);
+            e.Handled = args.SuppressDefaultUi;
             e.Cancel = args.Cancel;
+            if (args.Cancel) return;
             if (!string.IsNullOrEmpty(args.ResultPath))
                 e.ResultFilePath = args.ResultPath;
+
+            if (args.OnCompleted is not { } completed) return;
+            download.StateChanged += OnDownloadStateChanged;
+            void OnDownloadStateChanged(CoreWebView2DownloadOperation sender, object _)
+            {
+                // Interrupted downloads can resume; only finalize on completion.
+                if (sender.State != CoreWebView2DownloadState.Completed) return;
+                sender.StateChanged -= OnDownloadStateChanged;
+                completed();
+            }
         };
 
         _core.PermissionRequested += (_, e) =>

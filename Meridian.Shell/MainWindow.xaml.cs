@@ -1255,25 +1255,7 @@ public sealed partial class MainWindow : Window
             });
         };
 
-        engine.DownloadRequested += (_, e) =>
-        {
-            var downloadsDir = IsTestRun
-                ? Path.Combine(AppDataRoot, "Downloads")
-                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
-            Directory.CreateDirectory(downloadsDir);
-            var dest = Path.Combine(downloadsDir, string.IsNullOrWhiteSpace(e.SuggestedName) ? "download.bin" : e.SuggestedName);
-            e.ResultPath = dest;
-            DispatcherQueue.TryEnqueue(() =>
-            {
-                var item = new DownloadItem(Path.GetFileName(dest), dest, e.Uri.AbsoluteUri)
-                {
-                    Status = "Saved to Downloads"
-                };
-
-                Store.Downloads.Insert(0, item);
-                UpdateDownloadsIndicator();
-            });
-        };
+        engine.DownloadRequested += (_, e) => PrepareVaultDownload(e);
 
         if (engine.Surface is UIElement surface)
         {
