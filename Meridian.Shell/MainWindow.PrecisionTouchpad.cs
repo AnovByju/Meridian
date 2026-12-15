@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.Win32;
 using Windows.Foundation;
@@ -24,10 +25,15 @@ public sealed partial class MainWindow
             return;
         }
         if (_precisionOverview is not null)
+        {
+            _precisionOverview.AttachWinUiInputBridges();
             return;
+        }
 
         _precisionOverview = PrecisionTouchpadOverview.TryAttach(
             WinRT.Interop.WindowNative.GetWindowHandle(this), TouchpadOverviewTarget, QueueTouchpadOverview);
+        RootGrid.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+            () => _precisionOverview?.AttachWinUiInputBridges());
     }
 
     private TouchpadOverviewMode TouchpadOverviewTarget(int screenX, int screenY)
@@ -45,7 +51,8 @@ public sealed partial class MainWindow
                 .Contains(position);
 
         if (TabOverviewOverlay.Visibility == Visibility.Visible)
-            return Hit(TabOverviewOverlay) ? TouchpadOverviewMode.Close : TouchpadOverviewMode.None;
+            return Hit(TabOverviewOverlay) || Hit(TitleBarGrid) || Hit(TabStripContainer)
+            ? TouchpadOverviewMode.Close : TouchpadOverviewMode.None;
 
         return Tabs.Count > 0 && (Hit(TitleBarGrid) || Hit(TabStripContainer))
             ? TouchpadOverviewMode.Open
@@ -58,20 +65,27 @@ public sealed partial class MainWindow
         {
             if (mode == TouchpadOverviewMode.Open && Tabs.Count > 0 &&
                 TabOverviewOverlay.Visibility != Visibility.Visible)
+            {
                 OnTabOverviewToolbarClick(this, new RoutedEventArgs());
+                Diagnostics.Log("INFO", "Precision touchpad opened tab overview");
+            }
             else if (mode == TouchpadOverviewMode.Close && TabOverviewOverlay.Visibility == Visibility.Visible)
+            {
                 TabOverviewOverlay.Visibility = Visibility.Collapsed;
+                Diagnostics.Log("INFO", "Precision touchpad closed tab overview");
+            }
         });
     }
 }
 
 internal enum TouchpadOverviewMode { None, Open, Close }
 
-// This class watches opt-in raw Windows Precision Touchpad frames on one HWND.
+// This class watches opt-in raw Precision Touchpad frames on Meridian and its WinUI input bridges.
 // It never handles a wheel message, registers a global hook, or consumes pointer messages.
 internal sealed class PrecisionTouchpadOverview
 {
     private const uint HandleDestroy = 0x0082;
+    private const uint NonClientPointerUpdate = 0x0241, NonClientPointerDown = 0x0242, NonClientPointerUp = 0x0243;
     private const uint PointerUpdate = 0x0245, PointerDown = 0x0246, PointerUp = 0x0247, PointerCaptureChanged = 0x024C;
     private const uint TouchpadType = 5;
     private const uint InContact = 0x00000004, Canceled = 0x00008000;
@@ -86,6 +100,7 @@ internal sealed class PrecisionTouchpadOverview
     private readonly Func<int, int, TouchpadOverviewMode> _target;
     private readonly Action<TouchpadOverviewMode> _dispatch;
     private readonly NativeTouchInfo[] _frame = new NativeTouchInfo[8];
+    private readonly HashSet<nint> _attachedWindows = new();
     private readonly PrecisionPinchRecognizer _recognizer = new();
     private uint? _lastFrame;
     private nint _device;
@@ -123,15 +138,12 @@ internal sealed class PrecisionTouchpadOverview
             var feature = new PrecisionTouchpadOverview(hwnd,
                 Marshal.GetDelegateForFunctionPointer<RegisterWindow>(register),
                 Marshal.GetDelegateForFunctionPointer<ReadFrame>(readFrame), target, dispatch);
-            if (!SetWindowSubclass(hwnd, feature._callback, SubclassId, 0))
+            if (!feature.AttachWindow(hwnd))
                 return null;
-            if (feature._register(hwnd, true))
-            {
-                Diagnostics.Log("INFO", "Precision touchpad overview attached");
-                return feature;
-            }
 
-            RemoveWindowSubclass(hwnd, feature._callback, SubclassId);
+            feature.AttachWinUiInputBridges();
+            Diagnostics.Log("INFO", "Precision touchpad overview attached");
+            return feature;
         }
         catch (Exception ex)
         {
@@ -140,12 +152,71 @@ internal sealed class PrecisionTouchpadOverview
         return null;
     }
 
+    private bool AttachWindow(nint window)
+    {
+        if (_attachedWindows.Contains(window))
+            return true;
+        if (!SetWindowSubclass(window, _callback, SubclassId, 0))
+            return false;
+
+        if (_register(window, true))
+        {
+            _attachedWindows.Add(window);
+            return true;
+        }
+
+        RemoveWindowSubclass(window, _callback, SubclassId);
+        return false;
+    }
+
+    internal void AttachWinUiInputBridges()
+    {
+        if (!_enabled)
+            return;
+
+        // WinUI sends client input through its DesktopChildSiteBridge and
+        // title-bar input through a separate non-client pointer window.
+        var uiThread = GetWindowThreadProcessId(_hwnd, out var ownerProcess);
+        if (uiThread == 0)
+            return;
+
+        EnumChildWindows(_hwnd, (window, _) =>
+        {
+            if (GetWindowThreadProcessId(window, out var process) != uiThread || process != ownerProcess)
+                return true;
+
+            var name = new StringBuilder(96);
+            if (GetClassName(window, name, name.Capacity) == 0)
+                return true;
+
+            var className = name.ToString();
+            if ((className == "InputNonClientPointerSource" ||
+                 className == "Microsoft.UI.Content.DesktopChildSiteBridge") &&
+                !_attachedWindows.Contains(window) && AttachWindow(window))
+                Diagnostics.Log("INFO", $"Precision touchpad input bridge attached: {className}");
+
+            return true;
+        }, 0);
+    }
+
+    private bool DetachWindow(nint window)
+    {
+        _register(window, false);
+        if (!RemoveWindowSubclass(window, _callback, SubclassId))
+            return false;
+
+        _attachedWindows.Remove(window);
+        return true;
+    }
+
     internal bool Detach()
     {
         _enabled = false;
         _recognizer.Cancel();
-        _register(_hwnd, false);
-        return RemoveWindowSubclass(_hwnd, _callback, SubclassId);
+        foreach (var window in _attachedWindows.ToArray())
+            DetachWindow(window);
+
+        return _attachedWindows.Count == 0;
     }
 
     private nint WindowProc(nint hwnd, uint message, nuint wParam, nint lParam, nuint id, nuint data)
@@ -155,12 +226,15 @@ internal sealed class PrecisionTouchpadOverview
             switch (message)
             {
                 case HandleDestroy:
-                    _register(hwnd, false);
-                    RemoveWindowSubclass(hwnd, _callback, SubclassId);
+                    DetachWindow(hwnd);
+                    _attachedWindows.Remove(hwnd);
                     break;
                 case PointerCaptureChanged:
                     _recognizer.Cancel();
                     break;
+                case NonClientPointerDown:
+                case NonClientPointerUpdate:
+                case NonClientPointerUp:
                 case PointerDown:
                 case PointerUpdate:
                 case PointerUp:
@@ -282,6 +356,18 @@ internal sealed class PrecisionTouchpadOverview
 
     [UnmanagedFunctionPointer(CallingConvention.Winapi)]
     private delegate nint SubclassProcedure(nint hwnd, uint message, nuint wParam, nint lParam, nuint id, nuint data);
+
+    private delegate bool EnumWindowCallback(nint hwnd, nint data);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool EnumChildWindows(nint parent, EnumWindowCallback callback, nint data);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(nint hwnd, StringBuilder className, int maxCount);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern uint GetWindowThreadProcessId(nint hwnd, out uint processId);
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
     private static extern nint GetModuleHandle(string moduleName);
