@@ -9,7 +9,7 @@ using Windows.UI.ViewManagement;
 
 namespace Meridian.Shell;
 
-/// <summary>Floating sidebar material; one native backdrop brush and a directional rim.</summary>
+/// <summary>Stable, sunlight-tinted base for the floating sidebar before optical sampling.</summary>
 internal static class SidebarGlass
 {
     private static readonly ConditionalWeakTable<XamlRoot, Material> Windows = new();
@@ -22,10 +22,6 @@ internal static class SidebarGlass
         panel.Loaded += (_, _) => material.Load();
         panel.Unloaded += (_, _) => material.Unload();
         panel.ActualThemeChanged += (_, _) => material.Refresh();
-        panel.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) =>
-        {
-            if (panel.Visibility == Visibility.Visible) material.Refresh();
-        });
         material.Refresh();
         if (panel.IsLoaded) material.Load();
     }
@@ -37,15 +33,16 @@ internal static class SidebarGlass
         if (toolbar.XamlRoot is not { } root || !Windows.TryGetValue(root, out var material) ||
             material.PageTint == tint) return;
         material.PageTint = tint;
-        if (material.Panel.Visibility == Visibility.Visible) material.Refresh();
+        material.Refresh();
     }
 
     private sealed class Material(Border panel, bool withShadow)
     {
-        internal Border Panel => panel;
         internal Color? PageTint { get; set; }
         private XamlRoot? _root;
         private bool _observingColors;
+        private bool? _lastDark;
+        private bool _lastHighContrast;
 
         internal void Load()
         {
@@ -92,6 +89,12 @@ internal static class SidebarGlass
             catch { }
 
             var (tint, fallback) = CreateColors(dark, PageTint);
+            // A same-theme optical image can remain in this window until the existing
+            // navigation invalidation clears it. Visibility alone must not replace it.
+            var keepImage = _lastDark == dark && !_lastHighContrast && !highContrast &&
+                panel.Background is ImageBrush;
+            _lastDark = dark;
+            _lastHighContrast = highContrast;
             try
             {
                 panel.BorderThickness = new Thickness(1);
@@ -104,7 +107,7 @@ internal static class SidebarGlass
                     return;
                 }
 
-                panel.Background = GlassSurface.CreatePanelFill(dark, tint, fallback);
+                if (!keepImage) panel.Background = CreateOpeningFill(dark, tint);
                 panel.BorderBrush = GlassSurface.CreatePanelRim(dark);
                 if (withShadow)
                 {
@@ -124,6 +127,24 @@ internal static class SidebarGlass
         }
     }
 
+    // Paint independently of compositor backdrop acquisition. The opaque stops use
+    // the same tone as DrawOpticalRim, so near-black pages can't darken an opening frame.
+    private static LinearGradientBrush CreateOpeningFill(bool dark, Color tint)
+    {
+        var gradient = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0.86, 1) };
+        var white = Color.FromArgb(255, 255, 255, 255);
+        var shade = dark ? Color.FromArgb(255, 12, 18, 30) : Color.FromArgb(255, 221, 231, 246);
+        gradient.GradientStops.Add(new GradientStop { Offset = 0, Color = Mix(tint, white, dark ? 0.045 : 0.22) });
+        gradient.GradientStops.Add(new GradientStop { Offset = 0.53, Color = tint });
+        gradient.GradientStops.Add(new GradientStop { Offset = 1, Color = Mix(tint, shade, 0.17) });
+        return gradient;
+    }
+
+    internal static bool IsStableOpeningFill(Brush? brush) =>
+        brush is ImageBrush ||
+        brush is LinearGradientBrush gradient && gradient.GradientStops.Count >= 3 &&
+            gradient.GradientStops.All(stop => stop.Color.A == 255) ||
+        brush is SolidColorBrush { Color.A: 255 };
     // Limit the page-color contribution. A saturated or very bright site must not dictate
     // foreground contrast, and the solid fallback must remain readable without transparency.
     internal static (Color Tint, Color Fallback) CreateColors(bool dark, Color? page)

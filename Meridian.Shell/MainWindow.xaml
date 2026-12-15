@@ -454,7 +454,7 @@
                                     Visibility="{Binding SelectedVisibility}" BorderThickness="1" BorderBrush="{Binding SelectedOutlineBrush}" />
                             <Border Grid.ColumnSpan="4" Width="1" Height="22" HorizontalAlignment="Right" VerticalAlignment="Center"
                                     Background="{Binding TextBrush}" Opacity="0.24" IsHitTestVisible="False" Visibility="{Binding TabDividerVisibility}" />
-                            <Button Grid.Column="{Binding TabCloseColumn}" Click="OnCloseTabClick" Tag="{Binding}" Visibility="{Binding CloseVisibility}" Width="24" Height="24" Padding="0" Background="Transparent" BorderThickness="0" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
+                            <Button Grid.Column="{Binding TabCloseColumn}" Loaded="OnTabCloseMotionLoaded" Click="OnCloseTabClick" Tag="{Binding}" Visibility="{Binding CloseVisibility}" Width="24" Height="24" Padding="0" Background="Transparent" BorderThickness="0" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
                                 <FontIcon Glyph="&#xE711;" FontSize="10" />
                             </Button>
                             <Grid Grid.Column="1" HorizontalAlignment="{Binding TabTitleAlignment}" VerticalAlignment="Center" Margin="{Binding TabTitleInset}">
@@ -505,6 +505,7 @@
                 <Button Content="Add to Meridian" Click="OnStoreBannerInstallClick" />
             </InfoBar.ActionButton>
         </InfoBar>
+        <Border x:Name="TabHandoffLayer" Grid.Row="0" Grid.RowSpan="5" IsHitTestVisible="False" />
         <Border x:Name="TabOverviewOverlay" Grid.Row="4" Visibility="Collapsed" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" Margin="8,3,8,8" CornerRadius="21" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" ManipulationMode="Scale" ManipulationCompleted="OnOverviewPinchCompleted">
             <Grid>
                 <Border x:Name="TabOverviewTint" CornerRadius="20" IsHitTestVisible="False" />

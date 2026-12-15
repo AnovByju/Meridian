@@ -91,9 +91,7 @@ public sealed partial class MainWindow : Window
         RootGrid.RowDefinitions[0].Height.Value >= 52 &&
         BackButton.Width >= 34 && AddressFieldBorder.Height >= 38 &&
         TabStripContainer.Height >= 38;
-    internal bool SidebarUsesLiquidGlass =>
-        SidebarPanel.Background is AcrylicBrush brush &&
-        brush.TintOpacity >= 0.5 || SidebarPanel.Background is ImageBrush;
+    internal bool SidebarUsesLiquidGlass => SidebarGlass.IsStableOpeningFill(SidebarPanel.Background);
     internal bool NavigationPillUsesLiquidGlass =>
         NavPill.Background is LinearGradientBrush &&
         NavPill.BorderThickness.Top > 0;
@@ -1587,11 +1585,15 @@ public sealed partial class MainWindow : Window
 
     private void OnTabPillPointerPressed(object sender, PointerRoutedEventArgs e)
     {
-        if (sender is FrameworkElement { Tag: BrowserTab tab } el && e.GetCurrentPoint(el).Properties.IsMiddleButtonPressed)
+        if (sender is not FrameworkElement { Tag: BrowserTab tab } el) return;
+        if (e.GetCurrentPoint(el).Properties.IsMiddleButtonPressed)
         {
             e.Handled = true;
+            PresentTabPointerClose(el, tab, middleButton: true);
             _ = CloseTabAsync(tab);
         }
+        else
+            PrepareTabPointerSelection(el, tab, e);
     }
 
     private void OnTabAudioClick(object sender, RoutedEventArgs e)
@@ -1662,6 +1664,7 @@ public sealed partial class MainWindow : Window
     private void OnTabSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         CloseReaderView();
+        PresentTabPointerSelection();
         foreach (var tab in Tabs)
         {
             var isSelected = ReferenceEquals(tab, ActiveTab);
@@ -2269,8 +2272,11 @@ public sealed partial class MainWindow : Window
     private void OnNewTabClick(object sender, RoutedEventArgs e) => _ = OpenProfileNewTabWithMotionAsync();
     private void OnCloseTabClick(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { Tag: BrowserTab tab })
+        if (sender is FrameworkElement { Tag: BrowserTab tab } source)
+        {
+            PresentTabPointerClose(source, tab);
             _ = CloseTabAsync(tab);
+        }
     }
 
     private void OnBackClick(object sender, RoutedEventArgs e)

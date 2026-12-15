@@ -425,6 +425,7 @@ internal static class SelfTestRunner
             Record("TabOverviewReducedMotion", overview.Reduced);
             if (overview.Snapshot is { } snapshot)
                 Record("TabOverviewSnapshotFlightBothDirections", snapshot);
+            Record("TabOverviewGlassInLightAndDark", window.VerifyTabOverviewGlassForTest());
             Record("TabStripUsesSharedRoundedTrack", window.TabStripUsesSharedTrackForTest);
 
             window.ReorderTab(0, 1);
@@ -850,8 +851,8 @@ internal static class SelfTestRunner
             Record("AddressDropdownFollowsDarkAppearance", addressGlass.Dark);
             Record("AddressDropdownGlassStaysBelowAddressField", addressGlass.Position);
             Record("AddressDropdownStaysAnchoredWhileTyping", addressGlass.RowsStable);
-            Record("AddressDropdownWidensWithoutOverflowing", MainWindow.AddressMenuWidth(430, 1200) == 492 &&
-                MainWindow.AddressMenuWidth(760, 1200) == 625 && MainWindow.AddressMenuWidth(410, 430) == 414);
+            Record("AddressDropdownMatchesFieldWithoutOverflowing", MainWindow.AddressMenuWidth(430, 1200) == 430 &&
+                MainWindow.AddressMenuWidth(760, 1200) == 760 && MainWindow.AddressMenuWidth(420, 430) == 414);
 
             Record("ToolbarRightClickOffersCustomization", window.ToolbarRightClickOffersCustomizationForTest);
             var toolbar = window.VerifyToolbarCustomizationForTest();

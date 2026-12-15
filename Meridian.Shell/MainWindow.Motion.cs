@@ -14,7 +14,7 @@ public sealed partial class MainWindow
     private static readonly TimeSpan SidebarOpenMotion = TimeSpan.FromMilliseconds(168);
     private static readonly TimeSpan SidebarCloseMotion = TimeSpan.FromMilliseconds(132);
     private static readonly TimeSpan AddressRevealMotion = TimeSpan.FromMilliseconds(138);
-    private static readonly TimeSpan NewTabRevealMotion = TimeSpan.FromMilliseconds(108);
+
     private static readonly TimeSpan ToolbarHistoryMotion = TimeSpan.FromMilliseconds(105);
 
     private readonly UISettings _browserMotionSystem = new();
@@ -49,6 +49,7 @@ public sealed partial class MainWindow
             RefreshBrowserMotion();
         };
         RootGrid.Unloaded += (_, _) => StopBrowserMotionObservation();
+        _liveAddressResults.CollectionChanged += AddressRowsChangedForMotion;
         Closed += (_, _) => StopBrowserMotionObservation();
         Activated += (_, e) =>
         {
@@ -64,6 +65,7 @@ public sealed partial class MainWindow
         NewTabButton.PointerCanceled += (_, _) => _newTabPointerTime = -1;
         NewTabButton.PointerExited += (_, _) => _newTabPointerTime = -1;
         NewTabButton.PreviewKeyDown += (_, _) => _newTabPointerTime = -1;
+        RootGrid.PreviewKeyDown += (_, _) => ClearTabHandoffPointers();
     }
 
     private void StopBrowserMotionObservation()
@@ -75,7 +77,9 @@ public sealed partial class MainWindow
             try { _browserMotionAccessibility.HighContrastChanged -= OnBrowserMotionContrastChanged; } catch { }
         }
         SettleSidebarPresentation();
+        CancelAddressExitFrame();
         if (_addressRevealTarget is { } panel) ResetAddressResultsMotion(panel);
+        StopTabHandoff();
     }
 
     private void OnBrowserMotionSettingChanged(UISettings _, UISettingsAnimationsEnabledChangedEventArgs args) =>
@@ -89,6 +93,7 @@ public sealed partial class MainWindow
         if (AllowsBrowserMotion()) return;
         SettleSidebarPresentation();
         StopAddressRevealPresentation();
+        StopTabHandoff();
     }
 
     private void SetSidebarOpenWithMotion(bool open, bool animate = true)
@@ -121,6 +126,10 @@ public sealed partial class MainWindow
         try
         {
             var presentation = GetSidebarPresentation();
+            // A fresh opening reveals an already-painted material. Fading its whole
+            // container up from near zero mixed it with a black page at the first frame.
+            if (open && !physicallyVisible)
+                presentation.InsertScalar("SurfaceOpacity", 1);
             SidebarPanel.Visibility = Visibility.Visible;
             if (open) ApplyTabOrganization();
             RefreshOpticalSidebar();
@@ -140,6 +149,15 @@ public sealed partial class MainWindow
                 if (_sidebarMotionRevision == revision) SettleSidebarPresentation();
             });
             presentation.StartAnimation("Phase", motion);
+            if (!open || physicallyVisible)
+            {
+                var fade = comp.CreateScalarKeyFrameAnimation();
+                fade.Duration = duration;
+                fade.StopBehavior = AnimationStopBehavior.LeaveCurrentValue;
+                fade.InsertExpressionKeyFrame(0, "this.StartingValue");
+                fade.InsertKeyFrame(1, open ? 1 : 0, MotionTokens.ChromeEase(comp));
+                presentation.StartAnimation("SurfaceOpacity", fade);
+            }
             batch.End();
 
             // Minimized/occluded compositor targets may not report completion
@@ -172,7 +190,8 @@ public sealed partial class MainWindow
         var comp = visual.Compositor;
         var presentation = comp.CreatePropertySet();
         presentation.InsertScalar("Phase", SidebarPanel.Visibility == Visibility.Visible ? 1 : 0);
-        var opacity = comp.CreateExpressionAnimation("0.12 + 0.88 * motion.Phase");
+        presentation.InsertScalar("SurfaceOpacity", SidebarPanel.Visibility == Visibility.Visible ? 1 : 0);
+        var opacity = comp.CreateExpressionAnimation("motion.SurfaceOpacity");
         opacity.SetReferenceParameter("motion", presentation);
         var scale = comp.CreateExpressionAnimation("Vector3(0.923 + 0.077 * motion.Phase, 1, 1)");
         scale.SetReferenceParameter("motion", presentation);
@@ -203,7 +222,9 @@ public sealed partial class MainWindow
             if (_sidebarPresentation is { } presentation)
             {
                 presentation.StopAnimation("Phase");
+                presentation.StopAnimation("SurfaceOpacity");
                 presentation.InsertScalar("Phase", _sidebarTargetOpen ? 1 : 0);
+                presentation.InsertScalar("SurfaceOpacity", _sidebarTargetOpen ? 1 : 0);
             }
         }
         catch { /* Native state is still set below. */ }
@@ -227,6 +248,7 @@ public sealed partial class MainWindow
     {
         if (panel is not FrameworkElement surface || ReferenceEquals(_addressRevealTarget, surface)) return;
         if (_addressRevealTarget is { } previous) ResetAddressResultsMotion(previous);
+        PrepareAddressRevealReversal();
         _addressRevealTarget = surface;
         // A reused popup can arrive already measured. On its first opening
         // use the natural size notification instead of waiting or faking layout.
@@ -239,6 +261,7 @@ public sealed partial class MainWindow
         if (!ReferenceEquals(sender, _addressRevealTarget)) return;
         if (!_addressRevealStarted)
             TryStartAddressReveal();
+        else QueueAddressExitSnapshot();
     }
 
     private void TryStartAddressReveal()
@@ -274,9 +297,10 @@ public sealed partial class MainWindow
             var fade = comp.CreateScalarKeyFrameAnimation();
             fade.Duration = AddressRevealMotion;
             fade.StopBehavior = AnimationStopBehavior.SetToFinalValue;
-            fade.InsertKeyFrame(0, _addressRevealRestOpacity * 0.72f);
+            fade.InsertKeyFrame(0, _addressRevealRestOpacity * _addressOpeningOpacity);
             fade.InsertKeyFrame(1, _addressRevealRestOpacity, curve);
             visual.StartAnimation("Opacity", fade);
+            QueueAddressExitSnapshot();
         }
         catch { StopAddressRevealPresentation(); }
     }
@@ -296,13 +320,17 @@ public sealed partial class MainWindow
         catch { /* The popup may already be detached; WinUI still owns its lifecycle. */ }
     }
 
-    private void ResetAddressResultsMotion(UIElement panel)
+    private void ResetAddressResultsMotion(UIElement panel, bool animateExit = false)
     {
         if (!ReferenceEquals(_addressRevealTarget, panel)) return;
+        if (animateExit) ShowAddressExitFrame();
+        _addressExitBitmap = null;
+        ++_addressPixelsRevision;
         _addressRevealTarget!.SizeChanged -= OnAddressRevealSizeChanged;
         _addressRevealTarget = null;
         _addressRevealStarted = false;
         StopAddressRevealPresentation();
+        CancelAddressExitFrame();
     }
 
     private async Task OpenProfileNewTabWithMotionAsync()
@@ -310,17 +338,9 @@ public sealed partial class MainWindow
         var sincePointer = Environment.TickCount64 - _newTabPointerTime;
         var pointerClick = _newTabPointerTime >= 0 && sincePointer is >= 0 and <= 850;
         _newTabPointerTime = -1;
-        var tab = await OpenProfileNewTabAsync();
-        if (!pointerClick || !AllowsBrowserMotion() || !ReferenceEquals(tab, ActiveTab)) return;
-
-        // Animate only the new tab's realized shell. Never flash the plus button
-        // again after creation or delay selection, typing, or address focus.
-        DispatcherQueue.TryEnqueue(() =>
-        {
-            if (!AllowsBrowserMotion() || !ReferenceEquals(tab, ActiveTab)) return;
-            if (TabStrip.ContainerFromItem(tab) is UIElement item)
-                MotionTokens.RevealChromeOpacity(item, 0.90f, NewTabRevealMotion);
-        });
+        if (pointerClick && TryTabHandoffOrigin(NewTabButton, out var origin))
+            PresentTabHandoff(origin, TabHandoffKind.New);
+        await OpenProfileNewTabAsync();
     }
 
     private bool NavigateHistoryWithMotion(BrowserTab? tab, bool forward)

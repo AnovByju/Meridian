@@ -60,7 +60,7 @@ public sealed partial class MainWindow
             _addressPopupOffset.X = _addressPopupOffset.Y = 0;
             if (popup.Child is Border panel)
             {
-                ResetAddressResultsMotion(panel);
+                ResetAddressResultsMotion(panel, animateExit: true);
                 ApplyAddressMenuMaterial(panel);
             }
         };

@@ -395,22 +395,68 @@ public sealed partial class MainWindow
         var theme = !_isHighContrast && pageColor is { } color ? PickChromeTheme(color) : ElementTheme.Default;
         TabOverviewOverlay.RequestedTheme = theme;
 
-        if (_isHighContrast || pageColor is not { } tint)
+        if (_isHighContrast)
         {
+            TabOverviewOverlay.Background = (Brush)Application.Current.Resources["ApplicationPageBackgroundThemeBrush"];
+            TabOverviewOverlay.BorderBrush = (Brush)Application.Current.Resources["SystemControlForegroundBaseHighBrush"];
             TabOverviewTint.Background = null;
             return;
         }
 
-        var readable = KeepChromeReadable(tint, theme);
+        var dark = (theme == ElementTheme.Default ? RootGrid.ActualTheme : theme) == ElementTheme.Dark;
+        var baseTone = GlassSurface.PanelTone(dark);
+        var readable = pageColor is { } tint ? KeepChromeReadable(tint, theme) : baseTone;
+        static byte Mix(byte tone, byte page) => (byte)((tone * 3 + page) / 4);
+        var materialTone = Color.FromArgb(255, Mix(baseTone.R, readable.R), Mix(baseTone.G, readable.G), Mix(baseTone.B, readable.B));
+        var fill = GlassSurface.CreatePanelFill(dark, materialTone, materialTone);
+        // A broad overview needs more tint than the toolbar to hold contrast over a busy page.
+        fill.TintOpacity = dark ? 0.76 : 0.79;
+        fill.AlwaysUseFallback = !OpticalGlassAllowed();
+        TabOverviewOverlay.Background = fill;
+        TabOverviewOverlay.BorderBrush = GlassSurface.CreatePanelRim(dark);
+
         var wash = new LinearGradientBrush
         {
             StartPoint = new Point(0, 0),
-            EndPoint = new Point(1, 1)
+            EndPoint = new Point(0.9, 1)
         };
-        wash.GradientStops.Add(new GradientStop { Color = Color.FromArgb(178, readable.R, readable.G, readable.B), Offset = 0 });
-        wash.GradientStops.Add(new GradientStop { Color = Color.FromArgb(108, readable.R, readable.G, readable.B), Offset = 0.56 });
-        wash.GradientStops.Add(new GradientStop { Color = Color.FromArgb(54, readable.R, readable.G, readable.B), Offset = 1 });
+        wash.GradientStops.Add(new GradientStop
+        {
+            Color = Color.FromArgb(dark ? (byte)32 : (byte)75, 255, 255, 255), Offset = 0
+        });
+        wash.GradientStops.Add(new GradientStop
+        {
+            Color = Color.FromArgb(0, 255, 255, 255), Offset = 0.54
+        });
+        wash.GradientStops.Add(new GradientStop
+        {
+            Color = Color.FromArgb(dark ? (byte)45 : (byte)19, readable.R, readable.G, readable.B), Offset = 1
+        });
         TabOverviewTint.Background = wash;
+    }
+
+    internal bool VerifyTabOverviewGlassForTest()
+    {
+        if (_isHighContrast) return true;
+        SetTabOverviewOpen(true);
+        try
+        {
+            UpdateTabOverviewPalette(Color.FromArgb(255, 24, 28, 38));
+            var dark = TabOverviewOverlay.Background as AcrylicBrush;
+            var darkApplied = TabOverviewOverlay.RequestedTheme == ElementTheme.Dark &&
+                TabOverviewOverlay.BorderBrush is LinearGradientBrush && TabOverviewTint.Background is LinearGradientBrush;
+            UpdateTabOverviewPalette(Color.FromArgb(255, 244, 246, 252));
+            var light = TabOverviewOverlay.Background as AcrylicBrush;
+            return darkApplied && dark is { } && dark.FallbackColor.R >= 20 && dark.FallbackColor.R < 80 &&
+                light is { } && light.FallbackColor.R > 200 &&
+                TabOverviewOverlay.RequestedTheme == ElementTheme.Light &&
+                TabOverviewOverlay.BorderBrush is LinearGradientBrush && TabOverviewTint.Background is LinearGradientBrush;
+        }
+        finally
+        {
+            SetTabOverviewOpen(false);
+            UpdateTabOverviewPalette((ToolbarGlassSurface.Background as AcrylicBrush)?.TintColor);
+        }
     }
 
     private void OnChromePinchCompleted(object sender, ManipulationCompletedRoutedEventArgs e)

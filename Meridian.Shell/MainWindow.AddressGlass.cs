@@ -57,7 +57,7 @@ public sealed partial class MainWindow
     {
         var dark = AddressMenuTheme == ElementTheme.Dark;
         panel.RequestedTheme = AddressMenuTheme;
-        panel.CornerRadius = new CornerRadius(19);
+        panel.CornerRadius = AddressFieldBorder.CornerRadius;
         panel.Padding = new Thickness(8, 8, 8, 8);
         panel.BorderThickness = new Thickness(1);
         var highContrast = false;
@@ -75,7 +75,7 @@ public sealed partial class MainWindow
     }
 
     internal static double AddressMenuWidth(double addressWidth, double windowWidth) =>
-        Math.Min(Math.Max(1, windowWidth - 16), Math.Clamp(addressWidth + 62, 236, 625));
+        Math.Clamp(addressWidth, 1, Math.Max(1, windowWidth - 16));
 
     private (double X, double Y, double Width, double Height) GetAddressMenuBounds()
     {
