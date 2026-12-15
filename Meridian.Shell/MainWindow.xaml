@@ -230,7 +230,7 @@
                     <FontIcon Glyph="&#xE896;" FontSize="14" />
                 </Grid>
                 <Button.Flyout>
-                    <Flyout x:Name="DownloadsFlyout">
+                    <Flyout x:Name="DownloadsFlyout" Opening="OnVaultDownloadsOpening">
                         <Flyout.FlyoutPresenterStyle>
                             <Style TargetType="FlyoutPresenter" BasedOn="{StaticResource DefaultFlyoutPresenterStyle}">
                                 <Setter Property="Background" Value="{ThemeResource AcrylicBackgroundFillColorDefaultBrush}" />
@@ -246,6 +246,14 @@
                                 <Button Content="Clear" Click="OnClearDownloadsClick" HorizontalAlignment="Right" FontSize="12" Padding="10,3" CornerRadius="10" AutomationProperties.Name="Clear downloads" />
                             </Grid>
                             <Border Height="1" Margin="2,0" Background="{ThemeResource CardStrokeColorDefaultBrush}" />
+                            <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                    Padding="9,5" CornerRadius="9" AutomationProperties.Name="Choose Vault project">
+                                <TextBlock x:Name="VaultProjectCaption" Text="Vault project: Unsorted"
+                                           MaxWidth="284" TextTrimming="CharacterEllipsis" />
+                                <Button.Flyout>
+                                    <MenuFlyout x:Name="VaultProjectMenu" Opening="OnVaultProjectMenuOpening" />
+                                </Button.Flyout>
+                            </Button>
                             <TextBlock x:Name="DownloadsEmptyText" Text="No downloads yet." Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="12" Margin="5,5,5,8" Visibility="Collapsed" />
                             <ListView x:Name="DownloadsList" MaxHeight="260" Padding="0" Background="Transparent"
                                       SelectionMode="None" ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled"

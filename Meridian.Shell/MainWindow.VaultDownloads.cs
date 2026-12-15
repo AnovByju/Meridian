@@ -40,18 +40,26 @@ public sealed partial class MainWindow
             var root = VaultRoot;
             var fileName = SafeVaultFileName(request.SuggestedName);
             var stagingDirectory = Path.Combine(root, ".incoming");
-            var unsorted = Path.Combine(root, "Unsorted");
+            // Snapshot the active project at start. Changing it during the
+            // transfer cannot reroute this file or reclassify older files.
+            var catalog = VaultCatalog;
+            var project = catalog.GetActiveProject();
+            var organization = project?.Name ?? "Unsorted";
+            var folder = project?.FolderName ?? "Unsorted";
+            if (project is not null && !VaultDownloadCatalog.IsValidProjectSegment(folder))
+                throw new IOException("Vault project has an invalid folder.");
+            var destination = Path.Combine(root, folder);
             Directory.CreateDirectory(stagingDirectory);
-            Directory.CreateDirectory(unsorted);
+            Directory.CreateDirectory(destination);
             // Chromium owns a fresh staging path. Only a completed transfer
             // can claim its final name, with a move that cannot overwrite.
             var stagingPath = Path.Combine(stagingDirectory, Guid.NewGuid().ToString("N") + Path.GetExtension(fileName));
-            var catalog = VaultCatalog;
             var sourcePage = request.SourcePageUri;
             request.ResultPath = stagingPath;
-            request.OnCompleted = () => _ = FinishVaultDownloadAsync(catalog, sourcePage, stagingPath, unsorted, fileName);
+            request.OnCompleted = () => _ = FinishVaultDownloadAsync(catalog, sourcePage, stagingPath, destination, fileName, organization);
+            if (_isSelfTest) _lastStartedVaultProjectForTest = organization;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or Microsoft.Data.Sqlite.SqliteException)
         {
             request.Cancel = true;
             Diagnostics.Log("Vault", $"Download location unavailable ({ex.GetType().Name})");
@@ -61,13 +69,13 @@ public sealed partial class MainWindow
     }
 
     private async Task FinishVaultDownloadAsync(VaultDownloadCatalog catalog, Uri? sourcePage,
-        string stagingPath, string unsorted, string fileName)
+        string stagingPath, string destination, string fileName, string organization)
     {
         var completedUtc = DateTimeOffset.UtcNow;
         var outcome = await Task.Run(() =>
         {
             string finalPath;
-            try { finalPath = MoveCompletedVaultFile(stagingPath, unsorted, fileName); }
+            try { finalPath = MoveCompletedVaultFile(stagingPath, destination, fileName); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
             {
                 // Preserve the completed bytes if a user moves or locks the final folder.
@@ -77,7 +85,7 @@ public sealed partial class MainWindow
 
             try
             {
-                catalog.Record(finalPath, sourcePage, completedUtc);
+                catalog.Record(finalPath, sourcePage, completedUtc, organization);
                 return (Path: finalPath, Status: "Saved to Vault");
             }
             catch (Exception ex)

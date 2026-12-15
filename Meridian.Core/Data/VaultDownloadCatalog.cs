@@ -6,7 +6,7 @@ public sealed record VaultDownloadEntry(string FullPath, Uri? SourcePageUri, Dat
     VaultFileType FileType, string Organization);
 
 /// <summary>A local catalog for completed downloads in one regular browser profile.</summary>
-public sealed class VaultDownloadCatalog
+public sealed partial class VaultDownloadCatalog
 {
     private static readonly Lazy<IReadOnlyList<Migration>> Migrations = new(() => Migrator.LoadEmbedded());
     private static readonly object MigrationLock = new();

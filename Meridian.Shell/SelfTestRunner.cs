@@ -517,6 +517,48 @@ internal static class SelfTestRunner
                 MainWindow.SafeVaultFileName(@"..\outside.txt") == "outside.txt" &&
                 MainWindow.SafeVaultFileName("filename.txt   ") == "filename.txt");
 
+            var project = window.CreateVaultProjectForTest("Vault fixture project");
+            Record("VaultProjectPickerShowsActiveAndUnsorted", window.VerifyVaultProjectPickerForTest(project.Name));
+            Record("VaultActiveProjectPersists", window.ReadActiveVaultProjectForTest() == project);
+            var vaultRoot = Path.GetDirectoryName(window.VaultUnsortedForTest)!;
+            var projectFolder = Path.Combine(vaultRoot, project.FolderName);
+            var projectSource = server.Url("/find?project=1");
+            await NavigateAndWaitAsync(downloadTab, projectSource);
+            var projectCountBefore = window.Store.Downloads.Count;
+            bool projectStarted;
+            try
+            {
+                await downloadTab.Engine.ExecuteScriptAsync($"location.href='{server.Url("/download?project=1")}'");
+                await WaitUntilAsync(() => window.StartedVaultProjectForTest == project.Name, 6000);
+                projectStarted = window.StartedVaultProjectForTest == project.Name &&
+                    window.Store.Downloads.Count == projectCountBefore;
+                window.SetVaultProjectForTest(null);
+            }
+            finally { server.ReleaseVaultProjectDownload(); }
+
+            await WaitUntilAsync(() => window.Store.Downloads.Count > projectCountBefore, 9000);
+            var projectDownload = window.Store.Downloads.Count > projectCountBefore ? window.Store.Downloads[0] : null;
+            var projectRoute = projectDownload is { Status: "Saved to Vault" } &&
+                Path.GetDirectoryName(projectDownload.FilePath) == projectFolder &&
+                File.Exists(projectDownload.FilePath) && new FileInfo(projectDownload.FilePath).Length == 4096;
+            Record("VaultActiveProjectRoutesBrowserDownload", projectRoute);
+            Record("VaultDownloadKeepsProjectChosenAtStart", projectStarted && projectRoute &&
+                window.ReadActiveVaultProjectForTest() is null && window.ReadVaultForTest().Any(entry =>
+                    entry.FullPath.Equals(projectDownload!.FilePath, StringComparison.OrdinalIgnoreCase) &&
+                    entry.Organization == project.Name && entry.SourcePageUri == projectSource));
+            await NavigateAndWaitAsync(downloadTab, server.Url("/find?after=1"));
+            var finalCountBefore = window.Store.Downloads.Count;
+            await downloadTab.Engine.ExecuteScriptAsync($"location.href='{server.Url("/download?after=1")}'");
+            await WaitUntilAsync(() => window.Store.Downloads.Count > finalCountBefore, 8000);
+            var unsortedAfter = window.Store.Downloads.Count > finalCountBefore ? window.Store.Downloads[0] : null;
+            Record("VaultClearingProjectReturnsNewDownloadsToUnsorted",
+                unsortedAfter is { Status: "Saved to Vault" } &&
+                Path.GetDirectoryName(unsortedAfter.FilePath) == window.VaultUnsortedForTest);
+            Record("VaultChangingProjectsLeavesOldFilesInPlace",
+                dlOk && File.Exists(firstDownload!.FilePath) &&
+                await File.ReadAllTextAsync(firstDownload.FilePath) == "meridian download test");
+
+
             var tempStore = new LocalDataStore(Path.Combine(Path.GetTempPath(), "meridian-selftest-store"));
             tempStore.ClearHistory();
             tempStore.RecordVisit("Test Page", "https://example.com/test");
@@ -1025,6 +1067,8 @@ internal static class SelfTestRunner
         private readonly HttpListener _listener = new();
         private readonly int _port;
         private readonly CancellationTokenSource _cts = new();
+        private readonly TaskCompletionSource _vaultProjectDownload = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public void ReleaseVaultProjectDownload() => _vaultProjectDownload.TrySetResult();
 
         public LoopbackServer()
         {
@@ -1050,6 +1094,19 @@ internal static class SelfTestRunner
                         var path = ctx.Request.Url?.AbsolutePath;
                         if (path == "/download")
                         {
+                            if (ctx.Request.QueryString["project"] == "1")
+                            {
+                                var payload = Enumerable.Repeat((byte)'v', 4096).ToArray();
+                                ctx.Response.ContentType = "application/octet-stream";
+                                ctx.Response.AddHeader("Content-Disposition", "attachment; filename=\"vault-project.txt\"");
+                                ctx.Response.ContentLength64 = payload.Length;
+                                await ctx.Response.OutputStream.WriteAsync(payload.AsMemory(0, 2048));
+                                await ctx.Response.OutputStream.FlushAsync();
+                                await _vaultProjectDownload.Task.WaitAsync(_cts.Token);
+                                await ctx.Response.OutputStream.WriteAsync(payload.AsMemory(2048));
+                                ctx.Response.Close();
+                                continue;
+                            }
                             var dlBytes = Encoding.UTF8.GetBytes(ctx.Request.QueryString["second"] == "1"
                                 ? "meridian second download" : "meridian download test");
                             ctx.Response.ContentType = "application/octet-stream";
