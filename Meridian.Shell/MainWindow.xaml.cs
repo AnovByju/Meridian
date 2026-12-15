@@ -28,6 +28,7 @@ public sealed partial class MainWindow : Window
         arg.Equals("--selftest", StringComparison.OrdinalIgnoreCase) ||
         arg.Equals("--screenshots", StringComparison.OrdinalIgnoreCase) ||
         arg.Equals("--perf", StringComparison.OrdinalIgnoreCase) ||
+        arg.Equals("--spotlight-smoke", StringComparison.OrdinalIgnoreCase) ||
         arg.Equals("--startup-smoke", StringComparison.OrdinalIgnoreCase) ||
         arg.Equals("--profiles-smoke", StringComparison.OrdinalIgnoreCase) ||
         arg.Equals("--adguard-smoke", StringComparison.OrdinalIgnoreCase) ||

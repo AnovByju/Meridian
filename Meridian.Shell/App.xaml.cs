@@ -64,6 +64,7 @@ public partial class App : Application
         var isTest = cmd.Contains("--selftest", StringComparer.OrdinalIgnoreCase) ||
                      cmd.Contains("--screenshots", StringComparer.OrdinalIgnoreCase) ||
                      cmd.Contains("--perf", StringComparer.OrdinalIgnoreCase) ||
+                     cmd.Contains("--spotlight-smoke", StringComparer.OrdinalIgnoreCase) ||
                      cmd.Contains("--startup-smoke", StringComparer.OrdinalIgnoreCase) ||
                      cmd.Contains("--profiles-smoke", StringComparer.OrdinalIgnoreCase) ||
                      cmd.Contains("--adguard-smoke", StringComparer.OrdinalIgnoreCase) ||
@@ -98,6 +99,8 @@ public partial class App : Application
                 _ = RunAndExitAsync(() => AdGuardSmokeRunner.RunAsync(mainWindow));
             else if (cmd.Contains("--reader-smoke", StringComparer.OrdinalIgnoreCase))
                 _ = RunAndExitAsync(() => ReaderViewSmokeRunner.RunAsync(mainWindow));
+            else if (cmd.Contains("--spotlight-smoke", StringComparer.OrdinalIgnoreCase) && cmd.Contains("--data-dir", StringComparer.OrdinalIgnoreCase))
+                _ = RunAndExitAsync(mainWindow.RunSpotlightSmokeAsync);
             else if (TryParseLaunchUrl(cmd, out var launchUri))
                 _ = mainWindow.OpenTabAsync(launchUri, activate: true);
         }

@@ -1,10 +1,12 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.WindowsRuntime;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.Foundation;
 using Windows.UI;
 using Windows.UI.ViewManagement;
@@ -13,13 +15,48 @@ namespace Meridian.Shell;
 
 internal sealed class PointerSpot
 {
-    private const double Proximity = 8;
+    private const double Proximity = 12;
+    private const int StampPixels = 48;
+    private static readonly Lazy<WriteableBitmap> DarkStamp = new(() => CreateStamp(true));
+    private static readonly Lazy<WriteableBitmap> LightStamp = new(() => CreateStamp(false));
     private static readonly ConditionalWeakTable<Border, PointerSpot> Spots = new();
     private static readonly ConditionalWeakTable<FrameworkElement, PointerSpot> Targets = new();
     private static readonly Lazy<AccessibilitySettings> Accessibility = new(() => new AccessibilitySettings());
     private readonly FrameworkElement _target;
     private readonly Border _layer;
-    private readonly RadialGradientBrush _brush = new();
+    private readonly Image _image = new()
+    {
+        Width = StampPixels, Height = StampPixels,
+        HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
+        IsHitTestVisible = false
+    };
+    private readonly TranslateTransform _offset = new();
+    private readonly RectangleGeometry _clip = new();
+
+    private static WriteableBitmap CreateStamp(bool dark)
+    {
+        var image = new WriteableBitmap(StampPixels, StampPixels);
+        var bytes = new byte[StampPixels * StampPixels * 4];
+        for (var y = 0; y < StampPixels; y++)
+        for (var x = 0; x < StampPixels; x++)
+        {
+            var dx = (x + 0.5 - StampPixels * 0.5) / (StampPixels * 0.5);
+            var dy = (y + 0.5 - StampPixels * 0.5) / (StampPixels * 0.5);
+            var distance = Math.Sqrt(dx * dx + dy * dy);
+            var strength = Math.Pow(Math.Max(0, 1 - distance), 1.50);
+            var alpha = (byte)Math.Round((dark ? 162 : 111) * strength);
+            var neutral = (byte)(dark ? alpha : alpha * 30 / 255);
+            var index = (y * StampPixels + x) * 4;
+            bytes[index] = bytes[index + 1] = bytes[index + 2] = neutral;
+            bytes[index + 3] = alpha;
+        }
+        using (var pixels = image.PixelBuffer.AsStream()) pixels.Write(bytes, 0, bytes.Length);
+        image.Invalidate();
+        return image;
+    }
+
+    internal static Border? LayerForSmoke(FrameworkElement target) =>
+        Targets.TryGetValue(target, out var spot) ? spot._layer : null;
     private readonly DispatcherTimer _watchdog = new() { Interval = TimeSpan.FromMilliseconds(35) };
     private POINT _last;
     private IntPtr _foreground, _surface;
@@ -37,14 +74,14 @@ internal sealed class PointerSpot
         polled = null;
     }
 
-    // Only the foreground Meridian HWND is sampled. Unlike PointerMoved, this works
+    // Only the visible Meridian HWND physically under the pointer responds. This works
     // when Windows owns hit testing around the window's non-client toolbar.
     internal static void PollWindow(IntPtr hwnd, FrameworkElement root, ref PointerSpot? polled)
     {
-        if (GetForegroundWindow() != hwnd || !GetCursorPos(out var cursor))
+        if (!GetCursorPos(out var cursor))
         { ClearPolled(ref polled); return; }
         var surface = WindowFromPoint(cursor);
-        if (surface == IntPtr.Zero || GetAncestor(surface, 2) != hwnd || (GetKeyState(1) & 0x8000) != 0)
+        if (!OwnsWindow(hwnd, surface) || (GetKeyState(1) & 0x8000) != 0)
         { ClearPolled(ref polled); return; }
         var client = cursor;
         if (!ScreenToClient(hwnd, ref client) || root.XamlRoot is not { RasterizationScale: > 0 } xr)
@@ -62,8 +99,20 @@ internal sealed class PointerSpot
         if (!ReferenceEquals(polled, target)) ClearPolled(ref polled);
         polled = target;
         target._last = cursor;
-        target._foreground = hwnd;
+        target._foreground = GetForegroundWindow();
         target._surface = surface;
+    }
+
+    private static bool OwnsWindow(IntPtr hwnd, IntPtr candidate) =>
+        candidate != IntPtr.Zero && (candidate == hwnd || GetAncestor(candidate, 2) == hwnd ||
+            GetAncestor(candidate, 3) == hwnd);
+
+    internal static bool SetForRenderSmoke(FrameworkElement target, Point location) =>
+        Targets.TryGetValue(target, out var spot) && spot.Show(location, allowProximity: true);
+
+    internal static void ClearForRenderSmoke(FrameworkElement target)
+    {
+        if (Targets.TryGetValue(target, out var spot)) spot.Clear();
     }
 
     private static PointerSpot? FindWindowSpot(FrameworkElement root, Point point)
@@ -118,10 +167,9 @@ internal sealed class PointerSpot
     {
         _target = target;
         _layer = layer;
-        _brush.GradientStops.Add(new GradientStop { Offset = 0 });
-        _brush.GradientStops.Add(new GradientStop { Offset = 0.45 });
-        _brush.GradientStops.Add(new GradientStop { Offset = 1, Color = Color.FromArgb(0, 255, 255, 255) });
-        layer.Background = _brush;
+        _image.RenderTransform = _offset;
+        layer.Clip = _clip;
+        layer.Child = _image;
         target.AddHandler(UIElement.PointerEnteredEvent, new PointerEventHandler(Follow), true);
         target.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler(Follow), true);
         target.PointerExited += (_, _) => Clear();
@@ -160,18 +208,13 @@ internal sealed class PointerSpot
         var outside = OutsideDistance(p, w, h);
         if (outside > 0 && (!allowProximity || outside >= Proximity)) return false;
         p = new Point(Math.Clamp(p.X, 0, w), Math.Clamp(p.Y, 0, h));
-        var dark = _target.ActualTheme == ElementTheme.Dark;
-        var radius = Math.Clamp(Math.Min(w, h) * 0.63, 10, 22);
-        // Bias the reflection toward the closest edge. The hotspot and the rim
-        // stay in the same small neighborhood instead of washing over the control.
+        var stamp = _target.ActualTheme == ElementTheme.Dark ? DarkStamp.Value : LightStamp.Value;
+        if (!ReferenceEquals(_image.Source, stamp)) _image.Source = stamp;
+        _clip.Rect = new Rect(0, 0, w, h);
         var edgeY = p.Y <= h / 2 ? 0 : h;
-        var centerY = p.Y * 0.82 + edgeY * 0.18;
-        _brush.Center = _brush.GradientOrigin = new Point(p.X / w, centerY / h);
-        _brush.RadiusX = radius / w;
-        _brush.RadiusY = radius / h;
-        _brush.GradientStops[0].Color = dark ? Color.FromArgb(120, 255, 255, 255) : Color.FromArgb(84, 38, 38, 38);
-        _brush.GradientStops[1].Color = dark ? Color.FromArgb(48, 255, 255, 255) : Color.FromArgb(29, 38, 38, 38);
-        _layer.Opacity = 1 - outside / Proximity;
+        _offset.X = p.X - StampPixels * 0.5;
+        _offset.Y = p.Y * 0.87 + edgeY * 0.13 - StampPixels * 0.5;
+        _layer.Opacity = Math.Sqrt(1 - outside / Proximity);
         return true;
     }
 
@@ -196,9 +239,9 @@ internal sealed class PointerSpot
             var w = layer.ActualWidth;
             var h = layer.ActualHeight;
             if (!spot.Show(new Point(w * 0.20, h * 0.5)) || layer.Opacity != 1) return false;
-            var x = spot._brush.Center.X;
-            if (!spot.Show(new Point(w * 0.80, h * 0.5)) || spot._brush.Center.X <= x ||
-                spot._brush.RadiusX * w > 22.1) return false;
+            var x = spot._offset.X;
+            if (!spot.Show(new Point(w * 0.80, h * 0.5)) || spot._offset.X <= x ||
+                spot._image.Source is not WriteableBitmap { PixelWidth: StampPixels }) return false;
             spot._last = new POINT { X = 100, Y = 100 };
             spot._foreground = (IntPtr)1;
             spot._surface = (IntPtr)2;
@@ -207,7 +250,7 @@ internal sealed class PointerSpot
             spot.Check(new POINT { X = 140, Y = 100 }, (IntPtr)1, (IntPtr)3);
             if (layer.Opacity != 0 || spot.Show(new Point(-1, 5))) return false;
             return spot.Show(new Point(-4, h / 2), allowProximity: true) && layer.Opacity is > 0 and < 1 &&
-                !spot.Show(new Point(-10, h / 2), allowProximity: true);
+                !spot.Show(new Point(-15, h / 2), allowProximity: true);
         }
         finally { spot.Clear(); }
     }
@@ -244,7 +287,7 @@ public sealed class SpotlightHook : DependencyObject
             for (var node = VisualTreeHelper.GetParent(layer); node is not null; node = VisualTreeHelper.GetParent(node))
             {
                 if (node is Microsoft.UI.Xaml.Controls.Primitives.ButtonBase ||
-                    node is FrameworkElement { Name: "AddressSuggestionRow" })
+                    node is FrameworkElement { Name: "AddressSuggestionRow" or "TabSpotTarget" })
                 {
                     PointerSpot.Attach((FrameworkElement)node, layer);
                     return;

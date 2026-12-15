@@ -262,7 +262,7 @@ public sealed partial class MainWindow
 
     private void PollCaptionHover()
     {
-        if (_isWindowActive && RootGrid.XamlRoot is not null)
+        if (RootGrid.XamlRoot is not null)
             PointerSpot.PollWindow(WinRT.Interop.WindowNative.GetWindowHandle(this), RootGrid, ref _chromeSpot);
         else
             PointerSpot.ClearPolled(ref _chromeSpot);
