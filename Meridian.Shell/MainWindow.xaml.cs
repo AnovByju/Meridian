@@ -46,6 +46,8 @@ public sealed partial class MainWindow : Window
     private bool _closingLastTab;
     private int _toolbarTintVersion;
     private ElementTheme _chromeTheme = ElementTheme.Default;
+    private Color? _chromePageTint;
+    private bool _isAddressEditing;
 
     internal bool IsToolbarTooltipOpen => ToolbarTooltipPopup.IsOpen;
     internal FrameworkElement TooltipTestTarget => BackButton;
@@ -67,6 +69,7 @@ public sealed partial class MainWindow : Window
     internal bool ChromeUsesBundledTypefaceForTest =>
         AddressBar.FontFamily.Source.Contains("#Inter 18pt", StringComparison.Ordinal) &&
         NewTabButton.FontFamily.Source.Contains("#Inter 18pt", StringComparison.Ordinal);
+    internal bool DownloadsFlyoutHasCompactPanelForTest => DownloadsFlyout.FlyoutPresenterStyle is not null && DownloadsList.MaxHeight == 260;
     internal bool ToolbarChromeHasNoTabDivider =>
         Grid.GetRowSpan(ToolbarGlassSurface) == 2 &&
         ToolbarGlassSurface.BorderThickness.Bottom == 0;
@@ -216,6 +219,7 @@ public sealed partial class MainWindow : Window
         })
             MotionTokens.AttachGlassButtonFeedback(button, Store);
 
+        AddressBar.Loaded += (_, _) => UpdateAddressTextAlignment();
         TitleBarGrid.Loaded += (_, _) => UpdateTitleBarInsets();
         TitleBarGrid.SizeChanged += (_, _) => UpdateTitleBarInsets();
         RightActionsPill.SizeChanged += (_, _) => UpdateCenteredAddressFieldWidth();
@@ -1091,7 +1095,7 @@ public sealed partial class MainWindow : Window
 
         var engine = await factory.CreateAsync(options);
         var tab = new BrowserTab(engine) { IsPinned = isPinned };
-        tab.SetTheme(_chromeTheme == ElementTheme.Default ? CurrentTheme : _chromeTheme);
+        tab.SetTheme(_chromeTheme == ElementTheme.Default ? CurrentTheme : _chromeTheme, _chromePageTint);
         ApplyWebColorScheme(engine, RootGrid.RequestedTheme);
         engine.WebMessageReceived += (_, message) =>
             DispatcherQueue.TryEnqueue(() => _ = HandleStartPageMessageAsync(message, tab));
@@ -1574,13 +1578,11 @@ public sealed partial class MainWindow : Window
         {
             var isHttps = s.Uri?.Scheme == "https";
             AddressSecurityIcon.Visibility = isHttps ? Visibility.Visible : Visibility.Collapsed;
-            var leftPad = isHttps ? 22 : 0;
-            var rightPad = CopyUrlButton.Visibility == Visibility.Visible ? 54 : 28;
-            AddressBar.Margin = new Thickness(leftPad, 0, rightPad, 0);
             if (s.Uri is null || s.Uri.Scheme == "data" || IsStartPageUri(s.Uri))
                 AddressBar.Text = string.Empty;
             else
                 AddressBar.Text = string.IsNullOrEmpty(s.Uri.Host) ? s.Uri.AbsoluteUri : s.Uri.Host;
+            UpdateAddressTextAlignment();
         }
     }
 
@@ -1701,13 +1703,15 @@ public sealed partial class MainWindow : Window
         // Theme only the browser controls, never the page or WebView2 profile.
         var theme = !_isHighContrast && pageColor is { } color ? PickChromeTheme(color) : ElementTheme.Default;
         UpdateTabOverviewPalette(pageColor);
-        if (_chromeTheme == theme) return;
+        var tint = theme == ElementTheme.Default ? null : pageColor;
+        if (_chromeTheme == theme && _chromePageTint == tint) return;
         _chromeTheme = theme;
+        _chromePageTint = tint;
         TitleBarGrid.RequestedTheme = theme;
         TabStripContainer.RequestedTheme = theme;
         var effective = theme == ElementTheme.Default ? CurrentTheme : theme;
         foreach (var tab in Tabs)
-            tab.SetTheme(effective);
+            tab.SetTheme(effective, tint);
     }
 
     private static ElementTheme PickChromeTheme(Color color) =>
@@ -1729,10 +1733,18 @@ public sealed partial class MainWindow : Window
         // so every button is readable even over a high-contrast header image.
         var light = theme == ElementTheme.Light;
         const double lightFloor = 0.53, darkCeiling = 0.12;
-        bool Passes(Color c) => light ? ChromeLuminance(c) >= lightFloor : ChromeLuminance(c) <= darkCeiling;
+        var luminance = ChromeLuminance(color);
+        return light && luminance < lightFloor ? AdjustChromeLuminance(color, lightFloor) :
+            !light && luminance > darkCeiling ? AdjustChromeLuminance(color, darkCeiling) : color;
+    }
+
+    private static Color AdjustChromeLuminance(Color color, double target)
+    {
+        var lighter = ChromeLuminance(color) < target;
+        bool Passes(Color c) => lighter ? ChromeLuminance(c) >= target : ChromeLuminance(c) <= target;
         if (Passes(color)) return color;
         byte Mix(byte channel, double amount) =>
-            (byte)Math.Round(channel + ((light ? 255 : 0) - channel) * amount);
+            (byte)Math.Round(channel + ((lighter ? 255 : 0) - channel) * amount);
         Color Blend(double amount) => Color.FromArgb(255, Mix(color.R, amount), Mix(color.G, amount), Mix(color.B, amount));
         var low = 0d;
         var high = 1d;
@@ -1742,6 +1754,19 @@ public sealed partial class MainWindow : Window
             if (Passes(Blend(mid))) high = mid; else low = mid;
         }
         return Blend(high);
+    }
+
+    internal static (Color Selected, Color Unselected) CreatePageTabPalette(Color pageColor, ElementTheme theme)
+    {
+        var surface = KeepChromeReadable(pageColor, theme);
+        var luminance = ChromeLuminance(surface);
+        // Separate the active tab by lightness, not an unrelated blue fill.
+        var active = theme == ElementTheme.Dark
+            ? Math.Min(0.15, (luminance + 0.05) * 1.35 - 0.05)
+            : luminance < 0.74
+                ? Math.Min(0.98, (luminance + 0.05) * 1.20 - 0.05)
+                : Math.Max(0.56, (luminance + 0.05) / 1.20 - 0.05);
+        return (AdjustChromeLuminance(surface, active), surface);
     }
 
     internal static Color PrepareAmbientChromeBand(byte[] row)
@@ -2134,11 +2159,53 @@ public sealed partial class MainWindow : Window
         else ActiveTab.Engine.Reload();
     }
 
+    private static TextBox? FindAddressEditor(DependencyObject parent)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is TextBox editor) return editor;
+            if (FindAddressEditor(child) is { } nested) return nested;
+        }
+        return null;
+    }
+
+    private void UpdateAddressTextAlignment()
+    {
+        var trailing = CopyUrlButton.Visibility == Visibility.Visible ? 56 : 30;
+        AddressBar.Margin = new Thickness(0, 0, trailing, 0);
+        AddressBar.Opacity = _isAddressEditing ? 1 : 0;
+        AddressReadout.Visibility = _isAddressEditing ? Visibility.Collapsed : Visibility.Visible;
+        AddressReadout.Margin = new Thickness(trailing, 0, trailing, 0);
+        var empty = string.IsNullOrWhiteSpace(AddressBar.Text);
+        AddressReadout.Text = empty ? AddressBar.PlaceholderText : AddressBar.Text;
+        AddressReadout.Opacity = empty ? 0.72 : 1;
+        if (FindAddressEditor(AddressBar) is not { } editor) return;
+        editor.VerticalContentAlignment = VerticalAlignment.Center;
+        editor.VerticalAlignment = VerticalAlignment.Center;
+        editor.TextAlignment = TextAlignment.Left;
+    }
+
+    internal void ExitAddressEditingForTest()
+    {
+        // The headless test can exercise the same state transition even when
+        // Windows will not transfer keyboard focus to a hidden window.
+        NewTabButton.Focus(FocusState.Programmatic);
+        if (_isAddressEditing) OnAddressBarLostFocus(AddressBar, new RoutedEventArgs());
+    }
+
+    internal string AddressTextAlignmentForTest =>
+        $"visibility={AddressReadout.Visibility}, vertical={AddressReadout.VerticalAlignment}, textAlign={AddressReadout.TextAlignment}, margins={AddressReadout.Margin.Left:F0}/{AddressReadout.Margin.Right:F0}, length={AddressReadout.Text.Length}";
+    internal bool AddressTextIsCenteredForTest =>
+        AddressReadout is { Visibility: Visibility.Visible, VerticalAlignment: VerticalAlignment.Center, TextAlignment: TextAlignment.Center } &&
+        Math.Abs(AddressReadout.Margin.Left - AddressReadout.Margin.Right) < 0.5 &&
+        !string.IsNullOrWhiteSpace(AddressReadout.Text);
+
     private void SetAddressHoverActions(bool visible)
     {
         var vis = visible ? Visibility.Visible : Visibility.Collapsed;
         CopyUrlButton.Visibility = vis;
-        AddressBar.Margin = visible ? new Thickness(0, 0, 54, 0) : new Thickness(0, 0, 28, 0);
+        UpdateAddressTextAlignment();
     }
 
     private void OnAddressFieldPointerEntered(object sender, PointerRoutedEventArgs e) => SetAddressHoverActions(true);
@@ -2150,6 +2217,7 @@ public sealed partial class MainWindow : Window
 
     private void OnAddressBarGotFocus(object sender, RoutedEventArgs e)
     {
+        _isAddressEditing = true;
         AddressFocusBackground.Visibility = Visibility.Visible;
         AddressFieldBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 74, 144, 255));
         AddressFieldBorder.BorderThickness = new Thickness(2);
@@ -2162,6 +2230,7 @@ public sealed partial class MainWindow : Window
 
     private void OnAddressBarLostFocus(object sender, RoutedEventArgs e)
     {
+        _isAddressEditing = false;
         AddressFocusBackground.Visibility = Visibility.Collapsed;
         AddressFieldBorder.BorderBrush = _defaultAddressBorderBrush;
         AddressFieldBorder.BorderThickness = new Thickness(1);
@@ -2559,7 +2628,7 @@ internal sealed class BrowserTab : INotifyPropertyChanged
 
     public BrowserTab(IBrowserTabEngine engine) => Engine = engine;
 
-    internal void SetTheme(ElementTheme theme)
+    internal void SetTheme(ElementTheme theme, Color? pageColor = null)
     {
         var dark = theme == ElementTheme.Dark;
         var selected = dark
@@ -2568,6 +2637,8 @@ internal sealed class BrowserTab : INotifyPropertyChanged
         var unselected = dark
             ? Windows.UI.Color.FromArgb(255, 39, 45, 55)
             : Windows.UI.Color.FromArgb(255, 239, 241, 244);
+        if (pageColor is { } tint)
+            (selected, unselected) = MainWindow.CreatePageTabPalette(tint, theme);
         _selectedBrush = new SolidColorBrush(selected);
         _unselectedBrush = new SolidColorBrush(unselected);
         _textBrush = theme == ElementTheme.Dark

@@ -88,8 +88,9 @@
                     <FontIcon x:Name="AddressSecurityIcon" Glyph="&#xE72E;" FontSize="11" Opacity="0.65" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0,0,0" Visibility="Collapsed" IsHitTestVisible="False" />
                     <AutoSuggestBox
                         x:Name="AddressBar"
-                        Height="38"
-                        Padding="0,0,28,0"
+                        VerticalAlignment="Stretch"
+                        VerticalContentAlignment="Center"
+                        Padding="8,0,8,0"
                         BorderThickness="0"
                         BorderBrush="Transparent"
                         FocusVisualPrimaryBrush="Transparent"
@@ -110,6 +111,9 @@
                             <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
                         </AutoSuggestBox.Resources>
                     </AutoSuggestBox>
+                    <TextBlock x:Name="AddressReadout" VerticalAlignment="Center" TextAlignment="Center"
+                               FontSize="14" TextTrimming="CharacterEllipsis" IsHitTestVisible="False"
+                               AutomationProperties.AccessibilityView="Raw" />
                     <StackPanel x:Name="AddressActionsPanel" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Spacing="1" Margin="0,0,2,0">
                         <Button x:Name="CopyUrlButton" Click="OnCopyUrlClick" Width="28" Height="28" Padding="0" Background="Transparent" BorderThickness="0" CornerRadius="7" Visibility="Collapsed" AutomationProperties.Name="Copy URL" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
                             <FontIcon Glyph="&#xE8C8;" FontSize="12" />
@@ -132,28 +136,55 @@
                 </Grid>
                 <Button.Flyout>
                     <Flyout x:Name="DownloadsFlyout">
-                        <StackPanel Width="340" Spacing="6">
-                            <Grid>
-                                <TextBlock Text="Downloads" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center" />
-                                <Button Content="Clear" Click="OnClearDownloadsClick" HorizontalAlignment="Right" FontSize="11" Padding="6,2" />
+                        <Flyout.FlyoutPresenterStyle>
+                            <Style TargetType="FlyoutPresenter" BasedOn="{StaticResource DefaultFlyoutPresenterStyle}">
+                                <Setter Property="Background" Value="{ThemeResource AcrylicBackgroundFillColorDefaultBrush}" />
+                                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+                                <Setter Property="BorderThickness" Value="1" />
+                                <Setter Property="CornerRadius" Value="18" />
+                                <Setter Property="Padding" Value="10" />
+                            </Style>
+                        </Flyout.FlyoutPresenterStyle>
+                        <StackPanel Width="322" Spacing="6">
+                            <Grid Padding="5,0,2,0">
+                                <TextBlock Text="Downloads" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level1" />
+                                <Button Content="Clear" Click="OnClearDownloadsClick" HorizontalAlignment="Right" FontSize="12" Padding="10,3" CornerRadius="10" AutomationProperties.Name="Clear downloads" />
                             </Grid>
-                            <TextBlock x:Name="DownloadsEmptyText" Text="No downloads yet." Opacity="0.65" FontSize="12" Visibility="Collapsed" />
-                            <ListView x:Name="DownloadsList" MaxHeight="260">
+                            <Border Height="1" Margin="2,0" Background="{ThemeResource CardStrokeColorDefaultBrush}" />
+                            <TextBlock x:Name="DownloadsEmptyText" Text="No downloads yet." Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="12" Margin="5,5,5,8" Visibility="Collapsed" />
+                            <ListView x:Name="DownloadsList" MaxHeight="260" Padding="0" Background="Transparent"
+                                      SelectionMode="None" ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                      AutomationProperties.Name="Downloads">
+                                <ListView.ItemContainerStyle>
+                                    <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                        <Setter Property="Padding" Value="0" />
+                                    </Style>
+                                </ListView.ItemContainerStyle>
                                 <ListView.ItemTemplate>
                                     <DataTemplate>
-                                        <Grid Padding="4">
+                                        <Grid ColumnSpacing="9" RowSpacing="3" Padding="5,6">
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
-                                            <StackPanel>
-                                                <TextBlock Text="{Binding FileName}" FontSize="12" TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Text="{Binding Status}" FontSize="10" Opacity="0.65" />
-                                            </StackPanel>
-                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
-                                                <Button Content="Open" Click="OnOpenDownloadClick" Tag="{Binding}" FontSize="11" Padding="6,2" />
-                                                <Button Content="Reveal" Click="OnShowDownloadFolderClick" Tag="{Binding}" FontSize="11" Padding="6,2" />
-                                                <Button Content="Cancel" Click="OnCancelDownloadClick" Tag="{Binding}" FontSize="11" Padding="6,2" />
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                            </Grid.RowDefinitions>
+                                            <Border Grid.RowSpan="2" Width="32" Height="32" CornerRadius="8" VerticalAlignment="Top"
+                                                    Background="{ThemeResource ControlFillColorSecondaryBrush}" AutomationProperties.AccessibilityView="Raw">
+                                                <FontIcon Glyph="&#xE8A5;" FontSize="16" />
+                                            </Border>
+                                            <TextBlock Grid.Column="1" Text="{Binding FileName}" FontSize="13" FontWeight="SemiBold"
+                                                       TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding FileName}" />
+                                            <TextBlock Grid.Column="1" Grid.Row="1" Text="{Binding Status}" FontSize="11"
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                            <StackPanel Grid.Column="1" Grid.Row="2" Orientation="Horizontal" Spacing="4" Margin="0,2,0,0">
+                                                <Button Content="Open" Click="OnOpenDownloadClick" Tag="{Binding}" FontSize="11" Padding="8,3" CornerRadius="8" AutomationProperties.HelpText="{Binding FileName}" />
+                                                <Button Content="Reveal" Click="OnShowDownloadFolderClick" Tag="{Binding}" FontSize="11" Padding="8,3" CornerRadius="8" AutomationProperties.HelpText="{Binding FileName}" />
+                                                <Button Content="Cancel" Click="OnCancelDownloadClick" Tag="{Binding}" FontSize="11" Padding="8,3" CornerRadius="8" AutomationProperties.HelpText="{Binding FileName}" />
                                             </StackPanel>
                                         </Grid>
                                     </DataTemplate>

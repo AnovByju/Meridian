@@ -58,6 +58,7 @@ internal static class SelfTestRunner
             Record("ChromeSurfacesUseLiquidGlass", window.ChromeSurfacesUseLiquidGlass);
             Record("ToolbarButtonsAvoidAcrylicFill", window.ToolbarButtonsAvoidAcrylicFill);
             Record("TabBrushesAvoidAcrylic", window.TabBrushesAvoidAcrylic);
+            Record("DownloadsFlyoutHasCompactPanel", window.DownloadsFlyoutHasCompactPanelForTest);
             Record("NavigationButtonsUseChevrons", window.NavigationButtonsUseChevrons);
             Record("ChromeUsesBundledInter", window.ChromeUsesBundledTypefaceForTest);
             Record("RoundedFrameAndTrafficLightGeometry", window.WindowChromeMatchesReferenceForTest);
@@ -68,12 +69,15 @@ internal static class SelfTestRunner
             window.FocusStartPageAddressForTest();
             var addressCenterOffset = window.AddressFieldCenterOffsetForTest;
             Record("AddressFieldCentered", Math.Abs(addressCenterOffset) <= 1, $"offset={addressCenterOffset:F1} DIP");
+            window.ExitAddressEditingForTest();
+            Record("AddressTextCenteredInNormalWindow", window.AddressTextIsCenteredForTest, window.AddressTextAlignmentForTest);
             var originalWindowSize = window.AppWindow.Size;
             var dpiScale = (window.Content as Microsoft.UI.Xaml.FrameworkElement)?.XamlRoot?.RasterizationScale ?? 1;
             window.AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(455 * dpiScale), originalWindowSize.Height));
             await WaitUntilAsync(() => window.AddressLayoutForTest is (1, > 280), 4000);
             Record("AddressFieldUsableInNarrowWindow", window.AddressLayoutForTest is (1, > 280),
                 $"row={window.AddressLayoutForTest.Row}, width={window.AddressLayoutForTest.Width:F0} DIP");
+            Record("AddressTextCenteredInNarrowWindow", window.AddressTextIsCenteredForTest, window.AddressTextAlignmentForTest);
             window.AppWindow.Resize(originalWindowSize);
             await WaitUntilAsync(() => window.AddressLayoutForTest is (0, > 224), 4000);
             window.Store.RecordVisit("Start Page", window.StartPageUri.AbsoluteUri);
@@ -307,6 +311,10 @@ internal static class SelfTestRunner
             await WaitUntilAsync(() => window.ChromePaletteForTest.Toolbar == Microsoft.UI.Xaml.ElementTheme.Light &&
                 window.ToolbarTintColorForTest == Microsoft.UI.Colors.White, 5000);
             var brightChrome = window.ChromePaletteForTest;
+            var googleTab = MainWindow.CreatePageTabPalette(Microsoft.UI.ColorHelper.FromArgb(255, 32, 33, 36), Microsoft.UI.Xaml.ElementTheme.Dark);
+            Record("SelectedTabUsesPageHue", googleTab.Selected.B - googleTab.Selected.R <= 5 &&
+                Contrast(Luminance(new Microsoft.UI.Xaml.Media.SolidColorBrush(googleTab.Selected)),
+                    Luminance(new Microsoft.UI.Xaml.Media.SolidColorBrush(googleTab.Unselected))) >= 1.15);
             Record("WhitePageChromeContrastInDarkMode",
                 window.CurrentTheme == Microsoft.UI.Xaml.ElementTheme.Dark &&
                 brightChrome.Toolbar == Microsoft.UI.Xaml.ElementTheme.Light &&
@@ -594,12 +602,14 @@ internal static class SelfTestRunner
             await Task.Delay(250);
             Record("FullScreenInOut", enteredFs && !window.IsFullScreen);
 
+            bool IsWindowState(Microsoft.UI.Windowing.OverlappedPresenterState state) =>
+                window.AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter && presenter.State == state;
             window.ToggleMaximizeRestore();
-            await Task.Delay(200);
-            var isMax = window.AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter { State: Microsoft.UI.Windowing.OverlappedPresenterState.Maximized };
-            window.ToggleMaximizeRestore();
-            await Task.Delay(200);
-            Record("AltClickMaximizeRestore", isMax);
+            await WaitUntilAsync(() => IsWindowState(Microsoft.UI.Windowing.OverlappedPresenterState.Maximized), 2500);
+            var isMax = IsWindowState(Microsoft.UI.Windowing.OverlappedPresenterState.Maximized);
+            if (isMax) window.ToggleMaximizeRestore();
+            await WaitUntilAsync(() => IsWindowState(Microsoft.UI.Windowing.OverlappedPresenterState.Restored), 2500);
+            Record("AltClickMaximizeRestore", isMax && IsWindowState(Microsoft.UI.Windowing.OverlappedPresenterState.Restored));
 
             window.SetWindowButtonsStyle("native");
             var isNative = !window.UseSafariWindowButtons;
