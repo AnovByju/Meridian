@@ -77,6 +77,8 @@
 
             <Border x:Name="AddressFieldBorder" Grid.Column="0" Grid.ColumnSpan="7" Width="0" Height="38" HorizontalAlignment="Center" Margin="4,7,4,7" CornerRadius="19" Background="Transparent" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" BorderThickness="1">
                 <Grid>
+                    <Border x:Name="AddressHoverGlow" Margin="1" CornerRadius="17" Opacity="0"
+                            IsHitTestVisible="False" Background="{ThemeResource MeridianHoverGlow}" />
                     <Border x:Name="AddressFocusBackground" Margin="2" CornerRadius="17" Background="#204A90FF" Visibility="Collapsed" IsHitTestVisible="False" />
                     <Border
                         x:Name="AddressLoadProgress"
@@ -423,22 +425,23 @@
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <Border
-                                Grid.ColumnSpan="3"
+                                Grid.ColumnSpan="4"
                                 CornerRadius="15"
                                 Background="{Binding UnselectedBrush}" Visibility="{Binding PinnedVisibility}" IsHitTestVisible="False" />
                             <Border
-                                Grid.ColumnSpan="3"
+                                Grid.ColumnSpan="4"
                                 CornerRadius="15"
                                 Background="{Binding SelectedBrush}" Opacity="0.84" IsHitTestVisible="False"
                                 Visibility="{Binding SelectedVisibility}" />
-                            <Border Grid.ColumnSpan="3" CornerRadius="15" IsHitTestVisible="False"
-                                    Visibility="{Binding SelectedVisibility}" BorderThickness="1.5" BorderBrush="{Binding SelectedOutlineBrush}" />
-                            <Button Grid.Column="0" Click="OnCloseTabClick" Tag="{Binding}" Visibility="{Binding CloseVisibility}" Width="24" Height="24" Padding="0" Background="Transparent" BorderThickness="0" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
+                            <Border Grid.ColumnSpan="4" CornerRadius="15" IsHitTestVisible="False"
+                                    Visibility="{Binding SelectedVisibility}" BorderThickness="1" BorderBrush="{Binding SelectedOutlineBrush}" />
+                            <Button Grid.Column="{Binding TabCloseColumn}" Click="OnCloseTabClick" Tag="{Binding}" Visibility="{Binding CloseVisibility}" Width="24" Height="24" Padding="0" Background="Transparent" BorderThickness="0" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
                                 <FontIcon Glyph="&#xE711;" FontSize="10" />
                             </Button>
-                            <Grid Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="4,0">
+                            <Grid Grid.Column="1" HorizontalAlignment="{Binding TabTitleAlignment}" VerticalAlignment="Center" Margin="{Binding TabTitleInset}">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />

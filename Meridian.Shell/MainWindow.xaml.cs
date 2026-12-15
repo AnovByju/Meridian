@@ -207,6 +207,12 @@ public sealed partial class MainWindow : Window
         };
         RootGrid.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(OnOverviewOutsidePointerPressed), handledEventsToo: true);
         _defaultAddressBorderBrush = AddressFieldBorder.BorderBrush;
+        AddressFieldBorder.PointerEntered += (_, e) =>
+        {
+            if (e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Mouse) SetAddressHoverGlow(true);
+        };
+        AddressFieldBorder.PointerExited += (_, _) => SetAddressHoverGlow(false);
+        AddressFieldBorder.PointerCanceled += (_, _) => SetAddressHoverGlow(false);
         AppIcon.Apply(this);
         TitleBarLogo.Source = new BitmapImage(new Uri(AppIcon.LogoPath));
         InitializeProfileControls(profile);
@@ -369,6 +375,8 @@ public sealed partial class MainWindow : Window
         sb.Append(".bg-row{display:flex;gap:8px;overflow-x:auto;padding:6px 0;}");
         sb.Append(".bg-thumb{width:102px;height:60px;border-radius:8px;flex:0 0 auto;cursor:pointer;border:2px solid transparent;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;background:rgba(128,128,128,0.18);font-size:18px;}");
         sb.Append(".bg-thumb.active{border-color:#0a84ff;}");
+        sb.Append("@media (hover:hover) and (pointer:fine) and (forced-colors:none){");
+        sb.Append("body button:enabled:hover:not(:active), #editBtn:enabled:hover:not(:active), .favorite-context-menu button:enabled:hover:not(:active), .move-actions button:enabled:hover:not(:active){background-image:radial-gradient(ellipse at 50% 8%,rgba(215,236,255,.37),rgba(106,160,221,.13) 65%,transparent);box-shadow:inset 0 0 0 1px rgba(163,202,237,.58),0 0 10px rgba(112,173,231,.31);}}");
         sb.Append("</style></head><body>");
         sb.Append("<div id='bgLayer'></div><div id='scrim'></div><div class='content'>");
         sb.Append($"<div class='meridian-mark' aria-label='Meridian'><img src='{logoUri}' alt='' /></div>");
@@ -2463,6 +2471,36 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private void SetAddressHoverGlow(bool entered) =>
+        AddressHoverGlow.Opacity = entered && !_isHighContrast ? 1 : 0;
+
+    internal bool VerifyHoverGlowsForTest()
+    {
+        SetAddressHoverGlow(true);
+        var addressing = _isHighContrast || AddressHoverGlow.Opacity == 1 && AddressHoverGlow.Background is RadialGradientBrush;
+        SetAddressHoverGlow(false);
+        if (_isHighContrast) return addressing && AddressHoverGlow.Opacity == 0;
+        static bool HasNativeGlow(Button button)
+        {
+            button.ApplyTemplate();
+            if (!VisualStateManager.GoToState(button, "PointerOver", false)) return false;
+            var hasGlow = FindGlow(button);
+            VisualStateManager.GoToState(button, button.IsEnabled ? "Normal" : "Disabled", false);
+            return hasGlow;
+        }
+        static bool FindGlow(DependencyObject root)
+        {
+            if (root is Border { Name: "Glow", Opacity: 1, Background: RadialGradientBrush }) return true;
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+                if (FindGlow(VisualTreeHelper.GetChild(root, i))) return true;
+            return false;
+        }
+        var wasVisible = IsSidebarVisible;
+        if (!wasVisible) ToggleSidebar();
+        try { return addressing && AddressHoverGlow.Opacity == 0 && HasNativeGlow(NewTabButton) && HasNativeGlow(SidebarStartPageButton); }
+        finally { if (!wasVisible) ToggleSidebar(); }
+    }
+
     internal void FocusAddressBarForTest()
     {
         AddressBar.Focus(FocusState.Programmatic);
@@ -2695,7 +2733,7 @@ internal sealed partial class BrowserTab : INotifyPropertyChanged
     public Visibility CloseVisibility => !IsPinned && IsHovered ? Visibility.Visible : Visibility.Collapsed;
     public Visibility SelectedVisibility => IsSelected ? Visibility.Visible : Visibility.Collapsed;
     public Brush SelectedBrush => _selectedBrush;
-    public Brush SelectedOutlineBrush { get; private set; } = new SolidColorBrush(Color.FromArgb(255, 86, 108, 140));
+    public Brush SelectedOutlineBrush { get; private set; } = new SolidColorBrush(Color.FromArgb(255, 111, 117, 126));
     public Brush UnselectedBrush => _unselectedBrush;
     public Brush TextBrush => _textBrush;
     public Visibility AudioVisibility => (IsAudioPlaying || IsMuted) && !IsPinned ? Visibility.Visible : Visibility.Collapsed;
@@ -2752,7 +2790,7 @@ internal sealed partial class BrowserTab : INotifyPropertyChanged
             : new SolidColorBrush(Windows.UI.Color.FromArgb(255, 29, 38, 53));
         SelectedOutlineBrush = new SolidColorBrush(highContrast
             ? new Windows.UI.ViewManagement.UISettings().GetColorValue(Windows.UI.ViewManagement.UIColorType.Foreground)
-            : dark ? Color.FromArgb(255, 156, 176, 205) : Color.FromArgb(255, 86, 108, 140));
+            : dark ? Color.FromArgb(255, 145, 155, 170) : Color.FromArgb(255, 111, 117, 126));
         Changed(nameof(SelectedOutlineBrush));
         Changed(nameof(SelectedBrush));
         Changed(nameof(UnselectedBrush));

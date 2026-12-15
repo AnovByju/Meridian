@@ -98,6 +98,8 @@ internal static class SelfTestRunner
             window.FocusStartPageAddressForTest();
             var addressCenterOffset = window.AddressFieldCenterOffsetForTest;
             Record("AddressFieldCentered", Math.Abs(addressCenterOffset) <= 1, $"offset={addressCenterOffset:F1} DIP");
+            Record("NativeHoverGlowOnAddressToolbarAndSidebar", window.VerifyHoverGlowsForTest());
+            Record("NewStartPageImmediatelyFocusesAddressEditor", await window.VerifyNewStartPageFocusForTestAsync());
             window.ExitAddressEditingForTest();
             Record("AddressTextCenteredInNormalWindow", window.AddressTextIsCenteredForTest, window.AddressTextAlignmentForTest);
             var originalWindowSize = window.AppWindow.Size;

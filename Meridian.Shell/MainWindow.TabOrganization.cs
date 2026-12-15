@@ -270,7 +270,9 @@ public sealed partial class MainWindow
             var wide = RootGrid.ActualWidth >= 560;
             var vertical = !wide || (_appliedVerticalTabs && IsSidebarVisible &&
                 ReferenceEquals(SidebarTabsHost.Child, TabStripContainer) &&
-                SidebarTabsSection.Visibility == Visibility.Visible && WebViewHost.Margin.Left >= SidebarPanel.Width);
+                SidebarTabsSection.Visibility == Visibility.Visible && WebViewHost.Margin.Left >= SidebarPanel.Width &&
+                Tabs.All(tab => tab.TabTitleAlignment == HorizontalAlignment.Stretch &&
+                    tab.TabTitleInset.Left == 12 && tab.TabCloseColumn == 3));
             if (IsSidebarVisible) ToggleSidebar();
             var fallback = !_appliedVerticalTabs && RootGrid.Children.Contains(TabStripContainer) &&
                 SidebarTabsHost.Child is null && SidebarTabsSection.Visibility == Visibility.Collapsed &&
@@ -323,8 +325,15 @@ internal sealed partial class BrowserTab
             if (_verticalTabPresentation == value) return;
             _verticalTabPresentation = value;
             Changed(nameof(TitleVisibility));
+            Changed(nameof(TabTitleAlignment));
+            Changed(nameof(TabTitleInset));
+            Changed(nameof(TabCloseColumn));
         }
     }
+
+    public HorizontalAlignment TabTitleAlignment => _verticalTabPresentation ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
+    public Thickness TabTitleInset => _verticalTabPresentation ? new Thickness(12, 0, 4, 0) : new Thickness(4, 0, 4, 0);
+    public int TabCloseColumn => _verticalTabPresentation ? 3 : 0;
 
     public bool HasTabGroup => TabGroupName.Length != 0;
     public string TabGroupMenuText => HasTabGroup ? $"Tab Group: {TabGroupName}…" : "Tab Group…";

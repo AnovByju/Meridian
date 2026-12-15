@@ -7,12 +7,32 @@
         <ResourceDictionary>
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Default">
+                    <RadialGradientBrush x:Key="MeridianHoverGlow" Center="0.5,0.40" GradientOrigin="0.5,0.18"
+                                         RadiusX="0.62" RadiusY="0.68">
+                        <GradientStop Offset="0" Color="#4DD5ECFF" />
+                        <GradientStop Offset="0.60" Color="#3A85B6EE" />
+                        <GradientStop Offset="1" Color="#0E8099BD" />
+                    </RadialGradientBrush>
+                    <StaticResource x:Key="ToggleButtonBackgroundPointerOver" ResourceKey="MeridianHoverGlow" />
+                    <SolidColorBrush x:Key="MeridianHoverRim" Color="#94C7E7FF" />
+                    <SolidColorBrush x:Key="ToggleButtonBorderBrushPointerOver" Color="#94C7E7FF" />
                     <SolidColorBrush x:Key="MeridianMenuRim" Color="#75DAEDFF" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Light">
+                    <RadialGradientBrush x:Key="MeridianHoverGlow" Center="0.5,0.40" GradientOrigin="0.5,0.18"
+                                         RadiusX="0.62" RadiusY="0.68">
+                        <GradientStop Offset="0" Color="#99FFFFFF" />
+                        <GradientStop Offset="0.60" Color="#426199D2" />
+                        <GradientStop Offset="1" Color="#29404B5A" />
+                    </RadialGradientBrush>
+                    <StaticResource x:Key="ToggleButtonBackgroundPointerOver" ResourceKey="MeridianHoverGlow" />
+                    <SolidColorBrush x:Key="MeridianHoverRim" Color="#A37C9FBC" />
+                    <SolidColorBrush x:Key="ToggleButtonBorderBrushPointerOver" Color="#A37C9FBC" />
                     <SolidColorBrush x:Key="MeridianMenuRim" Color="#F4FFFFFF" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="HighContrast">
+                    <SolidColorBrush x:Key="MeridianHoverGlow" Color="{ThemeResource SystemColorButtonFaceColor}" />
+                    <SolidColorBrush x:Key="MeridianHoverRim" Color="{ThemeResource SystemColorHighlightColor}" />
                     <SolidColorBrush x:Key="MeridianMenuRim" Color="{ThemeResource SystemColorWindowTextColor}" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
@@ -20,6 +40,53 @@
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
             </ResourceDictionary.MergedDictionaries>
             <FontFamily x:Key="ContentControlThemeFontFamily">ms-appx:///Assets/Fonts/Inter_18pt-Regular.ttf#Inter 18pt, Segoe UI Variable, Segoe UI</FontFamily>
+            <Style TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Grid>
+                                <ContentPresenter x:Name="Face"
+                                    Background="{TemplateBinding Background}" Foreground="{TemplateBinding Foreground}"
+                                    BackgroundSizing="{TemplateBinding BackgroundSizing}"
+                                    BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                                    Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                    ContentTransitions="{TemplateBinding ContentTransitions}" CornerRadius="{TemplateBinding CornerRadius}"
+                                    Padding="{TemplateBinding Padding}" HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                    VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" AutomationProperties.AccessibilityView="Raw" />
+                                <Border x:Name="Glow" Opacity="0" IsHitTestVisible="False"
+                                        Background="{ThemeResource MeridianHoverGlow}" BorderBrush="{ThemeResource MeridianHoverRim}"
+                                        BorderThickness="1" CornerRadius="{TemplateBinding CornerRadius}">
+                                    <Border.OpacityTransition><ScalarTransition Duration="0:0:0.12" /></Border.OpacityTransition>
+                                </Border>
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal" />
+                                        <VisualState x:Name="PointerOver">
+                                            <VisualState.Setters>
+                                                <Setter Target="Glow.Opacity" Value="1" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Pressed">
+                                            <VisualState.Setters>
+                                                <Setter Target="Face.Background" Value="{ThemeResource ButtonBackgroundPressed}" />
+                                                <Setter Target="Face.Foreground" Value="{ThemeResource ButtonForegroundPressed}" />
+                                                <Setter Target="Face.BorderBrush" Value="{ThemeResource ButtonBorderBrushPressed}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Disabled">
+                                            <VisualState.Setters>
+                                                <Setter Target="Face.Background" Value="{ThemeResource ButtonBackgroundDisabled}" />
+                                                <Setter Target="Face.Foreground" Value="{ThemeResource ButtonForegroundDisabled}" />
+                                                <Setter Target="Face.BorderBrush" Value="{ThemeResource ButtonBorderBrushDisabled}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
             <!-- Keep WinUI's native acrylic, shadows, contrast and menu focus behavior. -->
             <Style TargetType="MenuFlyoutPresenter" BasedOn="{StaticResource DefaultMenuFlyoutPresenterStyle}">
                 <Setter Property="CornerRadius" Value="13" />
