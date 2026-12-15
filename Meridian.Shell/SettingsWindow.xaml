@@ -28,6 +28,7 @@
             <Button Tag="Privacy" Click="OnPaneTabClick" Content="Privacy" />
             <Button Tag="Websites" Click="OnPaneTabClick" Content="Websites" />
             <Button Tag="Extensions" Click="OnPaneTabClick" Content="Extensions" />
+            <Button Tag="Profiles" Click="OnPaneTabClick" Content="Profiles" />
             <Button Tag="Advanced" Click="OnPaneTabClick" Content="Advanced" />
             <Button Tag="About" Click="OnPaneTabClick" Content="About" />
         </StackPanel>

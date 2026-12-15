@@ -20,14 +20,11 @@ internal static class StartPageManager
         ("recently_closed", "Recently Closed Tabs", false)
     ];
 
-    public static string BackgroundsDir
+    internal static string GetBackgroundsDir(string profileId)
     {
-        get
-        {
-            var dir = Path.Combine(MainWindow.AppDataRoot, "backgrounds");
-            Directory.CreateDirectory(dir);
-            return dir;
-        }
+        var dir = MainWindow.ProfileBackgroundsRoot(profileId);
+        Directory.CreateDirectory(dir);
+        return dir;
     }
 
     public static List<StartPageSectionState> GetSections(LocalDataStore store)
@@ -104,7 +101,7 @@ internal static class StartPageManager
         store.SetSetting("startpage_custom_bgs", JsonSerializer.Serialize(list));
     }
 
-    public static async Task<CustomBackgroundInfo?> AddCustomBackgroundAsync(LocalDataStore store, string sourcePath)
+    public static async Task<CustomBackgroundInfo?> AddCustomBackgroundAsync(LocalDataStore store, string sourcePath, string profileId = BrowserProfile.DefaultId)
     {
         try
         {
@@ -115,8 +112,8 @@ internal static class StartPageManager
             if (decoder.PixelWidth == 0 || decoder.PixelHeight == 0) return null;
 
             var id = "custom-" + Guid.NewGuid().ToString("N")[..8];
-            var fullPath = Path.Combine(BackgroundsDir, $"{id}.png");
-            var thumbPath = Path.Combine(BackgroundsDir, $"{id}_thumb.png");
+            var fullPath = Path.Combine(GetBackgroundsDir(profileId), $"{id}.png");
+            var thumbPath = Path.Combine(GetBackgroundsDir(profileId), $"{id}_thumb.png");
 
             await SaveScaledPngAsync(decoder, fullPath, 1920, 1080);
             await SaveScaledPngAsync(decoder, thumbPath, 160, 100);

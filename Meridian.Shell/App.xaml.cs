@@ -64,7 +64,8 @@ public partial class App : Application
         var isTest = cmd.Contains("--selftest", StringComparer.OrdinalIgnoreCase) ||
                      cmd.Contains("--screenshots", StringComparer.OrdinalIgnoreCase) ||
                      cmd.Contains("--perf", StringComparer.OrdinalIgnoreCase) ||
-                     cmd.Contains("--startup-smoke", StringComparer.OrdinalIgnoreCase);
+                     cmd.Contains("--startup-smoke", StringComparer.OrdinalIgnoreCase) ||
+                     cmd.Contains("--profiles-smoke", StringComparer.OrdinalIgnoreCase);
 
         if (!isTest)
         {
@@ -89,6 +90,8 @@ public partial class App : Application
                 _ = RunAndExitAsync(() => ScreenshotRunner.RunAsync(mainWindow));
             else if (cmd.Contains("--perf", StringComparer.OrdinalIgnoreCase))
                 _ = RunAndExitAsync(() => PerfRunner.RunAsync(mainWindow));
+            else if (cmd.Contains("--profiles-smoke", StringComparer.OrdinalIgnoreCase))
+                _ = RunAndExitAsync(() => ProfilesSmokeRunner.RunAsync(mainWindow));
             else if (TryParseLaunchUrl(cmd, out var launchUri))
                 _ = mainWindow.OpenTabAsync(launchUri, activate: true);
         }
@@ -96,9 +99,11 @@ public partial class App : Application
 
     private void OnAppInstanceActivated(object? sender, AppActivationArguments e)
     {
-        if (_window is not MainWindow mainWindow) return;
-        mainWindow.DispatcherQueue.TryEnqueue(() =>
+        if (_window is not MainWindow previousWindow) return;
+        previousWindow.DispatcherQueue.TryEnqueue(() =>
         {
+            var mainWindow = MainWindow.FindProfileWindow(BrowserProfile.DefaultId) ?? MainWindow.OpenProfile(MainWindow.ReadDefaultProfile());
+            _window = mainWindow;
             var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(mainWindow);
             ShowWindow(hwnd, 9);
             SetForegroundWindow(hwnd);

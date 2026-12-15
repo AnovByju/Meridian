@@ -28,14 +28,15 @@ public sealed partial class MainWindow : Window
         arg.Equals("--selftest", StringComparison.OrdinalIgnoreCase) ||
         arg.Equals("--screenshots", StringComparison.OrdinalIgnoreCase) ||
         arg.Equals("--perf", StringComparison.OrdinalIgnoreCase) ||
-        arg.Equals("--startup-smoke", StringComparison.OrdinalIgnoreCase));
+        arg.Equals("--startup-smoke", StringComparison.OrdinalIgnoreCase) ||
+        arg.Equals("--profiles-smoke", StringComparison.OrdinalIgnoreCase));
     private static readonly string? RequestedDataRoot = GetRequestedDataRoot();
     internal static string AppDataRoot { get; } = ResolveAppDataRoot();
     private static string ShellDataRoot =>
         RequestedDataRoot ?? (IsTestRun ? AppDataRoot : Path.Combine(AppDataRoot, "Shell"));
 
     private readonly EngineRegistry _registry = new();
-    private readonly string _dataRoot = Path.Combine(ShellDataRoot, "Profiles", "Default");
+    private readonly string _dataRoot;
     private readonly DispatcherTimer _suspendTimer = new() { Interval = TimeSpan.FromMinutes(1) };
     private readonly DispatcherTimer _tooltipTimer = new() { Interval = TimeSpan.FromMilliseconds(120) };
     private int _addressLoadingAnimationId;
@@ -138,7 +139,7 @@ public sealed partial class MainWindow : Window
         Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(element)));
     private readonly bool _isSelfTest;
 
-    internal LocalDataStore Store { get; } = new(ShellDataRoot);
+    internal LocalDataStore Store { get; }
     internal ObservableCollection<BrowserTab> Tabs { get; } = [];
     internal BrowserTab? ActiveTab => TabStrip.SelectedItem as BrowserTab;
     internal bool IsTabStripVisible => TabStrip.Visibility == Visibility.Visible;
@@ -184,15 +185,21 @@ public sealed partial class MainWindow : Window
     internal bool IsStartPageUri(Uri? uri) =>
         uri is not null && uri.IsFile && string.Equals(Path.GetFileName(uri.LocalPath), "startpage.html", StringComparison.OrdinalIgnoreCase);
 
-    public MainWindow()
+    public MainWindow() : this(ReadDefaultProfile()) { }
+
+    private MainWindow(BrowserProfile profile, Uri? initialUri = null, bool trackSession = true, LocalDataStore? settings = null)
     {
+        _profileId = profile.Id;
+        _initialProfileUri = initialUri;
+        _trackProfileSession = trackSession;
+        _dataRoot = BrowserProfiles.GetWebRoot(ShellDataRoot, profile.Id);
+        var safeMode = Environment.GetCommandLineArgs().Contains("--safe-mode", StringComparer.OrdinalIgnoreCase);
+        Store = settings ?? new LocalDataStore(BrowserProfiles.GetStoreRoot(ShellDataRoot, profile.Id), safeMode);
         InitializeComponent();
         _defaultAddressBorderBrush = AddressFieldBorder.BorderBrush;
         AppIcon.Apply(this);
         TitleBarLogo.Source = new BitmapImage(new Uri(AppIcon.LogoPath));
-        var isSafeMode = Environment.GetCommandLineArgs().Contains("--safe-mode", StringComparer.OrdinalIgnoreCase);
-        if (isSafeMode)
-            Store = new LocalDataStore(ShellDataRoot, safeMode: true);
+        InitializeProfileControls(profile);
         if (Store.StartupWarnings.Count > 0)
         {
             StartupWarningBar.Message = string.Join("; ", Store.StartupWarnings);
@@ -982,7 +989,16 @@ public sealed partial class MainWindow : Window
 
     private async Task InitializeStartupTabsAsync(bool skipSession)
     {
-        if (!skipSession && Store.RestoreSessionOnLaunch && Store.LoadSession() is { TabUrls.Count: > 0 } session)
+        if (_initialProfileUri is not null)
+        {
+            await OpenTabAsync(_initialProfileUri, activate: true);
+            await UpdateExtensionsButtonVisibilityAsync();
+            return;
+        }
+        var openingMode = Store.GetSetting("profile_window_behavior");
+        var restoreSession = openingMode == "last_session" ||
+            (openingMode.Length == 0 && _profileId == BrowserProfile.DefaultId);
+        if (!skipSession && restoreSession && Store.RestoreSessionOnLaunch && Store.LoadSession() is { TabUrls.Count: > 0 } session)
         {
             foreach (var raw in session.TabUrls)
             {
@@ -994,7 +1010,7 @@ public sealed partial class MainWindow : Window
             await UpdateExtensionsButtonVisibilityAsync();
             return;
         }
-        await OpenTabAsync(StartPageUri);
+        await OpenTabAsync(ResolveProfileDestination(openingMode));
         await UpdateExtensionsButtonVisibilityAsync();
     }
 
@@ -1095,7 +1111,7 @@ public sealed partial class MainWindow : Window
     {
         var factory = _registry.Get();
         var options = new TabEngineOptions(
-            ProfileId: "default",
+            ProfileId: _profileId,
             Kind: ProfileKind.Persistent,
             UserDataFolder: _dataRoot,
             InitialUri: uri ?? StartPageUri);
@@ -1252,7 +1268,7 @@ public sealed partial class MainWindow : Window
                     var file = await picker.PickSingleFileAsync();
                     if (file is not null)
                     {
-                        await StartPageManager.AddCustomBackgroundAsync(Store, file.Path);
+                        await StartPageManager.AddCustomBackgroundAsync(Store, file.Path, _profileId);
                         changed = true;
                     }
                     break;
@@ -1517,9 +1533,8 @@ public sealed partial class MainWindow : Window
     {
         if (sender is FrameworkElement { Tag: BrowserTab tab } && tab.Engine.State.Uri is { } uri)
         {
-            var win = new MainWindow();
+            var win = new MainWindow(GetCurrentProfile(), uri, trackSession: false, settings: Store);
             win.Activate();
-            _ = win.OpenTabAsync(uri, activate: true);
             if (Tabs.Count > 1) _ = CloseTabAsync(tab);
         }
     }
@@ -1539,7 +1554,7 @@ public sealed partial class MainWindow : Window
 
     private void SaveCurrentSession()
     {
-        if (_isSelfTest) return;
+        if (_isSelfTest || !_trackProfileSession) return;
         var urls = Tabs.Select(t => t.Engine.State.Uri?.AbsoluteUri ?? StartPageUri.AbsoluteUri);
         Store.SaveSession(urls, TabStrip.SelectedIndex);
     }
@@ -2158,7 +2173,7 @@ public sealed partial class MainWindow : Window
         DownloadsEmptyText.Visibility = hasDownloads ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private void OnNewTabClick(object sender, RoutedEventArgs e) => _ = OpenTabAsync(StartPageUri);
+    private void OnNewTabClick(object sender, RoutedEventArgs e) => _ = OpenProfileNewTabAsync();
     private void OnCloseTabClick(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { Tag: BrowserTab tab })
@@ -2454,7 +2469,8 @@ public sealed partial class MainWindow : Window
 
     private void RegisterShortcuts()
     {
-        AddAccel(VirtualKey.T, VirtualKeyModifiers.Control, () => _ = OpenTabAsync(StartPageUri));
+        AddAccel(VirtualKey.T, VirtualKeyModifiers.Control, () => _ = OpenProfileNewTabAsync());
+        AddAccel(VirtualKey.N, VirtualKeyModifiers.Control, OpenAnotherProfileWindow);
         AddAccel(VirtualKey.T, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => _ = ReopenLastClosedTabAsync());
         AddAccel(VirtualKey.W, VirtualKeyModifiers.Control, () => { if (ActiveTab is not null) _ = CloseTabAsync(ActiveTab); });
         AddAccel(VirtualKey.L, VirtualKeyModifiers.Control, () => AddressBar.Focus(FocusState.Keyboard));

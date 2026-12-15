@@ -65,6 +65,7 @@ public sealed partial class SettingsWindow : Window
         }
 
         PaneContentHost.Children.Clear();
+        PaneContentHost.Width = pane == "Profiles" ? 640 : double.NaN;
         switch (pane)
         {
             case "General": BuildGeneralPane(); break;
@@ -74,6 +75,7 @@ public sealed partial class SettingsWindow : Window
             case "Privacy": BuildPrivacyPane(); break;
             case "Websites": BuildWebsitesPane(); break;
             case "Extensions": BuildExtensionsPane(); break;
+            case "Profiles": BuildProfilesPane(); break;
             case "Advanced": BuildAdvancedPane(); break;
             case "About": BuildAboutPane(); break;
         }
@@ -88,6 +90,7 @@ public sealed partial class SettingsWindow : Window
         "Privacy" => "privacy tracking prevention clear history cookies".Contains(query, StringComparison.OrdinalIgnoreCase),
         "Websites" => "websites zoom popups camera microphone location notifications".Contains(query, StringComparison.OrdinalIgnoreCase),
         "Extensions" => "extensions addons".Contains(query, StringComparison.OrdinalIgnoreCase),
+        "Profiles" => "profiles name symbol color favorites bookmarks windows tabs extensions".Contains(query, StringComparison.OrdinalIgnoreCase),
         "Advanced" => "advanced full url developer tools reset data folder export import".Contains(query, StringComparison.OrdinalIgnoreCase),
         "About" => "about version webview2 licenses".Contains(query, StringComparison.OrdinalIgnoreCase),
         _ => true

@@ -10,8 +10,7 @@ public sealed class WebView2EngineFactory : IEngineFactory
 {
     public const string Id = "webview2";
     private static readonly SemaphoreSlim EnvGate = new(1, 1);
-    private static CoreWebView2Environment? _sharedEnv;
-    private static string? _sharedEnvFolder;
+    private static readonly Dictionary<string, CoreWebView2Environment> Environments = new(StringComparer.OrdinalIgnoreCase);
 
     public string EngineId => Id;
 
@@ -53,16 +52,17 @@ public sealed class WebView2EngineFactory : IEngineFactory
         await EnvGate.WaitAsync(ct);
         try
         {
-            if (_sharedEnv is not null && string.Equals(_sharedEnvFolder, userDataFolder, StringComparison.OrdinalIgnoreCase))
-                return _sharedEnv;
+            var key = userDataFolder is null ? "" : Path.GetFullPath(userDataFolder);
+            if (Environments.TryGetValue(key, out var existing))
+                return existing;
+            CoreWebView2Environment environment;
 
             var envOptions = new CoreWebView2EnvironmentOptions { AreBrowserExtensionsEnabled = true };
             try
             {
-                _sharedEnv = await CoreWebView2Environment.CreateWithOptionsAsync(null, userDataFolder, envOptions);
+                environment = await CoreWebView2Environment.CreateWithOptionsAsync(null, userDataFolder, envOptions);
                 ExtensionsEnvironmentEnabled = true;
                 LastExtensionInitError = "";
-                _sharedEnvFolder = userDataFolder;
             }
             catch (Exception ex)
             {
@@ -71,11 +71,11 @@ public sealed class WebView2EngineFactory : IEngineFactory
                 var dedicated = string.IsNullOrWhiteSpace(userDataFolder)
                     ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Meridian", "ext_udf")
                     : userDataFolder + "_ext";
-                _sharedEnv = await CoreWebView2Environment.CreateWithOptionsAsync(null, dedicated, envOptions);
+                environment = await CoreWebView2Environment.CreateWithOptionsAsync(null, dedicated, envOptions);
                 ExtensionsEnvironmentEnabled = true;
-                _sharedEnvFolder = dedicated;
             }
-            return _sharedEnv;
+            Environments[key] = environment;
+            return environment;
         }
         finally
         {
@@ -126,7 +126,7 @@ public sealed class WebView2TabEngine : IBrowserTabEngine
             FullScreenChanged?.Invoke(this, _core.ContainsFullScreenElement);
         _core.SetVirtualHostNameToFolderMapping(
             "meridian.backgrounds",
-            StartPageManager.BackgroundsDir,
+            StartPageManager.GetBackgroundsDir(options.ProfileId),
             CoreWebView2HostResourceAccessKind.Allow);
 
         if (!string.IsNullOrEmpty(options.UserAgent))

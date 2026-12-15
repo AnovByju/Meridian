@@ -14,7 +14,7 @@ public sealed partial class MainWindow
 
     internal IExtensionService ExtensionService =>
         _extensionService ??= new WebView2ExtensionService(
-            () => (ActiveTab?.Engine as WebView2TabEngine)?.Profile, AppDataRoot);
+            () => (ActiveTab?.Engine as WebView2TabEngine)?.Profile, _profileId == BrowserProfile.DefaultId ? AppDataRoot : Store.RootDir);
 
     internal async Task UpdateExtensionsButtonVisibilityAsync()
     {
@@ -79,7 +79,7 @@ public sealed partial class MainWindow
             if (!_popupWebViewInitialized)
             {
                 var env = await WebView2EngineFactory.GetSharedEnvironmentAsync(
-                    Path.Combine(AppDataRoot, "WebView2"),
+                    _dataRoot,
                     CancellationToken.None);
                 await ExtensionPopupWebView.EnsureCoreWebView2Async(env);
                 _popupWebViewInitialized = true;
