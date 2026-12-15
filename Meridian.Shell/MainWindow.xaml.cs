@@ -1,0 +1,2392 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using System.Runtime.InteropServices.WindowsRuntime;
+using Meridian.Core.Engine;
+using Meridian.Shell.Engine;
+using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.Graphics.Imaging;
+using Windows.Storage.Streams;
+using Windows.Storage.Pickers;
+using Windows.System;
+using Windows.UI;
+
+namespace Meridian.Shell;
+
+public sealed partial class MainWindow : Window
+{
+    private static readonly bool IsTestRun = Environment.GetCommandLineArgs().Any(arg =>
+        arg.Equals("--selftest", StringComparison.OrdinalIgnoreCase) ||
+        arg.Equals("--screenshots", StringComparison.OrdinalIgnoreCase) ||
+        arg.Equals("--perf", StringComparison.OrdinalIgnoreCase) ||
+        arg.Equals("--startup-smoke", StringComparison.OrdinalIgnoreCase));
+    private static readonly string? RequestedDataRoot = GetRequestedDataRoot();
+    internal static string AppDataRoot { get; } = ResolveAppDataRoot();
+    private static string ShellDataRoot =>
+        RequestedDataRoot ?? (IsTestRun ? AppDataRoot : Path.Combine(AppDataRoot, "Shell"));
+
+    private readonly EngineRegistry _registry = new();
+    private readonly string _dataRoot = Path.Combine(ShellDataRoot, "Profiles", "Default");
+    private readonly DispatcherTimer _suspendTimer = new() { Interval = TimeSpan.FromMinutes(1) };
+    private readonly DispatcherTimer _tooltipTimer = new() { Interval = TimeSpan.FromMilliseconds(120) };
+    private int _addressLoadingAnimationId;
+    private FrameworkElement? _tooltipTarget;
+    private DataTransferManager? _shareDataTransferManager;
+    private readonly Stack<(Uri Uri, bool IsPinned, string Title)> _closedTabs = new();
+    private Brush? _defaultAddressBorderBrush;
+    private bool _closingLastTab;
+
+    internal bool IsToolbarTooltipOpen => ToolbarTooltipPopup.IsOpen;
+    internal FrameworkElement TooltipTestTarget => BackButton;
+    internal bool IsDownloadsButtonVisible => DownloadsButton.Visibility == Visibility.Visible;
+    internal bool IsExtensionsButtonVisible => ExtensionsButton.Visibility == Visibility.Visible;
+    internal bool IsSidebarVisible => SidebarPanel.Visibility == Visibility.Visible;
+    internal bool AddressBarHasBlueFocusHighlight =>
+        AddressFieldBorder.BorderBrush is SolidColorBrush brush &&
+        brush.Color.A == 255 && brush.Color.R == 74 && brush.Color.G == 144 && brush.Color.B == 255 &&
+        AddressFieldBorder.BorderThickness.Left == 2;
+    internal bool StartPageChromeOverlaysPage =>
+        IsStartPageUri(ActiveTab?.Engine.State.Uri) &&
+        Grid.GetRow(WebViewHost) == 0 && Grid.GetRowSpan(WebViewHost) == 5 &&
+        ToolbarGlassSurface.Opacity <= 0.1;
+    internal Color? ToolbarTintColorForTest =>
+        (ToolbarGlassSurface.Background as AcrylicBrush)?.TintColor;
+    internal bool ToolbarChromeHasNoTabDivider =>
+        Grid.GetRowSpan(ToolbarGlassSurface) == 2 &&
+        ToolbarGlassSurface.BorderThickness.Bottom == 0;
+    internal bool ToolbarShowsPageBackdrop =>
+        ToolbarPageBackdrop.Visibility == Visibility.Visible &&
+        ToolbarPageBackdrop.Background is ImageBrush
+        {
+            ImageSource: BitmapImage,
+            Stretch: Stretch.UniformToFill,
+            AlignmentY: AlignmentY.Top
+        };
+    internal bool ToolbarControlsUseLargerTargets =>
+        RootGrid.RowDefinitions[0].Height.Value >= 52 &&
+        BackButton.Width >= 34 && AddressFieldBorder.Height >= 38 &&
+        TabStripContainer.Height >= 38;
+    internal bool SidebarUsesLiquidGlass =>
+        SidebarPanel.Background is AcrylicBrush brush &&
+        brush.TintOpacity >= 0.5;
+    internal bool NavigationPillUsesLiquidGlass =>
+        NavPill.Background is LinearGradientBrush &&
+        NavPill.BorderThickness.Top > 0;
+    internal bool ChromeSurfacesUseLiquidGlass =>
+        new[] { SidebarPill, NavPill, RightActionsPill }.All(surface =>
+            surface.Background is LinearGradientBrush brush &&
+            brush.GradientStops.Count == 3 &&
+            brush.GradientStops.All(stop => stop.Color.A <= 64)) &&
+        TabStripContainer.Background is SolidColorBrush { Color.A: 0 };
+    internal bool ToolbarButtonsAvoidAcrylicFill =>
+        new[] { SidebarButton, BackButton, ForwardButton, DownloadsButton, ShareButton, NewTabButton, TabOverviewButton }
+            .All(button => button.Background is not AcrylicBrush);
+    internal bool TabBrushesAvoidAcrylic =>
+        Tabs.All(tab => tab.SelectedBrush is not AcrylicBrush && tab.UnselectedBrush is not AcrylicBrush);
+    internal bool NavigationButtonsUseChevrons =>
+        BackButton.Content is FontIcon { Glyph: "\uE76B" } &&
+        ForwardButton.Content is FontIcon { Glyph: "\uE76C" };
+    internal double AddressFieldCenterOffsetForTest
+    {
+        get
+        {
+            var origin = AddressFieldBorder.TransformToVisual(TitleBarGrid).TransformPoint(new Windows.Foundation.Point(0, 0));
+            return origin.X + AddressFieldBorder.ActualWidth / 2 - TitleBarGrid.ActualWidth / 2;
+        }
+    }
+    internal bool ToolbarButtonsHaveAccessibleNames => new FrameworkElement[]
+    {
+        SidebarButton, ProfileButton, SidebarCloseButton, SidebarStartPageButton, SidebarHistoryButton,
+        SidebarDownloadsButton, BackButton, ForwardButton, CopyUrlButton, ReloadStopButton, DownloadsButton,
+        ShareButton, NewTabButton, TabOverviewButton, ExtensionsButton, SettingsButton
+    }.All(element => !string.IsNullOrWhiteSpace(
+        Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(element)));
+    private readonly bool _isSelfTest;
+
+    internal LocalDataStore Store { get; } = new(ShellDataRoot);
+    internal ObservableCollection<BrowserTab> Tabs { get; } = [];
+    internal BrowserTab? ActiveTab => TabStrip.SelectedItem as BrowserTab;
+    internal bool IsTabStripVisible => TabStrip.Visibility == Visibility.Visible;
+    internal bool HasTitleBarLogo => TitleBarLogo.Source is not null;
+    internal bool IsTitleBarLogoVisible => TitleBarLogo.Visibility == Visibility.Visible;
+    internal ElementTheme CurrentTheme => RootGrid.ActualTheme;
+
+    internal Uri StartPageUri
+    {
+        get
+        {
+            var path = Path.Combine(Store.RootDir, "startpage.html");
+            File.WriteAllText(path, BuildStartPageHtml(CurrentTheme == ElementTheme.Dark), Encoding.UTF8);
+            return new Uri(path);
+        }
+    }
+
+    private static string? GetRequestedDataRoot()
+    {
+        var args = Environment.GetCommandLineArgs();
+        for (var i = 0; i < args.Length; i++)
+        {
+            if (!args[i].Equals("--data-dir", StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (i + 1 >= args.Length || string.IsNullOrWhiteSpace(args[i + 1]) || args[i + 1].StartsWith("--", StringComparison.Ordinal))
+                throw new ArgumentException("--data-dir requires a directory path.");
+            return Path.GetFullPath(args[i + 1]);
+        }
+        return null;
+    }
+
+    private static string ResolveAppDataRoot()
+    {
+        if (RequestedDataRoot is not null)
+            return RequestedDataRoot;
+        if (IsTestRun)
+            return Path.Combine(Path.GetTempPath(), "Meridian-Shell-Tests", Environment.ProcessId.ToString());
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Meridian");
+    }
+
+    internal bool IsStartPageUri(Uri? uri) =>
+        uri is not null && uri.IsFile && string.Equals(Path.GetFileName(uri.LocalPath), "startpage.html", StringComparison.OrdinalIgnoreCase);
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        _defaultAddressBorderBrush = AddressFieldBorder.BorderBrush;
+        AppIcon.Apply(this);
+        TitleBarLogo.Source = new BitmapImage(new Uri(AppIcon.LogoPath));
+        var isSafeMode = Environment.GetCommandLineArgs().Contains("--safe-mode", StringComparer.OrdinalIgnoreCase);
+        if (isSafeMode)
+            Store = new LocalDataStore(ShellDataRoot, safeMode: true);
+        if (Store.StartupWarnings.Count > 0)
+        {
+            StartupWarningBar.Message = string.Join("; ", Store.StartupWarnings);
+            StartupWarningBar.IsOpen = true;
+        }
+        _isSelfTest = Environment.GetCommandLineArgs().Contains("--selftest", StringComparer.OrdinalIgnoreCase);
+        var isShots = Environment.GetCommandLineArgs().Contains("--screenshots", StringComparer.OrdinalIgnoreCase);
+        _registry.Register(new WebView2EngineFactory(), makeDefault: true);
+
+        SystemBackdrop = new MicaBackdrop();
+        ExtendsContentIntoTitleBar = true;
+        SetTitleBar(TitleBarGrid);
+        AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
+        InitTrafficLights();
+        GlassSurface.Apply(ToolbarGlassSurface);
+        GlassSurface.ApplyLiquidGlass(SidebarPill);
+        GlassSurface.ApplyLiquidGlass(NavPill);
+        GlassSurface.ApplyLiquidGlass(RightActionsPill);
+        GlassSurface.Apply(SidebarPanel, isSidebar: true);
+        MotionTokens.EnableImplicitOffsetAndScale(BackButton, Store);
+        MotionTokens.EnableImplicitOffsetAndScale(ForwardButton, Store);
+        MotionTokens.EnableImplicitOffsetAndScale(TabStripContainer, Store);
+        MotionTokens.EnableImplicitOffsetAndScale(AddressFieldBorder, Store);
+
+        TitleBarGrid.Loaded += (_, _) => UpdateTitleBarInsets();
+        TitleBarGrid.SizeChanged += (_, _) => UpdateTitleBarInsets();
+        RightActionsPill.SizeChanged += (_, _) => UpdateCenteredAddressFieldWidth();
+        AppWindow.Changed += (_, args) =>
+        {
+            if (args.DidSizeChange || args.DidPositionChange)
+                UpdateTitleBarInsets();
+        };
+
+        TabStrip.ItemsSource = Tabs;
+        FavoritesBar.ItemsSource = Store.Bookmarks;
+        DownloadsList.ItemsSource = Store.Downloads;
+        HistoryList.ItemsSource = Store.SearchHistory("");
+        UpdateDownloadsIndicator();
+        RegisterShortcuts();
+
+        _suspendTimer.Tick += async (_, _) => await SuspendIdleTabsAsync();
+        _suspendTimer.Start();
+        _tooltipTimer.Tick += (_, _) => PollTooltipBounds();
+        Activated += (_, e) => { if (e.WindowActivationState == WindowActivationState.Deactivated) HideToolbarTooltip(); };
+
+        _ = InitializeStartupTabsAsync(_isSelfTest || isShots);
+    }
+
+    internal string BuildStartPageHtml(bool isDark)
+    {
+        var bgEnabled = Store.GetBoolSetting("startpage_bg_enabled", false);
+        var activeBgId = Store.GetSetting("startpage_bg", "tahoe-dunes");
+        var bgColor = isDark ? "#1c1c1e" : "#f5f5f7";
+        var fg = isDark ? "#f5f5f7" : "#1d1d1f";
+        var sub = isDark ? "#b0b0b5" : "#55555a";
+        var card = isDark ? "rgba(44,44,46,0.82)" : "rgba(255,255,255,0.84)";
+        var popBg = isDark ? "rgba(38,38,40,0.92)" : "rgba(250,250,252,0.94)";
+        var glassEdge = isDark ? "rgba(255,255,255,0.22)" : "rgba(255,255,255,0.72)";
+        var scrim = !bgEnabled ? "transparent" : (isDark ? "rgba(18,18,20,0.42)" : "rgba(255,255,255,0.28)");
+
+        var fontRegular = new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", "Fonts", "Inter_18pt-Regular.ttf")).AbsoluteUri;
+        var fontBold = new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", "Fonts", "Inter_18pt-Bold.ttf")).AbsoluteUri;
+        var logoUri = new Uri(AppIcon.LogoPath).AbsoluteUri;
+
+        var customBgs = StartPageManager.GetCustomBackgrounds(Store);
+        string bgCss = bgColor;
+        if (bgEnabled)
+        {
+            var custom = customBgs.FirstOrDefault(c => c.Id == activeBgId);
+            if (custom is not null)
+                bgCss = $"url('https://meridian.backgrounds/{Path.GetFileName(custom.FullPath)}') center/cover no-repeat fixed";
+            else
+                bgCss = GetBuiltInWallpaperCss(activeBgId);
+        }
+
+        var sb = new StringBuilder();
+        sb.Append("<!DOCTYPE html><html><head><meta charset='utf-8'><title>Start Page</title>");
+        sb.Append($"<link rel='icon' type='image/png' href='{logoUri}' /><style>");
+        sb.Append($"@font-face{{font-family:'Inter';src:url('{fontRegular}');font-weight:400;}}");
+        sb.Append($"@font-face{{font-family:'Inter';src:url('{fontBold}');font-weight:700;}}");
+        sb.Append($"body{{font-family:'Inter','Segoe UI Variable','Segoe UI',sans-serif;background:{bgColor};color:{fg};margin:0;min-height:100vh;position:relative;overflow-x:hidden;}}");
+        sb.Append($"#bgLayer{{position:fixed;inset:0;background:{bgCss};z-index:0;transition:opacity 0.4s ease;}}");
+        sb.Append($"#scrim{{position:fixed;inset:0;background:{scrim};z-index:1;pointer-events:none;transition:background 0.3s ease;}}");
+        sb.Append(".content{position:relative;z-index:2;margin-left:12%;max-width:1000px;padding:132px 48px 96px 0;box-sizing:border-box;}");
+        sb.Append(".meridian-mark{width:28px;height:28px;margin:0 0 18px 0;border-radius:50%;overflow:hidden;opacity:.88;box-shadow:0 3px 12px rgba(0,0,0,.16);}");
+        sb.Append(".meridian-mark img{width:100%;height:100%;object-fit:cover;display:block;}");
+        sb.Append("@media(max-width:720px){.content{margin-left:24px;padding:132px 24px 88px 0;}}");
+        sb.Append("h2{font-size:22px;font-weight:700;margin:0 0 18px 0;letter-spacing:-0.01em;}");
+        sb.Append(".grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:20px;margin-bottom:40px;}");
+        sb.Append(".tile{display:flex;flex-direction:column;align-items:center;text-decoration:none;color:inherit;cursor:pointer;}");
+        sb.Append(".icon{width:72px;height:72px;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:600;color:#fff;box-shadow:0 6px 16px rgba(0,0,0,0.14);margin-bottom:8px;overflow:hidden;transition:transform 0.15s ease;}");
+        sb.Append(".tile:hover .icon{transform:translateY(-2px);}");
+        sb.Append(".suggestion-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;margin-bottom:36px;}");
+        sb.Append($".suggestion-card{{display:flex;align-items:center;gap:12px;min-height:58px;padding:10px 14px;box-sizing:border-box;border:1px solid rgba(255,255,255,.16);border-radius:14px;background:{card};color:inherit;text-decoration:none;box-shadow:0 4px 14px rgba(0,0,0,.08);transition:transform .15s ease,background .15s ease;}}");
+        sb.Append(".suggestion-card:hover{transform:translateY(-2px);background:rgba(128,128,128,.22);}");
+        sb.Append(".suggestion-icon{width:28px;height:28px;flex:0 0 28px;border-radius:8px;object-fit:contain;}");
+        sb.Append(".suggestion-initial{width:28px;height:28px;flex:0 0 28px;display:grid;place-items:center;border-radius:8px;color:#fff;font-size:13px;font-weight:700;}");
+        sb.Append(".suggestion-title{display:block;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}");
+        sb.Append($".suggestion-site{{display:block;margin-top:3px;font-size:11px;color:{sub};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}}");
+        sb.Append(".recently-closed-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;margin-bottom:36px;}");
+        sb.Append($".recently-closed-pill{{display:block;min-width:0;padding:9px 14px;border:1px solid rgba(255,255,255,.14);border-radius:999px;background:{card};color:inherit;text-decoration:none;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:background .15s ease;}}");
+        sb.Append(".recently-closed-pill:hover{background:rgba(128,128,128,.28);}");
+        sb.Append(".favorite-tile{position:relative;}");
+        sb.Append(".favorite-link{display:flex;flex-direction:column;align-items:center;text-decoration:none;color:inherit;}");
+        sb.Append(".favorite-name-input{width:92px;box-sizing:border-box;border:1px solid #0a84ff;border-radius:6px;padding:3px 5px;background:rgba(30,30,32,.92);color:#fff;font:inherit;font-size:11px;text-align:center;}");
+        sb.Append($".favorite-context-menu{{position:fixed;z-index:30;display:none;min-width:150px;padding:6px;border-radius:10px;background:{popBg};box-shadow:0 12px 32px rgba(0,0,0,.35);}}");
+        sb.Append(".favorite-context-menu.open{display:block;}");
+        sb.Append(".favorite-context-menu button{display:block;width:100%;border:0;border-radius:7px;padding:8px 10px;text-align:left;background:transparent;color:inherit;cursor:pointer;font:inherit;font-size:12px;}");
+        sb.Append(".favorite-context-menu button:hover,.favorite-context-menu button:focus-visible{background:rgba(128,128,128,.24);outline:none;}");
+        sb.Append(".favorite-context-menu .remove-favorite{color:#ff6961;}");
+        sb.Append(".favorite-dialog{position:fixed;inset:0;z-index:31;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.35);}");
+        sb.Append(".favorite-dialog.open{display:flex;}");
+        sb.Append($".favorite-dialog form{{width:min(360px,calc(100vw - 40px));padding:20px;border-radius:16px;background:{popBg};box-shadow:0 18px 48px rgba(0,0,0,.32);color:{fg};}}");
+        sb.Append(".favorite-dialog label{display:block;margin-top:12px;font-size:12px;font-weight:600;}");
+        sb.Append(".favorite-dialog input{width:100%;box-sizing:border-box;margin-top:5px;border:1px solid rgba(255,255,255,.18);border-radius:8px;padding:9px;background:rgba(0,0,0,.18);color:#fff;font:inherit;}");
+        sb.Append(".favorite-dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px;}");
+        sb.Append(".favorite-dialog-actions button{border:0;border-radius:8px;padding:8px 14px;cursor:pointer;font:inherit;font-weight:600;}");
+        sb.Append(".favorite-dialog-actions .cancel{background:rgba(128,128,128,.22);color:inherit;}");
+        sb.Append(".favorite-dialog-actions .save{background:#0a84ff;color:#fff;}");
+        sb.Append($".label{{font-size:12px;color:{sub};text-align:center;max-width:92px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;}}");
+        sb.Append($".privacy{{background:{card};border-radius:16px;padding:18px 22px;max-width:720px;box-shadow:0 4px 14px rgba(0,0,0,0.08);display:flex;align-items:center;gap:14px;margin-bottom:36px;}}");
+        sb.Append($"#editBtn{{position:fixed;right:24px;bottom:20px;z-index:10;border:1px solid {glassEdge};border-radius:999px;padding:8px 18px;font-size:13px;font-weight:600;cursor:pointer;background:linear-gradient(145deg,rgba(255,255,255,.32),rgba(255,255,255,.06) 48%,rgba(151,192,255,.12)),{card};color:{fg};backdrop-filter:blur(24px) saturate(1.7);box-shadow:inset 0 1px 0 rgba(255,255,255,.58),0 8px 22px rgba(0,0,0,.18);transition:transform .24s cubic-bezier(.16,1,.3,1),box-shadow .24s cubic-bezier(.16,1,.3,1),border-color .24s cubic-bezier(.16,1,.3,1);}}");
+        sb.Append("#editBtn:hover{background:linear-gradient(145deg,rgba(255,255,255,.42),rgba(255,255,255,.08)),rgba(128,128,128,0.28);transform:translateY(-1px) scale(1.025);}");
+        sb.Append("#editBtn:active{transform:scale(.97);}");
+        sb.Append("#editBtn:focus-visible{outline:2px solid #0a84ff;outline-offset:2px;}");
+        sb.Append("#editBtn.active{background:linear-gradient(145deg,rgba(255,255,255,.32),rgba(255,255,255,.06)),rgba(10,132,255,.82);color:#fff;}");
+        sb.Append($"#editPopover{{position:fixed;right:24px;bottom:64px;z-index:11;width:290px;background:{popBg};border-radius:16px;padding:14px;box-shadow:0 12px 32px rgba(0,0,0,0.24);opacity:0;transform:translateY(8px) scale(0.97);pointer-events:none;transition:opacity 0.18s ease,transform 0.18s ease;}}");
+        sb.Append("#editPopover.open{opacity:1;transform:translateY(0) scale(1);pointer-events:auto;}");
+        sb.Append("#editPopover[aria-hidden='true']{visibility:hidden;}");
+        sb.Append(".pop-title{font-size:12px;font-weight:600;opacity:0.7;margin:4px 0 8px 0;}");
+        sb.Append(".sec-row{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:8px;font-size:13px;cursor:grab;}");
+        sb.Append(".sec-row:hover{background:rgba(128,128,128,0.12);}");
+        sb.Append(".sec-row.dragging{opacity:0.45;}");
+        sb.Append(".sec-row.drop-before{box-shadow:0 -2px #0a84ff;}");
+        sb.Append(".sec-row.drop-after{box-shadow:0 2px #0a84ff;}");
+        sb.Append(".drag-grip{opacity:0.55;cursor:grab;user-select:none;}");
+        sb.Append(".move-actions{display:flex;gap:2px;margin-left:auto;}");
+        sb.Append(".move-actions button{border:0;border-radius:6px;padding:2px 6px;color:inherit;background:rgba(128,128,128,0.14);cursor:pointer;}");
+        sb.Append(".move-actions button:hover{background:rgba(128,128,128,0.28);}");
+        sb.Append(".bg-row{display:flex;gap:8px;overflow-x:auto;padding:6px 0;}");
+        sb.Append(".bg-thumb{width:54px;height:36px;border-radius:8px;flex:0 0 auto;cursor:pointer;border:2px solid transparent;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;background:rgba(128,128,128,0.18);font-size:18px;}");
+        sb.Append(".bg-thumb.active{border-color:#0a84ff;}");
+        sb.Append("</style></head><body>");
+        sb.Append("<div id='bgLayer'></div><div id='scrim'></div><div class='content'>");
+        sb.Append($"<div class='meridian-mark' aria-label='Meridian'><img src='{logoUri}' alt='' /></div>");
+
+        var sections = StartPageManager.GetSections(Store);
+        foreach (var sec in sections.Where(s => s.Enabled))
+        {
+            sb.Append($"<section data-section='{sec.Id}'>");
+            if (sec.Id == "favorites")
+            {
+                sb.Append("<h2>Favorites</h2><div class='grid'>");
+                foreach (var b in Store.Bookmarks)
+                {
+                    var safeTitle = WebUtility.HtmlEncode(b.Title);
+                    var safeUrl = WebUtility.HtmlEncode(b.Url);
+                    var cachedIcon = Store.GetCachedFaviconDataUri(b.Url);
+                    if (cachedIcon is not null)
+                        sb.Append($"<div class='tile favorite-tile' data-favorite-url='{safeUrl}' data-favorite-title='{safeTitle}'><a class='favorite-link' href='{safeUrl}'><div class='icon' style='background:{card}'><img src='{cachedIcon}' style='width:40px;height:40px;object-fit:contain;border-radius:8px;'/></div><span class='label'>{safeTitle}</span></a></div>");
+                    else
+                    {
+                        var letter = string.IsNullOrWhiteSpace(b.Title) ? "?" : b.Title.Trim()[0].ToString().ToUpperInvariant();
+                        var hue = Math.Abs(b.Title.GetHashCode()) % 360;
+                        sb.Append($"<div class='tile favorite-tile' data-favorite-url='{safeUrl}' data-favorite-title='{safeTitle}'><a class='favorite-link' href='{safeUrl}'><div class='icon letter-tile' style='background:hsl({hue},62%,48%)'>{WebUtility.HtmlEncode(letter)}</div><span class='label'>{safeTitle}</span></a></div>");
+                    }
+                }
+                sb.Append("</div>");
+            }
+            else if (sec.Id == "frequently_visited")
+            {
+                var suggestions = Store.GetFrequentlyVisited(6).ToList();
+                sb.Append("<h2>Suggestions for you</h2>");
+                if (suggestions.Count == 0)
+                    sb.Append("<div class='privacy'>Sites you visit often will appear here.</div>");
+                else
+                {
+                    sb.Append("<div class='suggestion-grid'>");
+                    foreach (var h in suggestions)
+                    {
+                        var safeTitle = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(h.Title) ? h.Url : h.Title);
+                        var safeUrl = WebUtility.HtmlEncode(h.Url);
+                        var hue = Math.Abs(h.Url.GetHashCode()) % 360;
+                        var site = Uri.TryCreate(h.Url, UriKind.Absolute, out var suggestionUri) ? suggestionUri.Host : h.Url;
+                        var safeSite = WebUtility.HtmlEncode(site);
+                        var icon = Store.GetCachedFaviconDataUri(h.Url);
+                        var mark = icon is null
+                            ? $"<span class='suggestion-initial' style='background:hsl({hue},55%,45%)'>{WebUtility.HtmlEncode(site.Length > 0 ? site[0].ToString().ToUpperInvariant() : "?")}</span>"
+                            : $"<img class='suggestion-icon' src='{icon}' alt='' />";
+                        sb.Append($"<a class='suggestion-card' href='{safeUrl}'>{mark}<span style='min-width:0'><span class='suggestion-title'>{safeTitle}</span><span class='suggestion-site'>{safeSite}</span></span></a>");
+                    }
+                    sb.Append("</div>");
+                }
+            }
+            else if (sec.Id == "privacy_report")
+            {
+                sb.Append("<h2>Privacy Report</h2>");
+                sb.Append("<div class='privacy'><span style='font-size:20px'>&#x1F6E1;</span><div><div style='font-weight:600;font-size:14px'>Tracking prevention is on</div>");
+                sb.Append($"<div style='font-size:12px;color:{sub};margin-top:2px'>WebView2 Balanced tracking prevention is active.</div></div></div>");
+            }
+            else if (sec.Id == "reading_list")
+            {
+                sb.Append("<h2>Reading List</h2><div class='privacy'><div>No saved Reading List items yet.</div></div>");
+            }
+            else if (sec.Id == "recently_closed")
+            {
+                sb.Append("<h2>Recently Closed Tabs</h2>");
+                var closedTabs = _closedTabs.Take(6).ToList();
+                if (closedTabs.Count == 0)
+                {
+                    sb.Append("<div class='privacy'><div>No recently closed tabs.</div></div>");
+                }
+                else
+                {
+                    sb.Append("<div class='recently-closed-list'>");
+                    foreach (var closed in closedTabs)
+                    {
+                        var title = string.IsNullOrWhiteSpace(closed.Title)
+                            ? closed.Uri.Host
+                            : closed.Title;
+                        var safeTitle = WebUtility.HtmlEncode(title);
+                        var safeUrl = WebUtility.HtmlEncode(closed.Uri.AbsoluteUri);
+                        sb.Append($"<a class='recently-closed-pill' data-reopen-uri='{safeUrl}' href='{safeUrl}' title='{safeTitle}'><span class='recently-closed-title'>{safeTitle}</span></a>");
+                    }
+                    sb.Append("</div>");
+                }
+            }
+            sb.Append("</section>");
+        }
+
+        sb.Append("</div>");
+        sb.Append("<button id='editBtn' type='button' aria-controls='editPopover' aria-expanded='false' aria-label='Customize start page'><span aria-hidden='true'>✦</span> Edit</button>");
+        sb.Append("<div id='editPopover' aria-hidden='true'><div class='pop-title'>Sections · drag or use arrows</div><div id='secList'>");
+        foreach (var sec in sections)
+        {
+            var chk = sec.Enabled ? "checked" : "";
+            var title = WebUtility.HtmlEncode(sec.Title);
+            sb.Append($"<div class='sec-row' draggable='true' data-id='{sec.Id}'><span class='drag-grip' aria-hidden='true'>⠿</span><input type='checkbox' {chk} aria-label='Show {title}' /><span>{title}</span><span class='move-actions'><button type='button' data-move='-1' aria-label='Move {title} up'>↑</button><button type='button' data-move='1' aria-label='Move {title} down'>↓</button></span></div>");
+        }
+        sb.Append("</div><div class='pop-title' style='margin-top:10px'><label><input id='backgroundToggle' type='checkbox' " + (bgEnabled ? "checked" : "") + " /> Background Image</label></div>");
+        sb.Append("<div class='bg-row'><div id='pickBg' class='bg-thumb' role='button' tabindex='0' aria-label='Choose custom background'>+</div>");
+        foreach (var id in new[] { "tahoe-dunes", "coastal-mist", "alpine-glow", "nordic-slate", "forest-canopy", "aurora-arc" })
+        {
+            var cls = bgEnabled && activeBgId == id ? "bg-thumb active" : "bg-thumb";
+            sb.Append($"<div class='{cls}' data-bg-id='{id}' role='button' tabindex='0' aria-label='Use {id.Replace("-", " ")} background' style=\"background:{GetBuiltInWallpaperCss(id)}\"></div>");
+        }
+        foreach (var c in customBgs)
+        {
+            var cls = bgEnabled && activeBgId == c.Id ? "bg-thumb active" : "bg-thumb";
+            var thumbName = Path.GetFileName(File.Exists(c.ThumbPath) ? c.ThumbPath : c.FullPath);
+            sb.Append($"<div class='{cls}' data-bg-id='{c.Id}' role='button' tabindex='0' aria-label='Use custom background' style=\"background:url('https://meridian.backgrounds/{thumbName}') center/cover\"></div>");
+        }
+        sb.Append("</div><input id='bgFile' type='file' accept='image/*' hidden /></div>");
+        sb.Append(BuildEditorScript());
+        sb.Append("</body></html>");
+        return sb.ToString();
+    }
+
+    private static string BuildEditorScript() => """
+        <script>
+        (() => {
+          const key = "meridian.startpage.editor.v1";
+          const hasHost = !!window.chrome?.webview;
+          const content = document.querySelector(".content");
+          const editBtn = document.getElementById("editBtn");
+          const popover = document.getElementById("editPopover");
+          const bgLayer = document.getElementById("bgLayer");
+          const bgFile = document.getElementById("bgFile");
+          const backgroundToggle = document.getElementById("backgroundToggle");
+          const rows = [...document.querySelectorAll(".sec-row")];
+          const labels = {
+            favorites: "Favorites",
+            frequently_visited: "Suggestions",
+            privacy_report: "Privacy Report",
+            reading_list: "Reading List",
+            recently_closed: "Recently Closed Tabs"
+          };
+          const initial = {
+            order: rows.map(row => row.dataset.id),
+            enabled: Object.fromEntries(rows.map(row => [
+              row.dataset.id,
+              row.querySelector('input[type="checkbox"]').checked
+            ])),
+            backgroundEnabled: backgroundToggle.checked,
+            backgroundId:
+              document.querySelector(".bg-thumb.active[data-bg-id]")?.dataset.bgId ||
+              "tahoe-dunes",
+            customBackground: ""
+          };
+          let state = initial;
+          if (!hasHost) {
+            try {
+              const saved = JSON.parse(localStorage.getItem(key));
+              if (saved?.order) {
+                state = {
+                  ...initial,
+                  ...saved,
+                  enabled: { ...initial.enabled, ...saved.enabled }
+                };
+              }
+            } catch {
+              state = initial;
+            }
+          }
+
+          const save = () => {
+            if (!hasHost) localStorage.setItem(key, JSON.stringify(state));
+          };
+          const post = message => {
+            if (hasHost) window.chrome.webview.postMessage(JSON.stringify(message));
+          };
+          const bookmarkKey = "meridian.startpage.bookmarks.v1";
+          let bookmarkState = { renamed: {}, removed: [], added: [] };
+          if (!hasHost) {
+            try {
+              bookmarkState = {
+                renamed: {},
+                removed: [],
+                added: [],
+                ...JSON.parse(localStorage.getItem(bookmarkKey))
+              };
+            } catch {
+              bookmarkState = { renamed: {}, removed: [], added: [] };
+            }
+          }
+          const saveBookmarks = () => {
+            if (!hasHost)
+              localStorage.setItem(bookmarkKey, JSON.stringify(bookmarkState));
+          };
+          document.body.insertAdjacentHTML("beforeend", `
+            <div id="favoriteContextMenu" class="favorite-context-menu" role="menu">
+              <button type="button" data-action="edit" role="menuitem">Edit name</button>
+              <button type="button" data-action="remove" class="remove-favorite" role="menuitem">Remove favorite</button>
+              <button type="button" data-action="add" role="menuitem">Add favorite</button>
+            </div>
+            <div id="favoriteDialog" class="favorite-dialog" role="dialog" aria-modal="true" aria-labelledby="favoriteDialogTitle">
+              <form>
+                <h2 id="favoriteDialogTitle">Add favorite</h2>
+                <label>Title<input name="title" maxlength="200" required /></label>
+                <label>URL<input name="url" type="url" required placeholder="https://example.com" /></label>
+                <div class="favorite-dialog-actions">
+                  <button type="button" class="cancel">Cancel</button>
+                  <button type="submit" class="save">Add favorite</button>
+                </div>
+              </form>
+            </div>
+          `);
+          const favoriteMenu = document.getElementById("favoriteContextMenu");
+          const favoriteDialog = document.getElementById("favoriteDialog");
+          const favoriteForm = favoriteDialog.querySelector("form");
+          let currentFavoriteTile = null;
+
+          const closeFavoriteMenu = () => {
+            favoriteMenu.classList.remove("open");
+            currentFavoriteTile = null;
+          };
+          const openFavoriteMenu = (tile, event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            currentFavoriteTile = tile;
+            favoriteMenu.style.left = `${Math.min(event.clientX, window.innerWidth - 170)}px`;
+            favoriteMenu.style.top = `${Math.min(event.clientY, window.innerHeight - 125)}px`;
+            favoriteMenu.classList.add("open");
+            favoriteMenu.querySelector("button").focus();
+          };
+          const createFavoriteTile = ({ url, title }) => {
+            const tile = document.createElement("div");
+            tile.className = "tile favorite-tile";
+            tile.dataset.favoriteUrl = url;
+            tile.dataset.favoriteTitle = title;
+            const link = document.createElement("a");
+            link.className = "favorite-link";
+            link.href = url;
+            const icon = document.createElement("div");
+            icon.className = "icon letter-tile";
+            let hash = 0;
+            for (let index = 0; index < url.length; index++)
+              hash = (hash * 31 + url.charCodeAt(index)) | 0;
+            icon.style.background = `hsl(${Math.abs(hash) % 360},62%,48%)`;
+            icon.textContent = title.trim()[0]?.toUpperCase() || "?";
+            const label = document.createElement("span");
+            label.className = "label";
+            label.textContent = title;
+            link.append(icon, label);
+            tile.append(link);
+            bindFavoriteTile(tile);
+            return tile;
+          };
+          const applyFavoriteState = () => {
+            document.querySelectorAll(".favorite-tile").forEach(tile => {
+              const url = tile.dataset.favoriteUrl;
+              if (bookmarkState.removed.includes(url)) {
+                tile.remove();
+                return;
+              }
+              const title = bookmarkState.renamed[url];
+              if (title) {
+                tile.dataset.favoriteTitle = title;
+                tile.querySelector(".label").textContent = title;
+              }
+            });
+            bookmarkState.added.forEach(item => {
+              if (document.querySelector(`[data-favorite-url="${item.url}"]`)) return;
+              const grid = document.querySelector(
+                'section[data-section="favorites"] .grid'
+              );
+              if (grid) grid.append(createFavoriteTile(item));
+            });
+          };
+          const renameFavorite = (tile, title, label) => {
+            const cleanTitle = title.trim().slice(0, 200);
+            if (!cleanTitle) return;
+            const url = tile.dataset.favoriteUrl;
+            tile.dataset.favoriteTitle = cleanTitle;
+            label.textContent = cleanTitle;
+            bookmarkState.renamed[url] = cleanTitle;
+            saveBookmarks();
+            post({ type: "renameBookmark", url, title: cleanTitle });
+          };
+          const removeFavorite = tile => {
+            const url = tile.dataset.favoriteUrl;
+            if (!bookmarkState.removed.includes(url))
+              bookmarkState.removed.push(url);
+            saveBookmarks();
+            post({ type: "removeBookmark", url });
+            tile.remove();
+          };
+          const startFavoriteRename = tile => {
+            const label = tile.querySelector(".label");
+            const input = document.createElement("input");
+            input.className = "favorite-name-input";
+            input.value = tile.dataset.favoriteTitle;
+            input.setAttribute("aria-label", "Favorite name");
+            label.replaceWith(input);
+            input.focus();
+            input.select();
+            let finished = false;
+            const finish = save => {
+              if (finished) return;
+              finished = true;
+              if (save) renameFavorite(tile, input.value, label);
+              input.replaceWith(label);
+            };
+            input.addEventListener("keydown", keyEvent => {
+              if (keyEvent.key === "Enter") {
+                keyEvent.preventDefault();
+                finish(true);
+              } else if (keyEvent.key === "Escape") {
+                keyEvent.preventDefault();
+                finish(false);
+              }
+            });
+            input.addEventListener("blur", () => finish(true));
+          };
+          const showAddFavoriteDialog = () => {
+            favoriteForm.reset();
+            favoriteDialog.classList.add("open");
+            favoriteForm.elements.title.focus();
+          };
+          const bindFavoriteTile = tile => {
+            tile.querySelector(".icon").addEventListener("contextmenu", event =>
+              openFavoriteMenu(tile, event)
+            );
+          };
+          favoriteMenu.addEventListener("click", event => {
+            const action = event.target.dataset.action;
+            if (!action) return;
+            if (action === "edit" && currentFavoriteTile)
+              startFavoriteRename(currentFavoriteTile);
+            else if (action === "remove" && currentFavoriteTile)
+              removeFavorite(currentFavoriteTile);
+            else if (action === "add")
+              showAddFavoriteDialog();
+            closeFavoriteMenu();
+          });
+          favoriteForm.addEventListener("submit", event => {
+            event.preventDefault();
+            const title = favoriteForm.elements.title.value.trim().slice(0, 200);
+            const url = favoriteForm.elements.url.value.trim();
+            let parsed;
+            try {
+              parsed = new URL(url);
+            } catch {
+              return;
+            }
+            if (!["http:", "https:"].includes(parsed.protocol)) return;
+            const item = { url: parsed.href, title };
+            if (!hasHost) {
+              const existingTile = [...document.querySelectorAll(".favorite-tile")]
+                .find(tile => tile.dataset.favoriteUrl === item.url);
+              if (existingTile) {
+                renameFavorite(
+                  existingTile,
+                  item.title,
+                  existingTile.querySelector(".label")
+                );
+              } else {
+                bookmarkState.added.push(item);
+                saveBookmarks();
+                const grid = document.querySelector(
+                  'section[data-section="favorites"] .grid'
+                );
+                if (grid) grid.append(createFavoriteTile(item));
+              }
+            }
+            post({ type: "addBookmark", ...item });
+            favoriteDialog.classList.remove("open");
+          });
+          favoriteDialog.querySelector(".cancel").addEventListener("click", () =>
+            favoriteDialog.classList.remove("open")
+          );
+          document.addEventListener("click", event => {
+            if (!favoriteMenu.contains(event.target)) closeFavoriteMenu();
+          });
+          document.addEventListener("keydown", event => {
+            if (event.key === "Escape") {
+              closeFavoriteMenu();
+              favoriteDialog.classList.remove("open");
+            }
+          });
+          document.querySelectorAll(".favorite-tile").forEach(bindFavoriteTile);
+          applyFavoriteState();
+          document.querySelectorAll("[data-reopen-uri]").forEach(anchor =>
+            anchor.addEventListener("click", event => {
+              if (!hasHost) return;
+              event.preventDefault();
+              post({ type: "reopenClosed", uri: anchor.dataset.reopenUri });
+            })
+          );
+          const setOpen = open => {
+            popover.classList.toggle("open", open);
+            popover.setAttribute("aria-hidden", String(!open));
+            editBtn.setAttribute("aria-expanded", String(open));
+            editBtn.classList.toggle("active", open);
+          };
+          const ensureSection = id => {
+            let wrapper = content.querySelector(`section[data-section="${id}"]`);
+            if (wrapper) return wrapper;
+            wrapper = document.createElement("section");
+            wrapper.dataset.section = id;
+            const heading = document.createElement("h2");
+            heading.textContent = labels[id];
+            const empty = document.createElement("div");
+            empty.className = "privacy";
+            empty.textContent = id === "reading_list"
+              ? "No saved Reading List items yet."
+              : "No recently closed tabs.";
+            wrapper.append(heading, empty);
+            content.append(wrapper);
+            return wrapper;
+          };
+          const applySections = () => {
+            state.order.forEach(id => {
+              const wrapper = ensureSection(id);
+              wrapper.hidden = !state.enabled[id];
+              content.append(wrapper);
+            });
+            rows.forEach(row => {
+              row.querySelector('input[type="checkbox"]').checked =
+                state.enabled[row.dataset.id];
+            });
+          };
+          const setSection = (id, enabled) => {
+            state.enabled[id] = enabled;
+            save();
+            applySections();
+            post({ type: "toggleSection", id, enabled });
+          };
+          const reorder = (id, requestedIndex) => {
+            const next = state.order.filter(item => item !== id);
+            const index = Math.max(0, Math.min(requestedIndex, next.length));
+            next.splice(index, 0, id);
+            state.order = next;
+            save();
+            applySections();
+            post({ type: "reorderSection", id, index });
+          };
+          const applyBackground = () => {
+            backgroundToggle.checked = state.backgroundEnabled;
+            document.querySelectorAll(".bg-thumb[data-bg-id]").forEach(thumb =>
+              thumb.classList.toggle(
+                "active",
+                state.backgroundEnabled && state.backgroundId === thumb.dataset.bgId
+              )
+            );
+            if (!state.backgroundEnabled) {
+              bgLayer.style.background = getComputedStyle(document.body).backgroundColor;
+              bgLayer.style.backgroundImage = "";
+              return;
+            }
+            if (state.backgroundId === "custom" && state.customBackground) {
+              bgLayer.style.background = getComputedStyle(document.body).backgroundColor;
+              bgLayer.style.backgroundImage = `url("${state.customBackground}")`;
+              bgLayer.style.backgroundSize = "cover";
+              bgLayer.style.backgroundPosition = "center";
+              return;
+            }
+            const thumb = document.querySelector(
+              `.bg-thumb[data-bg-id="${state.backgroundId}"]`
+            );
+            if (thumb) {
+              bgLayer.style.background = thumb.style.background;
+              bgLayer.style.backgroundImage = "";
+            }
+          };
+          const selectBackground = id => {
+            state.backgroundEnabled = true;
+            state.backgroundId = id;
+            save();
+            applyBackground();
+            post({ type: "selectBg", id });
+          };
+
+          editBtn.addEventListener("click", () =>
+            setOpen(!popover.classList.contains("open"))
+          );
+          document.addEventListener("keydown", event => {
+            if (event.key === "Escape") setOpen(false);
+          });
+          document.addEventListener("click", event => {
+            if (
+              popover.classList.contains("open") &&
+              !popover.contains(event.target) &&
+              event.target !== editBtn
+            ) setOpen(false);
+          });
+
+          let dragId = null;
+          rows.forEach(row => {
+            const id = row.dataset.id;
+            row.querySelector('input[type="checkbox"]').addEventListener(
+              "change",
+              event => setSection(id, event.target.checked)
+            );
+            row.addEventListener("dragstart", event => {
+              dragId = id;
+              row.classList.add("dragging");
+              event.dataTransfer.effectAllowed = "move";
+              event.dataTransfer.setData("text/plain", id);
+            });
+            row.addEventListener("dragend", () => {
+              dragId = null;
+              row.classList.remove("dragging");
+              document.querySelectorAll(".drop-before,.drop-after").forEach(item =>
+                item.classList.remove("drop-before", "drop-after")
+              );
+            });
+            row.addEventListener("dragover", event => {
+              event.preventDefault();
+              if (!dragId || dragId === id) return;
+              const rect = row.getBoundingClientRect();
+              const after = event.clientY > rect.top + rect.height / 2;
+              row.classList.toggle("drop-before", !after);
+              row.classList.toggle("drop-after", after);
+            });
+            row.addEventListener("drop", event => {
+              event.preventDefault();
+              if (!dragId || dragId === id) return;
+              const rect = row.getBoundingClientRect();
+              const after = event.clientY > rect.top + rect.height / 2;
+              const target = state.order.indexOf(id) + (after ? 1 : 0);
+              reorder(dragId, target);
+              dragId = null;
+            });
+            row.querySelectorAll("[data-move]").forEach(button =>
+              button.addEventListener("click", () => {
+                const target = state.order.indexOf(id) +
+                  Number(button.dataset.move);
+                reorder(id, target);
+              })
+            );
+          });
+
+          backgroundToggle.addEventListener("change", () => {
+            state.backgroundEnabled = backgroundToggle.checked;
+            save();
+            applyBackground();
+            post({ type: "toggleBg", enabled: state.backgroundEnabled });
+          });
+          document.querySelectorAll(".bg-thumb[data-bg-id]").forEach(thumb => {
+            const select = () => selectBackground(thumb.dataset.bgId);
+            thumb.addEventListener("click", select);
+            thumb.addEventListener("keydown", event => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                select();
+              }
+            });
+          });
+          const pickBg = document.getElementById("pickBg");
+          const chooseFile = () => {
+            if (hasHost) post({ type: "pickBg" });
+            else bgFile.click();
+          };
+          pickBg.addEventListener("click", chooseFile);
+          pickBg.addEventListener("keydown", event => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              chooseFile();
+            }
+          });
+          bgFile.addEventListener("change", () => {
+            const file = bgFile.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+              state.backgroundEnabled = true;
+              state.backgroundId = "custom";
+              state.customBackground = reader.result;
+              save();
+              applyBackground();
+            };
+            reader.readAsDataURL(file);
+          });
+
+          applySections();
+          applyBackground();
+          setOpen(false);
+        })();
+        </script>
+        """;
+
+    private static string GetBuiltInWallpaperCss(string id) => id switch
+    {
+        "tahoe-dunes" => "radial-gradient(circle at 18% 25%, #ffd6e0 0%, transparent 45%), radial-gradient(circle at 82% 20%, #fbcfe8 0%, transparent 42%), linear-gradient(155deg, #fde2e4 0%, #e2d1f9 55%, #c5b4e3 100%)",
+        "coastal-mist" => "radial-gradient(circle at 22% 30%, #d8f3dc 0%, transparent 48%), radial-gradient(circle at 78% 65%, #bde0fe 0%, transparent 50%), linear-gradient(145deg, #e0f2fe 0%, #dbeafe 50%, #e2e8f0 100%)",
+        "alpine-glow" => "radial-gradient(circle at 75% 22%, #fed7aa 0%, transparent 45%), radial-gradient(circle at 20% 75%, #ddd6fe 0%, transparent 50%), linear-gradient(160deg, #ffedd5 0%, #f5d0fe 55%, #c4b5fd 100%)",
+        "nordic-slate" => "radial-gradient(circle at 30% 25%, #38bdf8 0%, transparent 45%), radial-gradient(circle at 75% 70%, #818cf8 0%, transparent 48%), linear-gradient(150deg, #1e293b 0%, #334155 55%, #0f172a 100%)",
+        "forest-canopy" => "radial-gradient(circle at 25% 30%, #6ee7b7 0%, transparent 45%), radial-gradient(circle at 80% 75%, #2dd4bf 0%, transparent 48%), linear-gradient(150deg, #064e3b 0%, #0f766e 55%, #115e59 100%)",
+        "aurora-arc" => "radial-gradient(circle at 70% 25%, #22d3ee 0%, transparent 42%), radial-gradient(circle at 25% 70%, #c084fc 0%, transparent 48%), linear-gradient(155deg, #1e1b4b 0%, #312e81 50%, #0f172a 100%)",
+        _ => "linear-gradient(155deg, #fde2e4 0%, #e2d1f9 55%, #c5b4e3 100%)"
+    };
+
+    internal async Task SetThemeAsync(ElementTheme theme)
+    {
+        RootGrid.RequestedTheme = theme;
+        var actualTheme = RootGrid.ActualTheme;
+        AddressLoadProgress.Background = new SolidColorBrush(
+            actualTheme == ElementTheme.Dark ? Color.FromArgb(255, 116, 126, 141) : Color.FromArgb(255, 200, 207, 216));
+        foreach (var tab in Tabs)
+            tab.SetTheme(actualTheme);
+        if (ActiveTab?.Engine.State.Title == "Start Page")
+            await ActiveTab.Engine.NavigateAsync(StartPageUri);
+    }
+
+    private async Task InitializeStartupTabsAsync(bool skipSession)
+    {
+        if (!skipSession && Store.RestoreSessionOnLaunch && Store.LoadSession() is { TabUrls.Count: > 0 } session)
+        {
+            foreach (var raw in session.TabUrls)
+            {
+                var uri = Uri.TryCreate(raw, UriKind.Absolute, out var u) ? u : StartPageUri;
+                await OpenTabAsync(uri, activate: false);
+            }
+            var idx = Math.Clamp(session.ActiveIndex, 0, Tabs.Count - 1);
+            TabStrip.SelectedIndex = idx;
+            await UpdateExtensionsButtonVisibilityAsync();
+            return;
+        }
+        await OpenTabAsync(StartPageUri);
+        await UpdateExtensionsButtonVisibilityAsync();
+    }
+
+    private void UpdateTitleBarInsets()
+    {
+        if (TitleBarGrid.XamlRoot is null) return;
+        if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized }) return;
+        var scale = TitleBarGrid.XamlRoot.RasterizationScale;
+        if (scale <= 0) scale = 1.0;
+
+        if (UseSafariWindowButtons)
+        {
+            LeftPaddingColumn.Width = GridLength.Auto;
+            RightPaddingColumn.Width = new GridLength(0);
+        }
+        else
+        {
+            var leftInset = Math.Max(0, AppWindow.TitleBar.LeftInset);
+            var rightInset = Math.Max(0, AppWindow.TitleBar.RightInset);
+            LeftPaddingColumn.Width = new GridLength(leftInset / scale);
+            RightPaddingColumn.Width = new GridLength(rightInset / scale);
+        }
+
+        UpdateDragRegions(scale);
+        UpdateCenteredAddressFieldWidth();
+    }
+
+    private void UpdateDragRegions(double scale)
+    {
+        try
+        {
+            var nonClient = Microsoft.UI.Input.InputNonClientPointerSource.GetForWindowId(AppWindow.Id);
+            var rects = new List<Windows.Graphics.RectInt32>();
+            AddElementRect(DragRegionLeft, scale, rects);
+            AddElementRect(DragRegionRight, scale, rects);
+            nonClient.SetRegionRects(Microsoft.UI.Input.NonClientRegionKind.Caption, rects.ToArray());
+        }
+
+        catch
+        {
+            // NonClientPointerSource may not be available in all test states.
+        }
+    }
+
+    private void UpdateCenteredAddressFieldWidth()
+    {
+        if (TitleBarGrid.ActualWidth <= 0 || NavPill.ActualWidth <= 0 || RightActionsPill.ActualWidth <= 0)
+            return;
+
+        var center = TitleBarGrid.ActualWidth / 2;
+        var left = NavPill.TransformToVisual(TitleBarGrid).TransformPoint(new Windows.Foundation.Point(0, 0)).X
+                   + NavPill.ActualWidth + 4;
+        var right = RightActionsPill.TransformToVisual(TitleBarGrid).TransformPoint(new Windows.Foundation.Point(0, 0)).X - 4;
+        AddressFieldBorder.Width = Math.Min(680, Math.Max(0, 2 * Math.Min(center - left, right - center)));
+    }
+
+    private static void AddElementRect(FrameworkElement element, double scale, List<Windows.Graphics.RectInt32> rects)
+    {
+        if (element.Visibility != Visibility.Visible || element.ActualWidth <= 0 || element.ActualHeight <= 0)
+            return;
+        var transform = element.TransformToVisual(null);
+        var pt = transform.TransformPoint(new Windows.Foundation.Point(0, 0));
+        rects.Add(new Windows.Graphics.RectInt32(
+            (int)Math.Round(pt.X * scale),
+            (int)Math.Round(pt.Y * scale),
+            (int)Math.Round(element.ActualWidth * scale),
+            (int)Math.Round(element.ActualHeight * scale)));
+    }
+
+    private void UpdateTabStripVisibility()
+    {
+        var vis = Tabs.Count > 1 && (!_isFullScreen || _fullScreenToolbarVisible)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        TabStripContainer.Visibility = vis;
+        TabStrip.Visibility = vis;
+    }
+
+    internal async Task<BrowserTab> OpenTabAsync(Uri? uri = null, bool activate = true, int? insertAtIndex = null, bool isPinned = false)
+    {
+        var factory = _registry.Get();
+        var options = new TabEngineOptions(
+            ProfileId: "default",
+            Kind: ProfileKind.Persistent,
+            UserDataFolder: _dataRoot,
+            InitialUri: uri ?? StartPageUri);
+
+        var engine = await factory.CreateAsync(options);
+        var tab = new BrowserTab(engine) { IsPinned = isPinned };
+        tab.SetTheme(CurrentTheme);
+        engine.WebMessageReceived += (_, message) =>
+            DispatcherQueue.TryEnqueue(() => _ = HandleStartPageMessageAsync(message, tab));
+
+        if (engine is Engine.WebView2TabEngine wv2)
+        {
+            wv2.FullScreenChanged += (_, isFs) => DispatcherQueue.TryEnqueue(() =>
+            {
+                if (!ReferenceEquals(ActiveTab, tab)) return;
+                if (isFs) EnterFullScreen();
+                else ExitFullScreen();
+            });
+        }
+
+        engine.StateChanged += (_, e) => DispatcherQueue.TryEnqueue(() =>
+        {
+            tab.UpdateFromState(e.State);
+            if (e.State.FaviconUri is not null && e.State.Uri is not null && e.State.Uri.Scheme is "http" or "https")
+                _ = Store.CacheFaviconAsync(e.State.Uri.AbsoluteUri, e.State.FaviconUri);
+            if (ReferenceEquals(ActiveTab, tab))
+                SyncToolbarToTab(tab);
+        });
+
+        engine.NavigationStarting += (_, _) => DispatcherQueue.TryEnqueue(() =>
+        {
+            if (ReferenceEquals(ActiveTab, tab))
+            {
+                ToolbarPageBackdrop.Background = null;
+                GlassSurface.SetAdaptiveTint(ToolbarGlassSurface, null);
+            }
+        });
+
+        engine.LoadCompleted += (_, e) => DispatcherQueue.TryEnqueue(() =>
+        {
+            if (ReferenceEquals(ActiveTab, tab))
+                _ = UpdateToolbarTintAsync(tab, e.Uri, e.Success);
+            if (e.Success && !_isSelfTest && !IsStartPageUri(e.Uri))
+            {
+                Store.RecordVisit(e.Title, e.Uri.AbsoluteUri);
+                SaveCurrentSession();
+            }
+        });
+
+        engine.NewWindowRequested += (_, e) =>
+        {
+            e.Handled = true;
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                var idx = Tabs.IndexOf(tab);
+                _ = OpenTabAsync(e.Uri, activate: true, insertAtIndex: idx >= 0 ? idx + 1 : null);
+            });
+        };
+
+        engine.DownloadRequested += (_, e) =>
+        {
+            var downloadsDir = IsTestRun
+                ? Path.Combine(AppDataRoot, "Downloads")
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+            Directory.CreateDirectory(downloadsDir);
+            var dest = Path.Combine(downloadsDir, string.IsNullOrWhiteSpace(e.SuggestedName) ? "download.bin" : e.SuggestedName);
+            e.ResultPath = dest;
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                var item = new DownloadItem(Path.GetFileName(dest), dest, e.Uri.AbsoluteUri)
+                {
+                    Status = "Saved to Downloads"
+                };
+
+                Store.Downloads.Insert(0, item);
+                UpdateDownloadsIndicator();
+            });
+        };
+
+        if (engine.Surface is UIElement surface)
+        {
+            surface.Visibility = Visibility.Collapsed;
+            WebViewHost.Children.Add(surface);
+        }
+
+        if (insertAtIndex is int idx && idx >= 0 && idx <= Tabs.Count)
+            Tabs.Insert(idx, tab);
+        else
+            Tabs.Add(tab);
+        UpdateTabStripVisibility();
+        UpdateTabWidths();
+
+        if (activate || Tabs.Count == 1)
+            TabStrip.SelectedItem = tab;
+        else
+            engine.SetBackgroundMemoryMode(true);
+
+        SaveCurrentSession();
+        return tab;
+    }
+
+    private async Task HandleStartPageMessageAsync(string message, BrowserTab tab)
+    {
+        if (!IsStartPageUri(tab.Engine.State.Uri)) return;
+
+        try
+        {
+            using var document = JsonDocument.Parse(message);
+            var root = document.RootElement;
+            if (!root.TryGetProperty("type", out var typeElement)) return;
+            var type = typeElement.GetString();
+            var changed = false;
+
+            switch (type)
+            {
+                case "toggleSection":
+                    if (root.TryGetProperty("id", out var sectionId) &&
+                        root.TryGetProperty("enabled", out var enabled))
+                    {
+                        StartPageManager.SetSectionEnabled(Store, sectionId.GetString() ?? "", enabled.GetBoolean());
+                        changed = true;
+                    }
+                    break;
+                case "reorderSection":
+                    if (root.TryGetProperty("id", out var reorderId) &&
+                        root.TryGetProperty("index", out var index))
+                    {
+                        StartPageManager.ReorderSection(Store, reorderId.GetString() ?? "", index.GetInt32());
+                        changed = true;
+                    }
+                    break;
+                case "toggleBg":
+                    if (root.TryGetProperty("enabled", out var backgroundEnabled))
+                    {
+                        Store.SetSetting("startpage_bg_enabled", backgroundEnabled.GetBoolean() ? "1" : "0");
+                        changed = true;
+                    }
+                    break;
+                case "selectBg":
+                    if (root.TryGetProperty("id", out var backgroundId))
+                    {
+                        Store.SetSetting("startpage_bg", backgroundId.GetString() ?? "");
+                        Store.SetSetting("startpage_bg_enabled", "1");
+                        changed = true;
+                    }
+                    break;
+                case "pickBg":
+                    var picker = new FileOpenPicker();
+                    picker.FileTypeFilter.Add(".jpg");
+                    picker.FileTypeFilter.Add(".jpeg");
+                    picker.FileTypeFilter.Add(".png");
+                    picker.FileTypeFilter.Add(".bmp");
+                    picker.FileTypeFilter.Add(".gif");
+                    picker.FileTypeFilter.Add(".webp");
+                    WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
+                    var file = await picker.PickSingleFileAsync();
+                    if (file is not null)
+                    {
+                        await StartPageManager.AddCustomBackgroundAsync(Store, file.Path);
+                        changed = true;
+                    }
+                    break;
+                case "reopenClosed":
+                    if (root.TryGetProperty("uri", out var closedUriElement) &&
+                        Uri.TryCreate(closedUriElement.GetString(), UriKind.Absolute, out var closedUri))
+                    {
+                        await ReopenClosedTabAsync(closedUri);
+                    }
+                    break;
+                case "renameBookmark":
+                    if (root.TryGetProperty("url", out var bookmarkUrl) &&
+                        root.TryGetProperty("title", out var bookmarkTitle))
+                    {
+                        var existing = Store.Bookmarks.FirstOrDefault(bookmark =>
+                            string.Equals(bookmark.Url, bookmarkUrl.GetString(), StringComparison.OrdinalIgnoreCase));
+                        var cleanTitle = bookmarkTitle.GetString()?.Trim();
+                        if (existing is not null && !string.IsNullOrWhiteSpace(cleanTitle))
+                        {
+                            Store.RenameBookmark(existing, cleanTitle[..Math.Min(cleanTitle.Length, 200)]);
+                            changed = true;
+                        }
+                    }
+                    break;
+                case "addBookmark":
+                    if (root.TryGetProperty("url", out var addUrl) &&
+                        root.TryGetProperty("title", out var addTitle) &&
+                        Uri.TryCreate(addUrl.GetString(), UriKind.Absolute, out var parsedUrl) &&
+                        (parsedUrl.Scheme == "http" || parsedUrl.Scheme == "https"))
+                    {
+                        var cleanTitle = addTitle.GetString()?.Trim();
+                        if (!string.IsNullOrWhiteSpace(cleanTitle))
+                        {
+                            var existing = Store.Bookmarks.FirstOrDefault(bookmark =>
+                                string.Equals(bookmark.Url, parsedUrl.AbsoluteUri, StringComparison.OrdinalIgnoreCase));
+                            if (existing is null)
+                            {
+                                Store.AddBookmark(cleanTitle[..Math.Min(cleanTitle.Length, 200)], parsedUrl.AbsoluteUri);
+                                changed = true;
+                            }
+                        }
+                    }
+                    break;
+                case "removeBookmark":
+                    if (root.TryGetProperty("url", out var removeUrl))
+                    {
+                        var existing = Store.Bookmarks.FirstOrDefault(bookmark =>
+                            string.Equals(bookmark.Url, removeUrl.GetString(), StringComparison.OrdinalIgnoreCase));
+                        if (existing is not null)
+                        {
+                            Store.RemoveBookmark(existing);
+                            changed = true;
+                        }
+                    }
+                    break;
+            }
+
+            if (changed)
+                await tab.Engine.NavigateAsync(StartPageUri);
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log("WARN", $"Start page edit failed: {ex.Message}");
+        }
+    }
+
+    internal async Task CloseTabAsync(BrowserTab tab)
+    {
+        if (_closingLastTab) return;
+        var idx = Tabs.IndexOf(tab);
+        if (idx < 0) return;
+
+        if (tab.Engine.State.Uri is { } closedUri && !IsStartPageUri(closedUri))
+        {
+            var title = tab.Title;
+            if (string.IsNullOrWhiteSpace(title) || title == "New Tab")
+                title = tab.Engine.State.Title;
+            if (string.IsNullOrWhiteSpace(title) || title == "New Tab")
+                title = closedUri.Host;
+            _closedTabs.Push((closedUri, tab.IsPinned, title));
+        }
+
+        if (Tabs.Count == 1)
+        {
+            _closingLastTab = true;
+            try { await OpenTabAsync(StartPageUri, activate: true); }
+            finally { _closingLastTab = false; }
+        }
+
+        if (tab.Engine.Surface is UIElement surface)
+            WebViewHost.Children.Remove(surface);
+
+        Tabs.Remove(tab);
+        UpdateTabStripVisibility();
+        UpdateTabWidths();
+        await tab.Engine.DisposeAsync();
+
+        if (Tabs.Count > 0)
+            TabStrip.SelectedIndex = Math.Clamp(idx, 0, Tabs.Count - 1);
+
+        if (IsStartPageUri(ActiveTab?.Engine.State.Uri))
+            await ActiveTab!.Engine.NavigateAsync(StartPageUri);
+
+        SaveCurrentSession();
+    }
+
+    internal async Task<BrowserTab?> ReopenLastClosedTabAsync()
+    {
+        if (_closedTabs.Count == 0) return null;
+        var (uri, pinned, _) = _closedTabs.Pop();
+        return await OpenTabAsync(uri, activate: true, isPinned: pinned);
+    }
+
+    private async Task<BrowserTab?> ReopenClosedTabAsync(Uri uri)
+    {
+        var items = _closedTabs.ToArray();
+        var matchIndex = Array.FindIndex(items, item => item.Uri == uri);
+        if (matchIndex < 0) return null;
+
+        var match = items[matchIndex];
+        _closedTabs.Clear();
+        foreach (var item in items.Where((_, index) => index != matchIndex).Reverse())
+            _closedTabs.Push(item);
+
+        return await OpenTabAsync(match.Uri, activate: true, isPinned: match.IsPinned);
+    }
+
+    internal void UpdateTabWidths()
+    {
+        if (Tabs.Count == 0) return;
+        var available = TabStrip.ActualWidth > 32 ? TabStrip.ActualWidth - 20 : 900;
+        var pinnedCount = Tabs.Count(t => t.IsPinned);
+        var unpinnedCount = Tabs.Count - pinnedCount;
+        var remaining = Math.Max(120, available - pinnedCount * 40);
+        var unpinnedWidth = unpinnedCount > 0 ? Math.Max(90, (remaining - (unpinnedCount - 1) * 4) / unpinnedCount) : 160;
+        foreach (var t in Tabs)
+            t.TabWidth = t.IsPinned ? 34 : unpinnedWidth;
+    }
+
+    internal void TogglePinTab(BrowserTab tab)
+    {
+        tab.IsPinned = !tab.IsPinned;
+        var oldIdx = Tabs.IndexOf(tab);
+        if (oldIdx >= 0)
+        {
+            var pinnedCount = Tabs.Count(t => t.IsPinned && !ReferenceEquals(t, tab));
+            var targetIdx = tab.IsPinned ? pinnedCount : Math.Max(pinnedCount, oldIdx);
+            if (targetIdx != oldIdx)
+                Tabs.Move(oldIdx, targetIdx);
+        }
+        UpdateTabStripVisibility();
+        UpdateTabWidths();
+        SaveCurrentSession();
+    }
+
+    internal async Task ToggleMuteTabAsync(BrowserTab tab)
+    {
+        tab.IsMuted = !tab.IsMuted;
+        await tab.Engine.SetMutedAsync(tab.IsMuted);
+    }
+
+    private void OnTabStripSizeChanged(object sender, SizeChangedEventArgs e) => UpdateTabWidths();
+    private void OnTabStripDragItemsCompleted(ListViewBase sender, DragItemsCompletedEventArgs args)
+    {
+        // Keep pinned tabs on the left
+        var pinned = Tabs.Where(t => t.IsPinned).ToList();
+        var unpinned = Tabs.Where(t => !t.IsPinned).ToList();
+        for (var i = 0; i < pinned.Count; i++)
+        {
+            var cur = Tabs.IndexOf(pinned[i]);
+            if (cur != i) Tabs.Move(cur, i);
+        }
+        UpdateTabWidths();
+        SaveCurrentSession();
+    }
+
+    private void OnTabPillPointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: BrowserTab tab }) tab.IsHovered = true;
+    }
+
+    private void OnTabPillPointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: BrowserTab tab }) tab.IsHovered = false;
+    }
+
+    private void OnTabPillPointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: BrowserTab tab } el && e.GetCurrentPoint(el).Properties.IsMiddleButtonPressed)
+        {
+            e.Handled = true;
+            _ = CloseTabAsync(tab);
+        }
+    }
+
+    private void OnTabAudioClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: BrowserTab tab }) _ = ToggleMuteTabAsync(tab);
+    }
+
+    private void OnTabDuplicateClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: BrowserTab tab } && tab.Engine.State.Uri is { } uri)
+        {
+            var idx = Tabs.IndexOf(tab);
+            _ = OpenTabAsync(uri, activate: true, insertAtIndex: idx >= 0 ? idx + 1 : null);
+        }
+    }
+
+    private void OnTabPinClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: BrowserTab tab }) TogglePinTab(tab);
+    }
+
+    private void OnTabMuteClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: BrowserTab tab }) _ = ToggleMuteTabAsync(tab);
+    }
+
+    private void OnTabCloseOthersClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: BrowserTab keep })
+        {
+            foreach (var t in Tabs.Where(t => !ReferenceEquals(t, keep)).ToList())
+                _ = CloseTabAsync(t);
+        }
+    }
+
+    private void OnTabMoveToNewWindowClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: BrowserTab tab } && tab.Engine.State.Uri is { } uri)
+        {
+            var win = new MainWindow();
+            win.Activate();
+            _ = win.OpenTabAsync(uri, activate: true);
+            if (Tabs.Count > 1) _ = CloseTabAsync(tab);
+        }
+    }
+
+    internal void SelectTab(BrowserTab tab) => TabStrip.SelectedItem = tab;
+
+    internal void ReorderTab(int fromIndex, int toIndex)
+    {
+        if (fromIndex < 0 || fromIndex >= Tabs.Count || toIndex < 0 || toIndex >= Tabs.Count || fromIndex == toIndex)
+            return;
+        var wasSelected = TabStrip.SelectedIndex == fromIndex;
+        Tabs.Move(fromIndex, toIndex);
+        if (wasSelected)
+            TabStrip.SelectedIndex = toIndex;
+        SaveCurrentSession();
+    }
+
+    private void SaveCurrentSession()
+    {
+        if (_isSelfTest) return;
+        var urls = Tabs.Select(t => t.Engine.State.Uri?.AbsoluteUri ?? StartPageUri.AbsoluteUri);
+        Store.SaveSession(urls, TabStrip.SelectedIndex);
+    }
+
+    private void OnTabSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        foreach (var tab in Tabs)
+        {
+            var isSelected = ReferenceEquals(tab, ActiveTab);
+            tab.IsSelected = isSelected;
+            if (tab.Engine.Surface is UIElement surface)
+                surface.Visibility = isSelected ? Visibility.Visible : Visibility.Collapsed;
+
+            tab.Engine.SetBackgroundMemoryMode(!isSelected);
+            if (isSelected)
+            {
+                tab.IsSuspended = false;
+                tab.LastActiveUtc = DateTime.UtcNow;
+                ToolbarPageBackdrop.Background = null;
+                GlassSurface.SetAdaptiveTint(ToolbarGlassSurface, null);
+                SyncToolbarToTab(tab);
+                if (!tab.Engine.State.IsLoading && tab.Engine.State.Uri is { } uri)
+                    _ = UpdateToolbarTintAsync(tab, uri);
+            }
+        }
+        SaveCurrentSession();
+    }
+
+    private void SyncToolbarToTab(BrowserTab tab)
+    {
+        var s = tab.Engine.State;
+        UpdateChromeForActiveTab(tab);
+        BackButton.IsEnabled = s.CanGoBack;
+        ForwardButton.IsEnabled = s.CanGoForward;
+        ReloadStopIcon.Glyph = s.IsLoading ? "\uE711" : "\uE72C";
+        if (s.IsLoading)
+            StartAddressLoadingAnimation();
+        else
+            CompleteAddressLoadingAnimation();
+        StoreBanner.IsOpen = s.Uri is not null && Meridian.Core.Extensions.ChromeStoreClient.TryParseExtensionId(s.Uri.AbsoluteUri, out _);
+
+        HideToolbarTooltip();
+        if (AddressBar.FocusState == FocusState.Unfocused)
+        {
+            var isHttps = s.Uri?.Scheme == "https";
+            AddressSecurityIcon.Visibility = isHttps ? Visibility.Visible : Visibility.Collapsed;
+            var leftPad = isHttps ? 22 : 0;
+            var rightPad = CopyUrlButton.Visibility == Visibility.Visible ? 54 : 28;
+            AddressBar.Margin = new Thickness(leftPad, 0, rightPad, 0);
+            if (s.Uri is null || s.Uri.Scheme == "data" || IsStartPageUri(s.Uri))
+                AddressBar.Text = string.Empty;
+            else
+                AddressBar.Text = string.IsNullOrEmpty(s.Uri.Host) ? s.Uri.AbsoluteUri : s.Uri.Host;
+        }
+    }
+
+    private void UpdateChromeForActiveTab(BrowserTab tab)
+    {
+        var isStartPage = IsStartPageUri(tab.Engine.State.Uri);
+        Grid.SetRow(WebViewHost, isStartPage ? 0 : 4);
+        Grid.SetRowSpan(WebViewHost, isStartPage ? 5 : 1);
+        ToolbarPageBackdrop.Visibility = isStartPage ? Visibility.Collapsed : Visibility.Visible;
+        ToolbarGlassSurface.Opacity = 0.08;
+    }
+
+    private async Task UpdateToolbarTintAsync(BrowserTab tab, Uri pageUri, bool success = true)
+    {
+        if (!ReferenceEquals(ActiveTab, tab) || tab.Engine.State.Uri != pageUri)
+            return;
+
+        if (!success)
+        {
+            GlassSurface.SetAdaptiveTint(ToolbarGlassSurface, null);
+            return;
+        }
+
+        try
+        {
+            var sample = await SamplePageChromeAsync(tab.Engine);
+            if (!ReferenceEquals(ActiveTab, tab) || tab.Engine.State.Uri != pageUri)
+                return;
+
+            // shortcut: the page snapshot refreshes on navigation and tab selection, not on in-page scrolling.
+            ToolbarPageBackdrop.Background = sample.Preview is null
+                ? null
+                : new ImageBrush
+                {
+                    ImageSource = sample.Preview,
+                    Stretch = Stretch.UniformToFill,
+                    AlignmentX = AlignmentX.Center,
+                    AlignmentY = AlignmentY.Top
+                };
+            var tint = sample.Tint;
+            if (tint is null)
+            {
+                const string script = """
+                (() => {
+                  const rgb = value => {
+                    if (!value) return null;
+                    const probe = document.createElement('span');
+                    probe.style.color = value;
+                    if (!probe.style.color) return null;
+                    document.documentElement.appendChild(probe);
+                    const match = getComputedStyle(probe).color.match(/rgba?\(([^)]+)\)/i);
+                    probe.remove();
+                    if (!match) return null;
+                    const channels = match[1].match(/[\d.]+/g)?.map(Number);
+                    if (!channels || channels.length < 3 || channels[3] === 0) return null;
+                    return { r: Math.round(channels[0]), g: Math.round(channels[1]), b: Math.round(channels[2]) };
+                  };
+                  const themeColor = document.querySelector('meta[name="theme-color" i]')?.content;
+                  const primary = rgb(themeColor);
+                  if (primary) return primary;
+                  const backgroundLayer = document.querySelector('#bgLayer');
+                  if (backgroundLayer) {
+                    const background = rgb(getComputedStyle(backgroundLayer).backgroundColor);
+                    if (background) return background;
+                  }
+                  for (const element of [document.body, document.documentElement]) {
+                    const background = rgb(getComputedStyle(element).backgroundColor);
+                    if (background) return background;
+                  }
+                  return null;
+                })()
+                """;
+                var result = await tab.Engine.ExecuteScriptAsync(script);
+                if (!ReferenceEquals(ActiveTab, tab) || tab.Engine.State.Uri != pageUri)
+                    return;
+
+                using var document = JsonDocument.Parse(result);
+                var root = document.RootElement;
+                if (root.ValueKind == JsonValueKind.Object &&
+                    root.TryGetProperty("r", out var red) && red.TryGetByte(out var r) &&
+                    root.TryGetProperty("g", out var green) && green.TryGetByte(out var g) &&
+                    root.TryGetProperty("b", out var blue) && blue.TryGetByte(out var b))
+                {
+                    tint = Color.FromArgb(255, r, g, b);
+                }
+            }
+            GlassSurface.SetAdaptiveTint(ToolbarGlassSurface, tint);
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log("WARN", $"Could not update toolbar tint for {pageUri}: {ex.Message}");
+            if (ReferenceEquals(ActiveTab, tab) && tab.Engine.State.Uri == pageUri)
+                GlassSurface.SetAdaptiveTint(ToolbarGlassSurface, null);
+        }
+    }
+
+    private static async Task<(Color? Tint, BitmapImage? Preview)> SamplePageChromeAsync(IBrowserTabEngine engine)
+    {
+        var preview = await engine.CapturePreviewAsync();
+        if (preview.Length == 0)
+            return (null, null);
+
+        using var stream = new InMemoryRandomAccessStream();
+        await stream.WriteAsync(preview.AsBuffer());
+        stream.Seek(0);
+        var decoder = await BitmapDecoder.CreateAsync(stream);
+        if (decoder.PixelWidth == 0 || decoder.PixelHeight == 0)
+            return (null, null);
+
+        var sampleWidth = Math.Max(1, decoder.PixelWidth / 3);
+        var pixels = await decoder.GetPixelDataAsync(
+            BitmapPixelFormat.Rgba8,
+            BitmapAlphaMode.Ignore,
+            new BitmapTransform
+            {
+                Bounds = new BitmapBounds
+                {
+                    X = decoder.PixelWidth / 3,
+                    Y = 0,
+                    Width = sampleWidth,
+                    Height = Math.Min(8, decoder.PixelHeight)
+                },
+                ScaledWidth = 32,
+                ScaledHeight = 1
+            },
+            ExifOrientationMode.IgnoreExifOrientation,
+            ColorManagementMode.DoNotColorManage);
+        var data = pixels.DetachPixelData();
+        if (data.Length < 4)
+            return (null, null);
+
+        long red = 0;
+        long green = 0;
+        long blue = 0;
+        var count = 0;
+        for (var i = 0; i + 3 < data.Length; i += 4)
+        {
+            red += data[i];
+            green += data[i + 1];
+            blue += data[i + 2];
+            count++;
+        }
+
+        if (count == 0)
+            return (null, null);
+
+        stream.Seek(0);
+        var image = new BitmapImage();
+        await image.SetSourceAsync(stream);
+        return (Color.FromArgb(255, (byte)(red / count), (byte)(green / count), (byte)(blue / count)), image);
+    }
+
+    internal void ShowToolbarTooltip(FrameworkElement target, string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return;
+        _tooltipTarget = target;
+        ToolbarTooltipText.Text = text;
+        var pt = target.TransformToVisual(RootGrid).TransformPoint(new Windows.Foundation.Point(0, target.ActualHeight + 4));
+        ToolbarTooltipPopup.HorizontalOffset = pt.X;
+        ToolbarTooltipPopup.VerticalOffset = pt.Y;
+        ToolbarTooltipPopup.IsOpen = true;
+        if (!_tooltipTimer.IsEnabled)
+            _tooltipTimer.Start();
+    }
+
+    internal void HideToolbarTooltip()
+    {
+        _tooltipTarget = null;
+        ToolbarTooltipPopup.IsOpen = false;
+        _tooltipTimer.Stop();
+    }
+
+    private void OnToolbarTipEnter(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is FrameworkElement el)
+        {
+            MotionTokens.AnimateHoverLift(el, lifted: true, Store);
+            var text = Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(el);
+            if (!string.IsNullOrWhiteSpace(text))
+                ShowToolbarTooltip(el, text);
+        }
+    }
+
+    private void OnToolbarTipExit(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is UIElement element)
+            MotionTokens.AnimateHoverLift(element, lifted: false, Store);
+        HideToolbarTooltip();
+    }
+
+    private SettingsWindow? _settingsWindow;
+
+    internal SettingsWindow OpenSettingsWindow(string? pane = null)
+    {
+        if (_settingsWindow is null)
+        {
+            _settingsWindow = new SettingsWindow(this);
+            _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+        }
+        if (pane is not null)
+            _settingsWindow.SelectPane(pane);
+        _settingsWindow.Activate();
+        return _settingsWindow;
+    }
+
+    private void OnSettingsButtonClick(object sender, RoutedEventArgs e) => OpenSettingsWindow();
+
+    private void OnRootGridPreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        HideToolbarTooltip();
+        if (e.Key == Windows.System.VirtualKey.F11)
+        {
+            ToggleFullScreen();
+            e.Handled = true;
+        }
+        else if (e.Key == Windows.System.VirtualKey.Escape && _isFullScreen)
+        {
+            ExitFullScreen();
+            e.Handled = true;
+        }
+        else if ((int)e.Key == 188) // Ctrl+,
+        {
+            var ctrl = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Control);
+            if ((ctrl & Windows.UI.Core.CoreVirtualKeyStates.Down) == Windows.UI.Core.CoreVirtualKeyStates.Down)
+            {
+                OpenSettingsWindow();
+                e.Handled = true;
+            }
+        }
+    }
+
+    private void PollTooltipBounds()
+    {
+        if (!ToolbarTooltipPopup.IsOpen || _tooltipTarget is null) return;
+        if (!GetCursorPos(out var pt)) { HideToolbarTooltip(); return; }
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        if (!ScreenToClient(hwnd, ref pt)) { HideToolbarTooltip(); return; }
+        var scale = RootGrid.XamlRoot?.RasterizationScale ?? 1.0;
+        var x = pt.X / scale;
+        var y = pt.Y / scale;
+        var origin = _tooltipTarget.TransformToVisual(RootGrid).TransformPoint(new Windows.Foundation.Point(0, 0));
+        if (x < origin.X || y < origin.Y || x > origin.X + _tooltipTarget.ActualWidth || y > origin.Y + _tooltipTarget.ActualHeight)
+            HideToolbarTooltip();
+    }
+
+    private async Task SuspendIdleTabsAsync()
+    {
+        var cutoff = DateTime.UtcNow - TimeSpan.FromMinutes(5);
+        foreach (var tab in Tabs.ToList())
+        {
+            if (ReferenceEquals(tab, ActiveTab) || tab.IsSuspended) continue;
+            if (tab.LastActiveUtc <= cutoff)
+            {
+                tab.Engine.SetBackgroundMemoryMode(true);
+                if (await tab.Engine.TrySuspendAsync())
+                    tab.IsSuspended = true;
+            }
+        }
+    }
+
+    private void OnSidebarToggleClick(object sender, RoutedEventArgs e) => ToggleSidebar();
+
+    internal void ToggleSidebar() =>
+        SidebarPanel.Visibility = IsSidebarVisible ? Visibility.Collapsed : Visibility.Visible;
+
+    private void OnSidebarCloseClick(object sender, RoutedEventArgs e) =>
+        SidebarPanel.Visibility = Visibility.Collapsed;
+
+    private async void OnSidebarStartPageClick(object sender, RoutedEventArgs e)
+    {
+        if (ActiveTab is not null)
+            await ActiveTab.Engine.NavigateAsync(StartPageUri);
+        else
+            await OpenTabAsync(StartPageUri);
+    }
+
+    private void OnSidebarHistoryClick(object sender, RoutedEventArgs e)
+    {
+        HistoryList.ItemsSource = Store.SearchHistory(HistorySearchBox.Text).ToList();
+        HistoryFlyout.ShowAt(SidebarHistoryButton);
+    }
+
+    private void OnSidebarDownloadsClick(object sender, RoutedEventArgs e) =>
+        DownloadsFlyout.ShowAt(SidebarDownloadsButton);
+
+    private void OnCopyUrlClick(object sender, RoutedEventArgs e)
+    {
+        if (ActiveTab?.Engine.State.Uri is { } uri && uri.Scheme != "data")
+        {
+            var pkg = new DataPackage();
+            pkg.SetText(uri.AbsoluteUri);
+            Clipboard.SetContent(pkg);
+        }
+    }
+
+    private void OnShareCopyLinkClick(object sender, RoutedEventArgs e)
+    {
+        ShareFlyout.Hide();
+        OnCopyUrlClick(sender, e);
+    }
+
+    private void OnShareAddBookmarkClick(object sender, RoutedEventArgs e)
+    {
+        ShareFlyout.Hide();
+        OnAddBookmarkClick(sender, e);
+    }
+
+    private async void OnShareViaWindowsClick(object sender, RoutedEventArgs e)
+    {
+        ShareFlyout.Hide();
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        try
+        {
+            _shareDataTransferManager ??= DataTransferManagerInterop.GetForWindow(hwnd);
+            _shareDataTransferManager.DataRequested -= OnShareDataRequested;
+            _shareDataTransferManager.DataRequested += OnShareDataRequested;
+            DataTransferManagerInterop.ShowShareUIForWindow(hwnd);
+        }
+        catch (Exception ex)
+        {
+            var dialog = new ContentDialog
+            {
+                Title = "Unable to Share",
+                Content = ex.Message,
+                CloseButtonText = "OK",
+                XamlRoot = RootGrid.XamlRoot
+            };
+            await dialog.ShowAsync();
+        }
+    }
+
+    private void OnShareDataRequested(DataTransferManager sender, DataRequestedEventArgs args)
+    {
+        var tab = ActiveTab;
+        var uri = tab?.Engine.State.Uri;
+        if (uri is null || (uri.Scheme != "http" && uri.Scheme != "https"))
+        {
+            args.Request.FailWithDisplayText("Open a website to share its link.");
+            return;
+        }
+
+        args.Request.Data.Properties.Title = string.IsNullOrWhiteSpace(tab!.Title) ? uri.Host : tab.Title;
+        args.Request.Data.SetWebLink(uri);
+        args.Request.Data.SetText(uri.AbsoluteUri);
+    }
+
+    internal bool ToggleBookmarkForUri(Uri? uri, string? title)
+    {
+        if (uri is null || IsStartPageUri(uri) || (uri.Scheme != "http" && uri.Scheme != "https"))
+            return false;
+        var existing = Store.Bookmarks.FirstOrDefault(b => string.Equals(b.Url, uri.AbsoluteUri, StringComparison.OrdinalIgnoreCase));
+        if (existing is not null)
+        {
+            Store.RemoveBookmark(existing);
+            return false;
+        }
+        var cleanTitle = string.IsNullOrWhiteSpace(title) ? uri.Host : title.Trim();
+        if (cleanTitle.Length > 200) cleanTitle = cleanTitle[..200];
+        Store.AddBookmark(cleanTitle, uri.AbsoluteUri);
+        return true;
+    }
+
+    private async void OnTabOverviewClick(object sender, RoutedEventArgs e)
+    {
+        if (TabOverviewOverlay.Visibility == Visibility.Visible)
+        {
+            TabOverviewOverlay.Visibility = Visibility.Collapsed;
+            return;
+        }
+        TabOverviewOverlay.Visibility = Visibility.Visible;
+        TabOverviewGrid.ItemsSource = Tabs.ToList();
+        TabOverviewSearchBox.Text = "";
+        TabOverviewSearchBox.Focus(FocusState.Programmatic);
+        foreach (var tab in Tabs.ToList())
+        {
+            try
+            {
+                var bytes = await tab.Engine.CapturePreviewAsync();
+                if (bytes.Length > 0)
+                {
+                    var bmp = new BitmapImage();
+                    using var ms = new MemoryStream(bytes);
+                    await bmp.SetSourceAsync(ms.AsRandomAccessStream());
+                    tab.PreviewImage = bmp;
+                }
+            }
+            catch { }
+        }
+    }
+
+    private void OnTabOverviewCloseClick(object sender, RoutedEventArgs e) =>
+        TabOverviewOverlay.Visibility = Visibility.Collapsed;
+
+    private void OnTabOverviewSearchChanged(object sender, TextChangedEventArgs e)
+    {
+        var q = TabOverviewSearchBox.Text.Trim();
+        TabOverviewGrid.ItemsSource = string.IsNullOrEmpty(q)
+            ? Tabs.ToList()
+            : Tabs.Where(t => t.Title.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
+    }
+
+    private void OnTabOverviewItemClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is BrowserTab tab)
+        {
+            TabStrip.SelectedItem = tab;
+            TabOverviewOverlay.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void OnTabOverviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Escape)
+        {
+            TabOverviewOverlay.Visibility = Visibility.Collapsed;
+            e.Handled = true;
+        }
+        else if (e.Key == VirtualKey.Enter && TabOverviewGrid.SelectedItem is BrowserTab tab)
+        {
+            TabStrip.SelectedItem = tab;
+            TabOverviewOverlay.Visibility = Visibility.Collapsed;
+            e.Handled = true;
+        }
+    }
+
+    private void OnClearDownloadsClick(object sender, RoutedEventArgs e)
+    {
+        Store.Downloads.Clear();
+        UpdateDownloadsIndicator();
+    }
+
+    private void UpdateDownloadsIndicator()
+    {
+        var hasDownloads = Store.Downloads.Count > 0;
+        DownloadsButton.Visibility = hasDownloads ? Visibility.Visible : Visibility.Collapsed;
+        var active = Store.Downloads.Any(d => d.Status.Contains("Downloading", StringComparison.OrdinalIgnoreCase));
+        DownloadsProgressRing.IsActive = active;
+        DownloadsProgressRing.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+        DownloadsEmptyText.Visibility = hasDownloads ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void OnNewTabClick(object sender, RoutedEventArgs e) => _ = OpenTabAsync(StartPageUri);
+    private void OnCloseTabClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: BrowserTab tab })
+            _ = CloseTabAsync(tab);
+    }
+
+    private void OnBackClick(object sender, RoutedEventArgs e) => ActiveTab?.Engine.GoBack();
+    private void OnForwardClick(object sender, RoutedEventArgs e) => ActiveTab?.Engine.GoForward();
+    private void OnReloadStopClick(object sender, RoutedEventArgs e)
+    {
+        if (ActiveTab is null) return;
+        if (ActiveTab.Engine.State.IsLoading) ActiveTab.Engine.Stop();
+        else ActiveTab.Engine.Reload();
+    }
+
+    private void SetAddressHoverActions(bool visible)
+    {
+        var vis = visible ? Visibility.Visible : Visibility.Collapsed;
+        CopyUrlButton.Visibility = vis;
+        AddressBar.Margin = visible ? new Thickness(0, 0, 54, 0) : new Thickness(0, 0, 28, 0);
+    }
+
+    private void OnAddressFieldPointerEntered(object sender, PointerRoutedEventArgs e) => SetAddressHoverActions(true);
+    private void OnAddressFieldPointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        if (AddressBar.FocusState == FocusState.Unfocused)
+            SetAddressHoverActions(false);
+    }
+
+    private void OnAddressBarGotFocus(object sender, RoutedEventArgs e)
+    {
+        AddressFocusBackground.Visibility = Visibility.Visible;
+        AddressFieldBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 74, 144, 255));
+        AddressFieldBorder.BorderThickness = new Thickness(2);
+        AddressSecurityIcon.Visibility = Visibility.Collapsed;
+        SetAddressHoverActions(true);
+        if (ActiveTab?.Engine.State.Uri is { } uri && uri.Scheme != "data" && !IsStartPageUri(uri))
+            AddressBar.Text = uri.AbsoluteUri;
+        AddressBar.ItemsSource = Store.SearchHistory(AddressBar.Text).Select(h => h.Url).Distinct().Take(8).ToList();
+    }
+
+    private void OnAddressBarLostFocus(object sender, RoutedEventArgs e)
+    {
+        AddressFocusBackground.Visibility = Visibility.Collapsed;
+        AddressFieldBorder.BorderBrush = _defaultAddressBorderBrush;
+        AddressFieldBorder.BorderThickness = new Thickness(1);
+        SetAddressHoverActions(false);
+        if (ActiveTab is not null)
+            SyncToolbarToTab(ActiveTab);
+    }
+
+    private void OnAddressBarTextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
+    {
+        if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput)
+            sender.ItemsSource = Store.SearchHistory(sender.Text).Select(h => h.Url).Distinct().Take(8).ToList();
+    }
+
+    private void OnAddressBarQuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+    {
+        if (ActiveTab is null) return;
+        var text = (args.ChosenSuggestion as string ?? args.QueryText).Trim();
+        if (string.IsNullOrEmpty(text)) return;
+        _ = ActiveTab.Engine.NavigateAsync(AddressBarParser.Resolve(text));
+    }
+
+    internal async Task<int> FindInPageAsync(string query)
+    {
+        if (ActiveTab is null || string.IsNullOrEmpty(query))
+        {
+            FindCountText.Text = "0/0";
+            return 0;
+        }
+        var qJson = JsonSerializer.Serialize(query);
+        var script = $"(() => {{ const q = {qJson}; const text = document.body ? document.body.innerText : ''; const re = new RegExp(q.replace(/[.*+?^${{}}()|[\\]\\\\]/g, '\\\\$&'), 'gi'); const m = text.match(re); window.find(q, false, false, true); return m ? m.length : 0; }})()";
+        var res = await ActiveTab.Engine.ExecuteScriptAsync(script);
+        var count = int.TryParse(res, out var c) ? c : 0;
+        FindCountText.Text = count > 0 ? $"1/{count}" : "0/0";
+        return count;
+    }
+
+    internal async Task FindStepAsync(bool forward)
+    {
+        if (ActiveTab is null || string.IsNullOrEmpty(FindBox.Text)) return;
+        var qJson = JsonSerializer.Serialize(FindBox.Text);
+        await ActiveTab.Engine.ExecuteScriptAsync($"window.find({qJson}, false, {(forward ? "false" : "true")}, true)");
+    }
+
+    internal async Task ClearFindAsync()
+    {
+        FindBar.Visibility = Visibility.Collapsed;
+        FindCountText.Text = "0/0";
+        if (ActiveTab is not null)
+            await ActiveTab.Engine.ExecuteScriptAsync("window.getSelection()?.removeAllRanges()");
+    }
+
+    private void OnFindTextChanged(object sender, TextChangedEventArgs e) => _ = FindInPageAsync(FindBox.Text);
+    private void OnFindNextClick(object sender, RoutedEventArgs e) => _ = FindStepAsync(true);
+    private void OnFindPrevClick(object sender, RoutedEventArgs e) => _ = FindStepAsync(false);
+    private void OnFindCloseClick(object sender, RoutedEventArgs e) => _ = ClearFindAsync();
+    private void OnFindBoxKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Escape) { _ = ClearFindAsync(); e.Handled = true; }
+        else if (e.Key == VirtualKey.Enter) { _ = FindStepAsync(true); e.Handled = true; }
+    }
+
+    private void OnAddBookmarkClick(object sender, RoutedEventArgs e) =>
+        ToggleBookmarkForUri(ActiveTab?.Engine.State.Uri, ActiveTab?.Title);
+
+    private void OnBookmarkClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: BookmarkEntry b } && ActiveTab is not null && Uri.TryCreate(b.Url, UriKind.Absolute, out var u))
+            _ = ActiveTab.Engine.NavigateAsync(u);
+    }
+
+    private void OnBookmarkPointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: BookmarkEntry b } &&
+            e.GetCurrentPoint(null).Properties.IsMiddleButtonPressed &&
+            Uri.TryCreate(b.Url, UriKind.Absolute, out var u))
+        {
+            _ = OpenTabAsync(u, activate: true);
+            e.Handled = true;
+        }
+    }
+
+    private async void OnRenameBookmarkClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: BookmarkEntry b }) return;
+        var box = new TextBox { Text = b.Title };
+        var dlg = new ContentDialog { Title = "Rename Bookmark", Content = box, PrimaryButtonText = "Save", CloseButtonText = "Cancel", XamlRoot = RootGrid.XamlRoot };
+        if (await dlg.ShowAsync() == ContentDialogResult.Primary && !string.IsNullOrWhiteSpace(box.Text))
+            Store.RenameBookmark(b, box.Text.Trim());
+    }
+
+    private void OnRemoveBookmarkClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: BookmarkEntry b })
+            Store.RemoveBookmark(b);
+    }
+
+    private void OnHistorySearchChanged(object sender, TextChangedEventArgs e) =>
+        HistoryList.ItemsSource = Store.SearchHistory(HistorySearchBox.Text).ToList();
+
+    private void OnClearHistoryClick(object sender, RoutedEventArgs e)
+    {
+        Store.ClearHistory();
+        HistoryList.ItemsSource = Array.Empty<HistoryEntry>();
+    }
+
+    private void OnHistoryItemClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is HistoryEntry h && ActiveTab is not null && Uri.TryCreate(h.Url, UriKind.Absolute, out var u))
+        {
+            _ = ActiveTab.Engine.NavigateAsync(u);
+            HistoryFlyout.Hide();
+        }
+    }
+
+    private void OnOpenDownloadClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: DownloadItem d } && File.Exists(d.FilePath))
+            Process.Start(new ProcessStartInfo(d.FilePath) { UseShellExecute = true });
+    }
+
+    private void OnShowDownloadFolderClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: DownloadItem d })
+            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{d.FilePath}\"") { UseShellExecute = true });
+    }
+
+    private void OnCancelDownloadClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: DownloadItem d })
+        {
+            d.CancelAction?.Invoke();
+            d.Status = "Cancelled";
+        }
+    }
+
+    internal void FocusAddressBarForTest() => AddressBar.Focus(FocusState.Programmatic);
+
+    internal bool FocusStartPageAddressForTest()
+    {
+        AddressBar.Focus(FocusState.Programmatic);
+        var isEmpty = string.IsNullOrEmpty(AddressBar.Text);
+        BackButton.Focus(FocusState.Programmatic);
+        return isEmpty;
+    }
+
+    internal void SetAddressLoadingProgressForTest(double progress)
+    {
+        AddressLoadProgress.Visibility = Visibility.Visible;
+        AddressLoadProgress.Opacity = 0.24;
+        AddressLoadProgress.Width = Math.Max(0, (AddressFieldBorder.ActualWidth - 2) * Math.Clamp(progress, 0, 1));
+    }
+
+    internal async Task FadeAddressLoadingForTestAsync()
+    {
+        await FadeAddressLoadingAsync();
+    }
+
+    private void StartAddressLoadingAnimation()
+    {
+        var id = ++_addressLoadingAnimationId;
+        AddressLoadProgress.Visibility = Visibility.Visible;
+        AddressLoadProgress.Opacity = 0.24;
+        _ = AnimateAddressLoadingAsync(id);
+    }
+
+    private async Task AnimateAddressLoadingAsync(int id)
+    {
+        var elapsed = 0;
+        while (id == _addressLoadingAnimationId)
+        {
+            var t = Math.Clamp(elapsed / 1200.0, 0, 1);
+            var eased = t * t * (3 - 2 * t);
+            SetAddressLoadingProgressForTest(0.20 + (0.70 * eased));
+            elapsed += 50;
+            if (elapsed > 1200) break;
+            await Task.Delay(50);
+        }
+    }
+
+    private void CompleteAddressLoadingAnimation()
+    {
+        ++_addressLoadingAnimationId;
+        if (AddressLoadProgress.Visibility != Visibility.Visible) return;
+        SetAddressLoadingProgressForTest(1.0);
+        _ = FadeAddressLoadingAsync();
+    }
+
+    private async Task FadeAddressLoadingAsync()
+    {
+        for (var i = 0; i <= 4; i++)
+        {
+            AddressLoadProgress.Opacity = 0.24 * (1 - i / 4.0);
+            await Task.Delay(40);
+        }
+        AddressLoadProgress.Visibility = Visibility.Collapsed;
+        AddressLoadProgress.Width = 0;
+        AddressLoadProgress.Opacity = 0.24;
+    }
+
+    internal UIElement VisualRootForScreenshot => RootGrid;
+
+    private void RegisterShortcuts()
+    {
+        AddAccel(VirtualKey.T, VirtualKeyModifiers.Control, () => _ = OpenTabAsync(StartPageUri));
+        AddAccel(VirtualKey.T, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => _ = ReopenLastClosedTabAsync());
+        AddAccel(VirtualKey.W, VirtualKeyModifiers.Control, () => { if (ActiveTab is not null) _ = CloseTabAsync(ActiveTab); });
+        AddAccel(VirtualKey.L, VirtualKeyModifiers.Control, () => AddressBar.Focus(FocusState.Keyboard));
+        AddAccel(VirtualKey.R, VirtualKeyModifiers.Control, () => ActiveTab?.Engine.Reload());
+        AddAccel(VirtualKey.F, VirtualKeyModifiers.Control, () => { FindBar.Visibility = Visibility.Visible; FindBox.Focus(FocusState.Keyboard); });
+        AddAccel(VirtualKey.H, VirtualKeyModifiers.Control, () => { HistoryList.ItemsSource = Store.SearchHistory(HistorySearchBox.Text).ToList(); HistoryFlyout.ShowAt(NavPill); });
+        AddAccel(VirtualKey.D, VirtualKeyModifiers.Control, () => OnAddBookmarkClick(this, new RoutedEventArgs()));
+        AddAccel(VirtualKey.Tab, VirtualKeyModifiers.Control, () => CycleTab(1));
+        AddAccel(VirtualKey.Tab, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => CycleTab(-1));
+        AddAccel(VirtualKey.Left, VirtualKeyModifiers.Menu, () => ActiveTab?.Engine.GoBack());
+        AddAccel(VirtualKey.Right, VirtualKeyModifiers.Menu, () => ActiveTab?.Engine.GoForward());
+
+        for (var i = 0; i < 9; i++)
+        {
+            var idx = i;
+            AddAccel((VirtualKey)((int)VirtualKey.Number1 + i), VirtualKeyModifiers.Control, () =>
+            {
+                if (idx < Tabs.Count) TabStrip.SelectedIndex = idx;
+            });
+        }
+    }
+
+    private void AddAccel(VirtualKey key, VirtualKeyModifiers mods, Action action)
+    {
+        var accel = new KeyboardAccelerator { Key = key, Modifiers = mods };
+        accel.Invoked += (_, e) => { action(); e.Handled = true; };
+        RootGrid.KeyboardAccelerators.Add(accel);
+    }
+
+    internal void CycleTab(int delta)
+    {
+        if (Tabs.Count <= 1) return;
+        var next = (TabStrip.SelectedIndex + delta + Tabs.Count) % Tabs.Count;
+        TabStrip.SelectedIndex = next;
+    }
+}
+
+internal sealed class BrowserTab : INotifyPropertyChanged
+{
+    public IBrowserTabEngine Engine { get; }
+    public DateTime LastActiveUtc { get; set; } = DateTime.UtcNow;
+    public bool IsSuspended { get; set; }
+
+    private BitmapImage? _previewImage;
+    public BitmapImage? PreviewImage
+    {
+        get => _previewImage;
+        set { _previewImage = value; Changed(nameof(PreviewImage)); }
+    }
+
+    private string _title = "New Tab";
+    private bool _isLoading;
+    private bool? _loadingForTest;
+    private BitmapImage? _favicon;
+    private bool _isPinned;
+    private bool _isMuted;
+    private bool _isAudioPlaying;
+    private bool _isHovered;
+    private bool _isSelected;
+    private double _tabWidth = 160;
+    private Brush _selectedBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 210, 218, 230));
+    private Brush _unselectedBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 241, 242, 244));
+    private Brush _textBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 29, 38, 53));
+
+    public bool IsPinned
+    {
+        get => _isPinned;
+        set
+        {
+            if (_isPinned != value)
+            {
+                _isPinned = value;
+                Changed(nameof(IsPinned));
+                Changed(nameof(TitleVisibility));
+                Changed(nameof(CloseVisibility));
+                Changed(nameof(AudioVisibility));
+                Changed(nameof(PinMenuText));
+            }
+        }
+    }
+
+    public bool IsMuted
+    {
+        get => _isMuted;
+        set
+        {
+            if (_isMuted != value)
+            {
+                _isMuted = value;
+                Changed(nameof(IsMuted));
+                Changed(nameof(AudioVisibility));
+                Changed(nameof(AudioGlyph));
+                Changed(nameof(MuteMenuText));
+            }
+        }
+    }
+
+    public bool IsAudioPlaying
+    {
+        get => _isAudioPlaying;
+        set
+        {
+            if (_isAudioPlaying != value)
+            {
+                _isAudioPlaying = value;
+                Changed(nameof(IsAudioPlaying));
+                Changed(nameof(AudioVisibility));
+            }
+        }
+    }
+
+    public bool IsHovered
+    {
+        get => _isHovered;
+        set
+        {
+            if (_isHovered != value)
+            {
+                _isHovered = value;
+                Changed(nameof(IsHovered));
+                Changed(nameof(CloseVisibility));
+            }
+        }
+    }
+
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set
+        {
+            if (_isSelected != value)
+            {
+                _isSelected = value;
+                Changed(nameof(IsSelected));
+                Changed(nameof(SelectedVisibility));
+            }
+        }
+    }
+
+    public double TabWidth
+    {
+        get => _tabWidth;
+        set { if (Math.Abs(_tabWidth - value) > 0.1) { _tabWidth = value; Changed(nameof(TabWidth)); } }
+    }
+
+    public string PinMenuText => IsPinned ? "Unpin Tab" : "Pin Tab";
+    public string MuteMenuText => IsMuted ? "Unmute Tab" : "Mute Tab";
+    public string AudioGlyph => IsMuted ? "\uE74F" : "\uE767";
+    public Visibility TitleVisibility => IsPinned ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility CloseVisibility => !IsPinned && IsHovered ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility SelectedVisibility => IsSelected ? Visibility.Visible : Visibility.Collapsed;
+    public Brush SelectedBrush => _selectedBrush;
+    public Brush UnselectedBrush => _unselectedBrush;
+    public Brush TextBrush => _textBrush;
+    public Visibility AudioVisibility => (IsAudioPlaying || IsMuted) && !IsPinned ? Visibility.Visible : Visibility.Collapsed;
+
+    public string Title
+    {
+        get => _title;
+        private set { if (_title != value) { _title = value; Changed(nameof(Title)); } }
+    }
+
+    public bool IsLoading
+    {
+        get => _isLoading;
+        private set
+        {
+            if (_isLoading != value)
+            {
+                _isLoading = value;
+                Changed(nameof(IsLoading));
+                Changed(nameof(LoadingVisibility));
+                Changed(nameof(FaviconVisibility));
+            }
+        }
+    }
+
+    public BitmapImage? Favicon
+    {
+        get => _favicon;
+        private set { _favicon = value; Changed(nameof(Favicon)); }
+    }
+
+    public Visibility LoadingVisibility => IsLoading ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility FaviconVisibility => !IsLoading && Favicon is not null ? Visibility.Visible : Visibility.Collapsed;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public BrowserTab(IBrowserTabEngine engine) => Engine = engine;
+
+    internal void SetTheme(ElementTheme theme)
+    {
+        var dark = theme == ElementTheme.Dark;
+        var selected = dark
+            ? Windows.UI.Color.FromArgb(255, 70, 82, 100)
+            : Windows.UI.Color.FromArgb(255, 194, 214, 242);
+        var unselected = dark
+            ? Windows.UI.Color.FromArgb(255, 39, 45, 55)
+            : Windows.UI.Color.FromArgb(255, 239, 241, 244);
+        _selectedBrush = new SolidColorBrush(selected);
+        _unselectedBrush = new SolidColorBrush(unselected);
+        _textBrush = theme == ElementTheme.Dark
+            ? new SolidColorBrush(Windows.UI.Color.FromArgb(255, 243, 245, 248))
+            : new SolidColorBrush(Windows.UI.Color.FromArgb(255, 29, 38, 53));
+        Changed(nameof(SelectedBrush));
+        Changed(nameof(UnselectedBrush));
+        Changed(nameof(TextBrush));
+    }
+
+    public void UpdateFromState(TabState state)
+    {
+        Title = string.IsNullOrWhiteSpace(state.Title) ? "New Tab" : state.Title;
+        IsLoading = _loadingForTest ?? state.IsLoading;
+        if (state.FaviconUri is not null && Favicon?.UriSource != state.FaviconUri)
+            Favicon = new BitmapImage(state.FaviconUri);
+    }
+
+    internal void SetLoadingForTest(bool loading)
+    {
+        _loadingForTest = loading;
+        IsLoading = loading;
+    }
+
+    private void Changed(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+}

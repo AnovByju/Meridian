@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>12</LangVersion>
+    <RootNamespace>Meridian.Core</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Data\Migrations\*.sql" LogicalName="Meridian.Migrations.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Scripts\reader-extract.js" LogicalName="Meridian.Scripts.reader-extract.js" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,140 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.Windows.AppLifecycle;
+
+namespace Meridian.Shell;
+
+public partial class App : Application
+{
+    private Window? _window;
+
+    public App()
+    {
+        InitializeComponent();
+        AppIcon.SetAppUserModelId();
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            Diagnostics.LogException("AppDomain.UnhandledException", e.ExceptionObject as Exception);
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+            Diagnostics.LogException("TaskScheduler.UnobservedTaskException", e.Exception);
+        UnhandledException += (_, e) =>
+        {
+            Diagnostics.LogException("Application.UnhandledException", e.Exception);
+            if (Environment.GetCommandLineArgs().Contains("--startup-smoke", StringComparer.OrdinalIgnoreCase))
+            {
+                e.Handled = true;
+                Environment.Exit(1);
+                return;
+            }
+            e.Handled = true;
+            if (_window is MainWindow mw)
+            {
+                mw.DispatcherQueue.TryEnqueue(async () =>
+                {
+                    try
+                    {
+                        var dlg = new ContentDialog
+                        {
+                            Title = "Meridian encountered an error",
+                            Content = e.Exception?.Message ?? "An unexpected error occurred.",
+                            PrimaryButtonText = "Restart",
+                            SecondaryButtonText = "Restart in Safe Mode",
+                            CloseButtonText = "Continue",
+                            XamlRoot = mw.Content.XamlRoot
+                        };
+                        var res = await dlg.ShowAsync();
+                        if (res == ContentDialogResult.Primary || res == ContentDialogResult.Secondary)
+                        {
+                            var exe = Environment.ProcessPath;
+                            if (!string.IsNullOrEmpty(exe))
+                                Process.Start(new ProcessStartInfo(exe, res == ContentDialogResult.Secondary ? "--safe-mode" : "") { UseShellExecute = true });
+                            Environment.Exit(1);
+                        }
+                    }
+                    catch { }
+                });
+            }
+        };
+    }
+
+    protected override async void OnLaunched(LaunchActivatedEventArgs args)
+    {
+        var cmd = Environment.GetCommandLineArgs();
+        var isTest = cmd.Contains("--selftest", StringComparer.OrdinalIgnoreCase) ||
+                     cmd.Contains("--screenshots", StringComparer.OrdinalIgnoreCase) ||
+                     cmd.Contains("--perf", StringComparer.OrdinalIgnoreCase) ||
+                     cmd.Contains("--startup-smoke", StringComparer.OrdinalIgnoreCase);
+
+        if (!isTest)
+        {
+            var instance = AppInstance.FindOrRegisterForKey("Meridian.Browser.Main");
+            if (!instance.IsCurrent)
+            {
+                await instance.RedirectActivationToAsync(AppInstance.GetCurrent().GetActivatedEventArgs());
+                Environment.Exit(0);
+                return;
+            }
+            instance.Activated += OnAppInstanceActivated;
+        }
+
+        _window = new MainWindow();
+        _window.Activate();
+
+        if (_window is MainWindow mainWindow)
+        {
+            if (cmd.Contains("--selftest", StringComparer.OrdinalIgnoreCase))
+                _ = RunAndExitAsync(() => SelfTestRunner.RunAsync(mainWindow));
+            else if (cmd.Contains("--screenshots", StringComparer.OrdinalIgnoreCase))
+                _ = RunAndExitAsync(() => ScreenshotRunner.RunAsync(mainWindow));
+            else if (cmd.Contains("--perf", StringComparer.OrdinalIgnoreCase))
+                _ = RunAndExitAsync(() => PerfRunner.RunAsync(mainWindow));
+            else if (TryParseLaunchUrl(cmd, out var launchUri))
+                _ = mainWindow.OpenTabAsync(launchUri, activate: true);
+        }
+    }
+
+    private void OnAppInstanceActivated(object? sender, AppActivationArguments e)
+    {
+        if (_window is not MainWindow mainWindow) return;
+        mainWindow.DispatcherQueue.TryEnqueue(() =>
+        {
+            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(mainWindow);
+            ShowWindow(hwnd, 9);
+            SetForegroundWindow(hwnd);
+            mainWindow.Activate();
+            if (e.Data is Windows.ApplicationModel.Activation.ILaunchActivatedEventArgs launch &&
+                TryParseLaunchUrl(launch.Arguments.Split(' ', StringSplitOptions.RemoveEmptyEntries), out var uri))
+            {
+                _ = mainWindow.OpenTabAsync(uri, activate: true);
+            }
+        });
+    }
+
+    internal static bool TryParseLaunchUrl(string[] args, out Uri? uri)
+    {
+        uri = null;
+        foreach (var a in args)
+        {
+            if (a.StartsWith("--", StringComparison.Ordinal)) continue;
+            if (Uri.TryCreate(a, UriKind.Absolute, out var u) && (u.Scheme == "http" || u.Scheme == "https"))
+            {
+                uri = u;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    private static async Task RunAndExitAsync(Func<Task<int>> runner)
+    {
+        var code = await runner();
+        Environment.Exit(code);
+    }
+}

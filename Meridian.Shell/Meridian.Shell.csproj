@@ -1,0 +1,68 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
+    <RootNamespace>Meridian.Shell</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Platforms>x64</Platforms>
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+    <UseWinUI>true</UseWinUI>
+    <!-- Unpackaged WinUI 3 deployment (no MSIX) -->
+    <WindowsPackageType>None</WindowsPackageType>
+    <!-- Fallback PRI generation via makepri.exe when CoreMrt tooling is disabled -->
+    <EnableCoreMrtTooling>false</EnableCoreMrtTooling>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <AppendPlatformToOutputPath>false</AppendPlatformToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <ApplicationIcon>Assets\Logo\Meridian.ico</ApplicationIcon>
+    <AssemblyTitle>Meridian</AssemblyTitle>
+    <Product>Meridian</Product>
+    <Description>Meridian browser</Description>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <Version>1.0.0</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.6.250108002" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.1742" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Meridian.Core\Meridian.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Copy Inter font files to output for ms-appx:///Assets/Fonts/... and Start Page @font-face -->
+    <Content Include="Assets\Fonts\*.ttf">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Logo\Meridian.ico">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Logo\logo-1024.png">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+  <Target Name="GeneratePriFallback" AfterTargets="Build" Condition="'$(EnableCoreMrtTooling)' == 'false'">
+    <PropertyGroup>
+      <_MakePri>$(NuGetPackageRoot)microsoft.windows.sdk.buildtools\10.0.26100.1742\bin\10.0.26100.0\x64\makepri.exe</_MakePri>
+      <_PriConfig>$(IntermediateOutputPath)priconfig.xml</_PriConfig>
+      <_PriRoot>$(IntermediateOutputPath)pri_root</_PriRoot>
+    </PropertyGroup>
+    <ItemGroup>
+      <_XbfFiles Include="$(OutDir)*.xbf" />
+      <_MuxThemes Include="$(OutDir)Microsoft.UI.Xaml\Themes\*" />
+    </ItemGroup>
+    <MakeDir Directories="$(_PriRoot);$(_PriRoot)\Microsoft.UI.Xaml\Themes" />
+    <Copy SourceFiles="@(_XbfFiles)" DestinationFolder="$(_PriRoot)" />
+    <Copy SourceFiles="@(_MuxThemes)" DestinationFolder="$(_PriRoot)\Microsoft.UI.Xaml\Themes" />
+    <Exec Command="&quot;$(_MakePri)&quot; createconfig /cf &quot;$(_PriConfig)&quot; /dq en-US /o" />
+    <Exec Command="&quot;$(_MakePri)&quot; new /pr &quot;$(_PriRoot)&quot; /cf &quot;$(_PriConfig)&quot; /in Meridian.Shell /of &quot;$(OutDir)resources.pri&quot; /o" />
+  </Target>
+</Project>

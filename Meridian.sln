@@ -1,0 +1,34 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Meridian.Core", "Meridian.Core\Meridian.Core.csproj", "{BCDE17BA-A50F-4FD4-82D3-81978D7941CA}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Meridian.Core.Selftest", "Meridian.Core.Selftest\Meridian.Core.Selftest.csproj", "{18D458A6-C55E-4349-BA85-F4A6BD4BE1D7}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Meridian.Shell", "Meridian.Shell\Meridian.Shell.csproj", "{48059971-D0B6-4936-A248-B5CE57FFC089}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{BCDE17BA-A50F-4FD4-82D3-81978D7941CA}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{BCDE17BA-A50F-4FD4-82D3-81978D7941CA}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{BCDE17BA-A50F-4FD4-82D3-81978D7941CA}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{BCDE17BA-A50F-4FD4-82D3-81978D7941CA}.Release|Any CPU.Build.0 = Release|Any CPU
+		{18D458A6-C55E-4349-BA85-F4A6BD4BE1D7}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{18D458A6-C55E-4349-BA85-F4A6BD4BE1D7}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{18D458A6-C55E-4349-BA85-F4A6BD4BE1D7}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{18D458A6-C55E-4349-BA85-F4A6BD4BE1D7}.Release|Any CPU.Build.0 = Release|Any CPU
+		{48059971-D0B6-4936-A248-B5CE57FFC089}.Debug|Any CPU.ActiveCfg = Debug|x64
+		{48059971-D0B6-4936-A248-B5CE57FFC089}.Debug|Any CPU.Build.0 = Debug|x64
+		{48059971-D0B6-4936-A248-B5CE57FFC089}.Release|Any CPU.ActiveCfg = Release|x64
+		{48059971-D0B6-4936-A248-B5CE57FFC089}.Release|Any CPU.Build.0 = Release|x64
+	EndGlobalSection
+EndGlobal

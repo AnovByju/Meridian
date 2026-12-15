@@ -1,0 +1,13 @@
+{
+  "spike": "S2",
+  "captureCount": 30,
+  "captureLatencyAvgMs": 61.98365666666666,
+  "captureLatencyP95Ms": 91.3081,
+  "captureLatencyMaxMs": 102.4873,
+  "pngBytesAvg": 9219,
+  "cpuPercent": 0.9105477855477856,
+  "frameTimeAvgMs": 7.13979305019305,
+  "frameTimeP95Ms": 7.7239,
+  "frameCount": 259,
+  "gpuCostProxyFrameP95Ms": 7.7239
+}

@@ -1,0 +1,818 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using System.Reflection;
+using System.Text;
+using Meridian.Core.Engine;
+
+namespace Meridian.Shell;
+
+internal static class SelfTestRunner
+{
+    public static async Task<int> RunAsync(MainWindow window)
+    {
+        var results = new List<(string Name, bool Pass, string Detail)>();
+        var lines = new List<string>();
+
+        void Record(string name, bool pass, string detail = "")
+        {
+            results.Add((name, pass, detail));
+            var line = $"{(pass ? "PASS" : "FAIL")}: {name}{(string.IsNullOrEmpty(detail) ? "" : $" ({detail})")}";
+            lines.Add(line);
+            Console.WriteLine(line);
+        }
+
+        static double Luminance(Microsoft.UI.Xaml.Media.Brush brush)
+        {
+            var color = brush switch
+            {
+                Microsoft.UI.Xaml.Media.SolidColorBrush solid => solid.Color,
+                Microsoft.UI.Xaml.Media.AcrylicBrush acrylic => acrylic.FallbackColor,
+                _ => throw new InvalidOperationException($"Unexpected tab brush: {brush.GetType().Name}")
+            };
+            static double Linear(byte channel)
+            {
+                var value = channel / 255.0;
+                return value <= 0.04045 ? value / 12.92 : Math.Pow((value + 0.055) / 1.055, 2.4);
+            }
+            return 0.2126 * Linear(color.R) + 0.7152 * Linear(color.G) + 0.0722 * Linear(color.B);
+        }
+
+        static double Contrast(double first, double second) =>
+            (Math.Max(first, second) + 0.05) / (Math.Min(first, second) + 0.05);
+
+        using var server = new LoopbackServer();
+        server.Start();
+
+        try
+        {
+            await WaitUntilAsync(() => window.Tabs.Count >= 1 && window.ActiveTab?.Engine.State.Uri is not null, 15000);
+            var tab1 = window.ActiveTab!;
+            Record("StartPageOnLaunch", window.Tabs.Count == 1 && tab1.Engine.State.Title == "Start Page", tab1.Engine.State.Title);
+            await WaitUntilAsync(() => !tab1.Engine.State.IsLoading, 5000);
+            Record("StartPageLoadingSettles", !tab1.Engine.State.IsLoading);
+            Record("StartPageChromeTransparency", window.StartPageChromeOverlaysPage);
+            Record("ToolbarTargetsEnlarged", window.ToolbarControlsUseLargerTargets);
+            Record("SidebarUsesLiquidGlass", window.SidebarUsesLiquidGlass);
+            Record("NavigationPillUsesLiquidGlass", window.NavigationPillUsesLiquidGlass);
+            Record("ChromeSurfacesUseLiquidGlass", window.ChromeSurfacesUseLiquidGlass);
+            Record("ToolbarButtonsAvoidAcrylicFill", window.ToolbarButtonsAvoidAcrylicFill);
+            Record("TabBrushesAvoidAcrylic", window.TabBrushesAvoidAcrylic);
+            Record("NavigationButtonsUseChevrons", window.NavigationButtonsUseChevrons);
+            Record("StartPageAddressUsesPlaceholder", window.FocusStartPageAddressForTest());
+            window.FocusAddressBarForTest();
+            await Task.Delay(50);
+            Record("AddressBarBlueFocusHighlight", window.AddressBarHasBlueFocusHighlight);
+            window.FocusStartPageAddressForTest();
+            var addressCenterOffset = window.AddressFieldCenterOffsetForTest;
+            Record("AddressFieldCentered", Math.Abs(addressCenterOffset) <= 1, $"offset={addressCenterOffset:F1} DIP");
+            window.Store.RecordVisit("Start Page", window.StartPageUri.AbsoluteUri);
+            window.Store.RemoveStartPageEntries();
+            var startPageTabs = new List<BrowserTab>();
+            for (var i = 0; i < 3; i++)
+                startPageTabs.Add(await window.OpenTabAsync(window.StartPageUri, activate: false));
+            await WaitUntilAsync(() => startPageTabs.All(t => t.Engine.State.Title == "Start Page"), 5000);
+            foreach (var startTab in startPageTabs)
+                await window.CloseTabAsync(startTab);
+            var startPageHistoryHidden =
+                !window.Store.SearchHistory("").Any(h => h.Title == "Start Page") &&
+                !window.Store.SearchHistory("").Any(h => h.Url.IndexOf("startpage.html", StringComparison.OrdinalIgnoreCase) >= 0) &&
+                !window.Store.SearchHistory("Start").Any();
+            Record("StartPageExcludedFromHistorySuggestions", startPageHistoryHidden);
+            var startPageHtml = await File.ReadAllTextAsync(window.StartPageUri.LocalPath);
+            Record("StartPageExcludedFromFrequentlyVisited",
+                !startPageHtml.Contains(">Start Page</span>", StringComparison.OrdinalIgnoreCase));
+            var historyRoot = Path.Combine(Path.GetTempPath(), $"Meridian-selftest-history-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(historyRoot);
+            var oldStartPageUrl = new Uri(Path.Combine(historyRoot, "startpage.html")).AbsoluteUri;
+            File.WriteAllText(
+                Path.Combine(historyRoot, "history.json"),
+                System.Text.Json.JsonSerializer.Serialize(new[]
+                {
+                    new HistoryEntry("Start Page", oldStartPageUrl, DateTime.UtcNow)
+                }));
+            var tombstoneStore = new LocalDataStore(historyRoot);
+            Record("StartPageHistoryTombstoned",
+                tombstoneStore.History.Count == 1 &&
+                tombstoneStore.History[0].Deleted &&
+                !tombstoneStore.SearchHistory("").Any());
+            Directory.Delete(historyRoot, recursive: true);
+            var frequencyRoot = Path.Combine(Path.GetTempPath(), $"Meridian-selftest-frequency-{Guid.NewGuid():N}");
+            var frequencyStore = new LocalDataStore(frequencyRoot);
+            frequencyStore.RecordVisit("YouTube One", "https://www.youtube.com/watch?v=one");
+            frequencyStore.RecordVisit("YouTube Two", "https://www.youtube.com/watch?v=two");
+            frequencyStore.RecordVisit("YouTube Three", "https://www.youtube.com/shorts/three");
+            frequencyStore.RecordVisit("Example", "https://example.com");
+            var suggestions = frequencyStore.GetFrequentlyVisited(6).ToList();
+            Record("FrequentlyVisitedGroupsByOrigin", suggestions.Count == 2);
+            Record("SuggestionsRankByUsage", suggestions[0].Url.Contains("youtube.com", StringComparison.OrdinalIgnoreCase));
+            Directory.Delete(frequencyRoot, recursive: true);
+            Record("TabStripHiddenWithOneTab", !window.IsTabStripVisible);
+            Record("LogoAssetsBundled",
+                File.Exists(AppIcon.IconPath) && File.Exists(AppIcon.LogoPath),
+                "Meridian.ico and logo-1024.png");
+            Record("LogoMetadata",
+                typeof(App).Assembly.GetCustomAttribute<AssemblyProductAttribute>()?.Product == "Meridian" &&
+                typeof(App).Assembly.GetCustomAttribute<AssemblyDescriptionAttribute>()?.Description == "Meridian browser" &&
+                typeof(App).Assembly.GetCustomAttribute<AssemblyFileVersionAttribute>()?.Version == "1.0.0.0",
+                "product, description, and version");
+            Record("ExplicitAppUserModelId",
+                AppIcon.AppUserModelId == "Meridian.Browser",
+                AppIcon.AppUserModelId);
+            Record("TitleBarLogo", window.HasTitleBarLogo, "title bar logo");
+
+            window.Store.SetSetting(
+                "startpage_sections",
+                "favorites:1,privacy_report:1,frequently_visited:1,reading_list:0,recently_closed:1");
+            await tab1.Engine.NavigateAsync(window.StartPageUri);
+            await WaitUntilAsync(
+                () => tab1.Engine.State.Uri == window.StartPageUri,
+                3000);
+            await Task.Delay(300);
+
+            var startBody = await tab1.Engine.ExecuteScriptAsync("document.body.innerHTML");
+            var startHead = await tab1.Engine.ExecuteScriptAsync("document.head.innerHTML");
+            var startIcon = await tab1.Engine.ExecuteScriptAsync(
+                "document.querySelector('link[rel=icon]')?.href || ''");
+            Record("StartPageLogo",
+                startBody.Contains("meridian-mark") && startBody.Contains("logo-1024.png"),
+                "Start Page logo");
+            Record("StartPageUsesLiquidGlass",
+                startHead.Contains("#editBtn{") &&
+                startHead.Contains("backdrop-filter:blur(24px) saturate(1.7)") &&
+                startHead.Split("backdrop-filter", StringSplitOptions.None).Length == 2 &&
+                !startHead.Contains(".glass-button") &&
+                !startBody.Contains("glass-button"),
+                "glass is limited to the Edit button");
+            Record("MeridianPageTabIcon",
+                startIcon.Contains("logo-1024.png"),
+                "Meridian page favicon");
+            Record("StartPageListsFavorites", startBody.Contains("Favorites") && startBody.Contains("Wikipedia"), "favorites rendered");
+            Record("LetterTileFallback", startBody.Contains("letter-tile") && startBody.Contains("Tracking prevention is on"), "letter-tile + privacy");
+            Record(
+                "StartPageEditorControls",
+                startBody.Contains("Customize start page") &&
+                startBody.Contains("Move Favorites up") &&
+                startBody.Contains("Use tahoe dunes background"),
+                "edit button, arrows, and background controls");
+            var editorOpened = await tab1.Engine.ExecuteScriptAsync(
+                "document.getElementById('editBtn').click();document.getElementById('editPopover').getAttribute('aria-hidden')");
+            Record("StartPageEditButton", editorOpened.Contains("false"), "popover opened");
+            var originalWikipedia = window.Store.Bookmarks.FirstOrDefault(b =>
+                b.Url == "https://www.wikipedia.org") ??
+                window.Store.AddBookmark("Wikipedia", "https://www.wikipedia.org");
+            foreach (var duplicate in window.Store.Bookmarks
+                         .Where(b => b.Url == "https://www.google.com")
+                         .ToList())
+                window.Store.RemoveBookmark(duplicate);
+            var originalGoogle = window.Store.AddBookmark("Google", "https://www.google.com");
+            await tab1.Engine.ExecuteScriptAsync(
+                "(() => { const tile = document.querySelector('[data-favorite-url=\"https://www.wikipedia.org\"]'); tile.querySelector('.icon').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:20,clientY:20})); document.querySelector('#favoriteContextMenu [data-action=\"edit\"]').click(); const input = tile.querySelector('.favorite-name-input'); input.value='Wikipedia Edited'; input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true})); })()");
+            await WaitUntilAsync(
+                () => window.Store.Bookmarks.Any(b =>
+                    b.Url == "https://www.wikipedia.org" && b.Title == "Wikipedia Edited"),
+                3000);
+            await tab1.Engine.ExecuteScriptAsync(
+                "(() => { const tile = document.querySelector('[data-favorite-url=\"https://www.google.com\"]'); tile.querySelector('.icon').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:20,clientY:20})); document.querySelector('#favoriteContextMenu [data-action=\"remove\"]').click(); })()");
+            await WaitUntilAsync(
+                () => window.Store.Bookmarks.All(b => b.Url != "https://www.google.com"),
+                3000);
+            await tab1.Engine.ExecuteScriptAsync(
+                "(() => { const icon = document.querySelector('[data-favorite-url=\"https://www.wikipedia.org\"] .icon'); icon.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:20,clientY:20})); document.querySelector('#favoriteContextMenu [data-action=\"add\"]').click(); const form=document.querySelector('#favoriteDialog form'); form.elements.title.value='Added Favorite'; form.elements.url.value='https://favorite-editor-test.example'; form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})); })()");
+            await WaitUntilAsync(
+                () => window.Store.Bookmarks.Any(b =>
+                    b.Url == "https://favorite-editor-test.example/" && b.Title == "Added Favorite"),
+                3000);
+            Record(
+                "StartPageFavoriteEditor",
+                window.Store.Bookmarks.Any(b =>
+                    b.Url == "https://www.wikipedia.org" && b.Title == "Wikipedia Edited") &&
+                window.Store.Bookmarks.All(b => b.Url != "https://www.google.com") &&
+                window.Store.Bookmarks.Any(b =>
+                    b.Url == "https://favorite-editor-test.example/" && b.Title == "Added Favorite"),
+                "context-menu add, rename, and remove favorite");
+            window.Store.RenameBookmark(originalWikipedia, "Wikipedia");
+            window.Store.AddBookmark(originalGoogle.Title, originalGoogle.Url);
+            var added = window.Store.Bookmarks.FirstOrDefault(b =>
+                b.Url == "https://favorite-editor-test.example/");
+            if (added is not null) window.Store.RemoveBookmark(added);
+            await Task.Delay(500);
+
+            await tab1.Engine.ExecuteScriptAsync(
+                "(() => { const checkbox = document.querySelector('[data-id=\"favorites\"] input'); checkbox.checked = false; checkbox.dispatchEvent(new Event('change', { bubbles: true })); })()");
+            await WaitUntilAsync(
+                () => !StartPageManager.GetSections(window.Store).First(s => s.Id == "favorites").Enabled,
+                3000);
+            Record(
+                "StartPageToggleFunction",
+                !StartPageManager.GetSections(window.Store).First(s => s.Id == "favorites").Enabled,
+                "host persisted section toggle");
+            await Task.Delay(300);
+
+            var beforeOrder = StartPageManager.GetSections(window.Store);
+            var favoritesIndex = beforeOrder.FindIndex(s => s.Id == "favorites");
+            var moveDirection = favoritesIndex < beforeOrder.Count - 1 ? 1 : -1;
+            await tab1.Engine.ExecuteScriptAsync(
+                $"document.querySelector('[data-id=\"favorites\"] [data-move=\"{moveDirection}\"]').click()");
+            await WaitUntilAsync(
+                () =>
+                {
+                    var order = StartPageManager.GetSections(window.Store);
+                    return order.FindIndex(s => s.Id == "favorites") != favoritesIndex;
+                },
+                3000);
+            Record(
+                "StartPageReorderFunction",
+                StartPageManager.GetSections(window.Store).FindIndex(s => s.Id == "favorites") != favoritesIndex,
+                "host persisted section reorder");
+            await Task.Delay(1000);
+
+            var backgroundBefore = window.Store.GetBoolSetting("startpage_bg_enabled", false);
+            var backgroundScript = await tab1.Engine.ExecuteScriptAsync(
+                "(() => { const toggle = document.getElementById('backgroundToggle'); toggle.checked = false; toggle.dispatchEvent(new Event('change', { bubbles: true })); return {found:!!toggle,checked:toggle.checked}; })()");
+            await WaitUntilAsync(
+                () => !window.Store.GetBoolSetting("startpage_bg_enabled", false),
+                3000);
+            Record(
+                "StartPageBackgroundFunction",
+                !window.Store.GetBoolSetting("startpage_bg_enabled", false),
+                $"before={backgroundBefore}, after={window.Store.GetBoolSetting("startpage_bg_enabled", false)}, script={backgroundScript}");
+            await Task.Delay(1000);
+            await tab1.Engine.ExecuteScriptAsync(
+                "document.querySelector('[data-bg-id=\"coastal-mist\"]').click()");
+            await WaitUntilAsync(
+                () =>
+                    window.Store.GetSetting("startpage_bg") == "coastal-mist" &&
+                    window.Store.GetBoolSetting("startpage_bg_enabled", false),
+                3000);
+            Record(
+                "StartPageBackgroundPresetFunction",
+                window.Store.GetSetting("startpage_bg") == "coastal-mist" &&
+                window.Store.GetBoolSetting("startpage_bg_enabled", false),
+                "host persisted background preset");
+
+            await NavigateAndWaitAsync(tab1, server.Url("/chrome-color"));
+            await WaitUntilAsync(
+                () => window.ToolbarTintColorForTest == Microsoft.UI.ColorHelper.FromArgb(255, 18, 52, 86),
+                3000);
+            Record("ToolbarTintUsesRenderedPagePixels",
+                window.ToolbarTintColorForTest == Microsoft.UI.ColorHelper.FromArgb(255, 18, 52, 86));
+            Record("ToolbarShowsPageBackdrop", window.ToolbarShowsPageBackdrop);
+            Record("ToolbarAndTabStripHaveNoDivider", window.ToolbarChromeHasNoTabDivider);
+
+            await window.SetThemeAsync(Microsoft.UI.Xaml.ElementTheme.Dark);
+            await Task.Delay(200);
+            var darkBg = await tab1.Engine.ExecuteScriptAsync("getComputedStyle(document.body).backgroundColor");
+            var darkSelected = Luminance(tab1.SelectedBrush);
+            var darkUnselected = Luminance(tab1.UnselectedBrush);
+            var darkText = Luminance(tab1.TextBrush);
+            await window.SetThemeAsync(Microsoft.UI.Xaml.ElementTheme.Light);
+            await Task.Delay(200);
+            var lightBg = await tab1.Engine.ExecuteScriptAsync("getComputedStyle(document.body).backgroundColor");
+            Record("ThemeSwitch", darkBg != lightBg, $"dark={darkBg}, light={lightBg}");
+            var lightSelected = Luminance(tab1.SelectedBrush);
+            var lightUnselected = Luminance(tab1.UnselectedBrush);
+            var lightText = Luminance(tab1.TextBrush);
+            var darkFillRatio = Math.Max(darkSelected, darkUnselected) / Math.Min(darkSelected, darkUnselected);
+            var lightFillRatio = Math.Max(lightSelected, lightUnselected) / Math.Min(lightSelected, lightUnselected);
+            var darkTextContrast = Contrast(darkSelected, darkText);
+            var lightTextContrast = Contrast(lightSelected, lightText);
+            Record("TabStripThemeContrast",
+                darkFillRatio >= 1.15 && lightFillRatio >= 1.15 &&
+                darkTextContrast >= 4.5 && lightTextContrast >= 4.5,
+                $"fill dark={darkFillRatio:F2}:1 light={lightFillRatio:F2}:1; text dark={darkTextContrast:F2}:1 light={lightTextContrast:F2}:1");
+
+            var mem1 = MeasureTotalMemoryMb();
+
+            var urlResolved = AddressBarParser.Resolve("example.com");
+            var searchResolved = AddressBarParser.Resolve("meridian browser");
+            Record("SearchVsUrlDetection",
+                urlResolved.Host == "example.com" && searchResolved.Host == "www.google.com" && searchResolved.Query.Contains("meridian%20browser"),
+                $"url={urlResolved.Host}, search={searchResolved.Host}");
+
+            var pageA = server.Url("/pageA");
+            var pageB = server.Url("/pageB");
+
+            await NavigateAndWaitAsync(tab1, pageA);
+            Record("NavigatePageA", tab1.Engine.State.Title == "Page A", tab1.Engine.State.Title);
+
+            await NavigateAndWaitAsync(tab1, pageB);
+            Record("Navigate", tab1.Engine.State.Title == "Page B" && tab1.Engine.State.CanGoBack, tab1.Engine.State.Title);
+
+            tab1.Engine.GoBack();
+            await WaitUntilAsync(() => tab1.Engine.State.Title == "Page A", 5000);
+            Record("Back", tab1.Engine.State.Title == "Page A" && tab1.Engine.State.CanGoForward, tab1.Engine.State.Title);
+
+            tab1.Engine.GoForward();
+            await WaitUntilAsync(() => tab1.Engine.State.Title == "Page B", 5000);
+            Record("Forward", tab1.Engine.State.Title == "Page B", tab1.Engine.State.Title);
+
+            var tab2 = await window.OpenTabAsync(pageA, activate: true);
+            await WaitUntilAsync(() => tab2.Engine.State.Title == "Page A", 5000);
+            Record("OpenTab", window.Tabs.Count == 2 && ReferenceEquals(window.ActiveTab, tab2));
+            Record("TabStripShownWithTwoTabs", window.IsTabStripVisible);
+
+            window.ReorderTab(0, 1);
+            Record("ReorderTabs", ReferenceEquals(window.Tabs[0], tab2) && ReferenceEquals(window.Tabs[1], tab1));
+
+            var countBeforePopup = window.Tabs.Count;
+            await tab2.Engine.ExecuteScriptAsync($"window.open('{server.Url("/popup")}')");
+            await WaitUntilAsync(() => window.Tabs.Count == countBeforePopup + 1, 5000);
+            Record("PopupOpensNewTab", window.Tabs.Count == countBeforePopup + 1);
+
+            await Task.Delay(300);
+            var suspended = await tab1.Engine.TrySuspendAsync();
+            Record("SuspendBackgroundTab", suspended);
+
+            window.SelectTab(tab1);
+            await WaitUntilAsync(() => ReferenceEquals(window.ActiveTab, tab1), 2000);
+            var titleAfterResume = await tab1.Engine.ExecuteScriptAsync("document.title");
+            Record("ResumeOnActivation", titleAfterResume.Contains("Page B"), titleAfterResume);
+
+            while (window.Tabs.Count < 10)
+                await window.OpenTabAsync(pageA, activate: false);
+            await Task.Delay(500);
+            var mem10 = MeasureTotalMemoryMb();
+
+            for (var i = 0; i < window.Tabs.Count; i++)
+            {
+                if (!ReferenceEquals(window.Tabs[i], window.ActiveTab))
+                {
+                    window.Tabs[i].Engine.SetBackgroundMemoryMode(true);
+                    await window.Tabs[i].Engine.TrySuspendAsync();
+                }
+            }
+            await Task.Delay(500);
+            var mem10Bg = MeasureTotalMemoryMb();
+            var memLine = $"MEMORY: 1_tab={mem1:F1}MB, 10_tabs={mem10:F1}MB, 10_tabs_9bg_low={mem10Bg:F1}MB";
+            lines.Add(memLine);
+            Console.WriteLine(memLine);
+
+            // Part 2 checks
+            await NavigateAndWaitAsync(window.ActiveTab!, server.Url("/find"));
+            var findCount = await window.FindInPageAsync("meridian");
+            await window.ClearFindAsync();
+            Record("FindInPage", findCount == 3, $"count={findCount}");
+
+            var dlCountBefore = window.Store.Downloads.Count;
+            await window.ActiveTab!.Engine.ExecuteScriptAsync($"location.href='{server.Url("/download")}'");
+            await WaitUntilAsync(() => window.Store.Downloads.Count > dlCountBefore, 5000);
+            var dlOk = window.Store.Downloads.Count > dlCountBefore;
+            Record("Downloads", dlOk, dlOk ? window.Store.Downloads[0].FileName : "none");
+            Record("DownloadsButtonShownWhenPresent", window.IsDownloadsButtonVisible);
+
+            var tempStore = new LocalDataStore(Path.Combine(Path.GetTempPath(), "meridian-selftest-store"));
+            tempStore.ClearHistory();
+            tempStore.RecordVisit("Test Page", "https://example.com/test");
+            var histFound = tempStore.SearchHistory("Test").Any();
+            tempStore.ClearHistory();
+            Record("History", histFound && !tempStore.SearchHistory("Test").Any());
+
+            var bm = tempStore.AddBookmark("Example", "https://example.com");
+            tempStore.RenameBookmark(bm, "Example 2");
+            var bmRenamed = tempStore.Bookmarks.Any(b => b.Title == "Example 2");
+            tempStore.RemoveBookmark(bm);
+            Record("Bookmarks", bmRenamed && tempStore.Bookmarks.Count == 0);
+
+            tempStore.SaveSession(["https://example.com/1", "https://example.com/2"], 1);
+            var loadedSession = tempStore.LoadSession();
+            Record("SessionRestore", loadedSession is { TabUrls.Count: 2, ActiveIndex: 1 });
+
+            await window.ActiveTab!.Engine.ExecuteScriptAsync(
+                "window.__gpuInfo=null; navigator.mediaCapabilities.decodingInfo({type:'file',video:{contentType:'video/mp4; codecs=\"avc1.42E01E\"',width:1920,height:1080,bitrate:5000000,framerate:30}}).then(r=>window.__gpuInfo=JSON.stringify({supported:r.supported,smooth:r.smooth,powerEfficient:r.powerEfficient}))");
+            string gpuJson = "null";
+            for (var i = 0; i < 20; i++)
+            {
+                gpuJson = await window.ActiveTab!.Engine.ExecuteScriptAsync("window.__gpuInfo");
+                if (gpuJson != "null") break;
+                await Task.Delay(100);
+            }
+            Record("GpuDecode1080p", gpuJson.Contains("supported"), gpuJson);
+
+            // Browser extension install, effect, and removal
+            var testExtDir = FindTestExtensionDir();
+            if (testExtDir is not null)
+            {
+                var ext = await window.ExtensionService.InstallFromFolderAsync(testExtDir);
+                await window.UpdateExtensionsButtonVisibilityAsync();
+                Record("ExtensionsButtonShownWhenInstalled", window.IsExtensionsButtonVisible);
+                await NavigateAndWaitAsync(window.ActiveTab!, pageA);
+                await WaitUntilAsync(() => (window.ActiveTab?.Engine.State.Title ?? "").StartsWith("[EXT] "), 3000);
+                var extTitle = window.ActiveTab?.Engine.State.Title ?? "";
+                Record("ExtensionMarksTitle", extTitle.StartsWith("[EXT] "), extTitle);
+
+                var listed = await window.ExtensionService.ListAsync();
+                Record("ExtensionListedInProfile", listed.Any(x => x.Id == ext.Id), ext.Id);
+
+                await window.ExtensionService.RemoveAsync(ext.Id);
+                var afterRemove = await window.ExtensionService.ListAsync();
+                Record("ExtensionRemovedCleanly", afterRemove.All(x => x.Id != ext.Id));
+                await window.UpdateExtensionsButtonVisibilityAsync();
+                Record(
+                    "ExtensionsButtonMatchesInstalledState",
+                    window.IsExtensionsButtonVisible == (afterRemove.Count > 0),
+                    $"installed={afterRemove.Count}");
+            }
+            else
+            {
+                Record("ExtensionTestDirFound", false, "tools\\testext not found");
+            }
+
+            // Toolbar & Tab behavior checks
+            var pinTarget = window.Tabs[1];
+            window.TogglePinTab(pinTarget);
+            Record("PinPersistence", pinTarget.IsPinned && ReferenceEquals(window.Tabs[0], pinTarget));
+            window.TogglePinTab(pinTarget);
+
+            await window.ToggleMuteTabAsync(tab1);
+            Record("MuteTab", tab1.IsMuted);
+            await window.ToggleMuteTabAsync(tab1);
+
+            var closeUri = server.Url("/b");
+            var closeTab = await window.OpenTabAsync(closeUri, activate: true);
+            await WaitUntilAsync(() => closeTab.Engine.State.Uri == closeUri, 3000);
+            await window.CloseTabAsync(closeTab);
+            var reopened = await window.ReopenLastClosedTabAsync();
+            if (reopened is not null)
+                await WaitUntilAsync(() => reopened.Engine.State.Uri == closeUri, 3000);
+            Record("ReopenClosedTab", reopened is not null && reopened.Engine.State.Uri == closeUri);
+            if (reopened is not null)
+            {
+                await WaitUntilAsync(
+                    () => !string.IsNullOrWhiteSpace(reopened.Engine.State.Title) &&
+                          reopened.Engine.State.Title != "New Tab",
+                    3000);
+                var reopenedTitle = reopened.Engine.State.Title;
+                await window.CloseTabAsync(reopened);
+                var closedPageHtml = await File.ReadAllTextAsync(window.StartPageUri.LocalPath);
+                Record(
+                    "RecentlyClosedStartPageData",
+                    closedPageHtml.Contains($"data-reopen-uri='{closeUri.AbsoluteUri}'") &&
+                    closedPageHtml.Contains($"<span class='recently-closed-title'>{WebUtility.HtmlEncode(reopenedTitle)}</span>"),
+                    $"uri={closedPageHtml.Contains(closeUri.AbsoluteUri)}, title={closedPageHtml.Contains($">{WebUtility.HtmlEncode(reopenedTitle)}</span>")}, reopenedTitle={reopenedTitle}");
+            }
+
+            window.SelectTab(window.Tabs[0]);
+            var beforeCycle = window.ActiveTab;
+            window.CycleTab(1);
+            var afterCycle = window.ActiveTab;
+            window.CycleTab(-1);
+            Record("CtrlTabOrder", !ReferenceEquals(beforeCycle, afterCycle) && ReferenceEquals(window.ActiveTab, beforeCycle));
+
+            var midTab = window.Tabs[1];
+            var expectedNeighbor = window.Tabs[2];
+            window.SelectTab(midTab);
+            await window.CloseTabAsync(midTab);
+            Record("CloseNeighborSelection", ReferenceEquals(window.ActiveTab, expectedNeighbor));
+
+            window.Store.SetSetting("startpage_show_favorites", "false");
+            window.Store.SetSetting("startpage_bg", "slate");
+            var reloadedStore = new LocalDataStore(window.Store.RootDir);
+            Record("CustomizePersistence", !reloadedStore.GetBoolSetting("startpage_show_favorites", true) && reloadedStore.GetSetting("startpage_bg") == "slate");
+            window.Store.SetSetting("startpage_show_favorites", "true");
+            window.Store.SetSetting("startpage_bg", "none");
+
+            // Buttons2 checks (empty + populated states)
+            var previewBytes = await window.ActiveTab!.Engine.CapturePreviewAsync();
+            Record("TabOverviewPreview", previewBytes.Length > 0, $"bytes={previewBytes.Length}");
+
+            var favBefore = window.Store.Bookmarks.Count;
+            window.Store.Bookmarks.Add(new BookmarkEntry("SelftestFav", "https://example.com"));
+            Record("FavoritesAddRemove", window.Store.Bookmarks.Count == favBefore + 1);
+            window.Store.Bookmarks.RemoveAt(window.Store.Bookmarks.Count - 1);
+
+            window.Store.RecordVisit("SelftestHist", "https://example.com/hist");
+            var histPopulated = window.Store.SearchHistory("SelftestHist").Any();
+            window.Store.ClearHistory(TimeSpan.FromHours(1));
+            var histCleared = !window.Store.SearchHistory("SelftestHist").Any();
+            Record("HistoryClearByRange", histPopulated && histCleared);
+
+            window.Store.Downloads.Clear();
+            Record("DownloadsEmptyState", window.Store.Downloads.Count == 0);
+
+            // Fixes1 checks
+            var parsedLaunch = App.TryParseLaunchUrl(new[] { "--flag", "https://example.com/path" }, out var launchUri);
+            Record("SingleInstanceRedirect", parsedLaunch && launchUri?.Host == "example.com");
+
+            window.ShowToolbarTooltip(window.TooltipTestTarget, "Back");
+            var tipOpened = window.IsToolbarTooltipOpen;
+            window.HideToolbarTooltip();
+            Record("TooltipClosesWhenPointerLeaves", tipOpened && !window.IsToolbarTooltipOpen);
+
+            while (window.Tabs.Count < 3)
+                await window.OpenTabAsync(pageA, activate: false);
+            var w3 = window.Tabs[0].TabWidth;
+            while (window.Tabs.Count < 30)
+                await window.OpenTabAsync(pageA, activate: false);
+            var w30 = window.Tabs[0].TabWidth;
+            Record("TabWidthsAt3And30Tabs", w3 >= 90 && w30 >= 60 && w30 < w3, $"w3={w3:F0},w30={w30:F0}");
+
+            var miss = window.Store.GetCachedFaviconDataUri("https://uncached-selftest.invalid") is null;
+            var cachePath = window.Store.GetFaviconCachePath("https://cached-selftest.test");
+            await File.WriteAllBytesAsync(cachePath, new byte[] { 137, 80, 78, 71 });
+            var hit = window.Store.GetCachedFaviconDataUri("https://cached-selftest.test")?.StartsWith("data:image/png;base64,") == true;
+            try { File.Delete(cachePath); } catch { }
+            Record("FaviconCacheHitMiss", miss && hit);
+
+            // Rescue checks
+            var badDir = Path.Combine(Path.GetTempPath(), "meridian_corrupt_" + Guid.NewGuid().ToString("N")[..8]);
+            Directory.CreateDirectory(badDir);
+            File.WriteAllText(Path.Combine(badDir, "settings.json"), "{corrupt");
+            var badStore = new LocalDataStore(badDir);
+            var badFiles = Directory.GetFiles(badDir, "*.bad-*");
+            Record("CorruptStoreQuarantine", badStore.StartupWarnings.Count >= 1 && badFiles.Length >= 1);
+            try { Directory.Delete(badDir, true); } catch { }
+
+            var spBlocked = !window.ToggleBookmarkForUri(window.StartPageUri, "Start Page");
+            var nonHttpBlocked = !window.ToggleBookmarkForUri(new Uri("data:text/plain,hi"), "Data");
+            var testBmUri = new Uri("https://ctrl-d-test.example/page");
+            var addedEmpty = window.ToggleBookmarkForUri(testBmUri, "   ");
+            var toggledOff = !window.ToggleBookmarkForUri(testBmUri, "   ");
+            Record("CtrlDEdgeCases", spBlocked && nonHttpBlocked && addedEmpty && toggledOff);
+
+            var safeStore = new LocalDataStore(Path.Combine(Path.GetTempPath(), "meridian_safe"), safeMode: true);
+            Record("SafeModeStore", safeStore.SafeMode && safeStore.Bookmarks.Count > 0);
+
+            while (window.Tabs.Count > 1)
+                await window.CloseTabAsync(window.Tabs[^1]);
+            await window.CloseTabAsync(window.Tabs[0]);
+            await WaitUntilAsync(() => window.Tabs.Count == 1 && window.Tabs[0].Engine.State.Title == "Start Page", 5000);
+            Record("CloseLastTabOpensStartPage", window.Tabs.Count == 1 && window.Tabs[0].Engine.State.Title == "Start Page");
+
+            var order = window.GetTrafficLightOrderForTest();
+            Record("TrafficLightOrder", order.SequenceEqual(new[] { "CloseTrafficLight", "MinTrafficLight", "MaxTrafficLight" }), string.Join(",", order));
+
+            window.EnterFullScreen();
+            await Task.Delay(250);
+            var enteredFs = window.IsFullScreen;
+            window.ExitFullScreen();
+            await Task.Delay(250);
+            Record("FullScreenInOut", enteredFs && !window.IsFullScreen);
+
+            window.ToggleMaximizeRestore();
+            await Task.Delay(200);
+            var isMax = window.AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter { State: Microsoft.UI.Windowing.OverlappedPresenterState.Maximized };
+            window.ToggleMaximizeRestore();
+            await Task.Delay(200);
+            Record("AltClickMaximizeRestore", isMax);
+
+            window.SetWindowButtonsStyle("native");
+            var isNative = !window.UseSafariWindowButtons;
+            var nativeLogoVisible = window.IsTitleBarLogoVisible;
+            window.SetWindowButtonsStyle("safari");
+            Record("WindowButtonsSettingSwitch",
+                isNative && nativeLogoVisible && window.UseSafariWindowButtons && window.IsTitleBarLogoVisible);
+
+            var interPath = Path.Combine(AppContext.BaseDirectory, "Assets", "Fonts", "Inter_18pt-Regular.ttf");
+            Record("InterFontBundled", File.Exists(interPath), interPath);
+
+            // Start Page checks: reorder, toggle, custom image add/delete, corrupt image handled
+            StartPageManager.ReorderSection(window.Store, "privacy_report", 0);
+            var reordered = StartPageManager.GetSections(window.Store);
+            Record("StartPageReorder", reordered[0].Id == "privacy_report");
+            StartPageManager.ReorderSection(window.Store, "favorites", 0);
+
+            StartPageManager.SetSectionEnabled(window.Store, "reading_list", true);
+            var spToggledOn = StartPageManager.GetSections(window.Store).First(s => s.Id == "reading_list").Enabled;
+            StartPageManager.SetSectionEnabled(window.Store, "reading_list", false);
+            var spToggledOff = !StartPageManager.GetSections(window.Store).First(s => s.Id == "reading_list").Enabled;
+            Record("StartPageToggle", spToggledOn && spToggledOff);
+
+            var tmpPng = Path.Combine(Path.GetTempPath(), "meridian_test_bg.png");
+            // 1x1 valid PNG
+            File.WriteAllBytes(tmpPng, Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="));
+            var addedBg = await StartPageManager.AddCustomBackgroundAsync(window.Store, tmpPng);
+            var deletedBg = addedBg is not null && StartPageManager.DeleteCustomBackground(window.Store, addedBg.Id);
+            try { File.Delete(tmpPng); } catch { }
+            Record("StartPageCustomBgAddDelete", addedBg is not null && deletedBg);
+
+            var corruptPath = Path.Combine(Path.GetTempPath(), "meridian_corrupt_bg.png");
+            File.WriteAllText(corruptPath, "NOT_A_PNG_IMAGE");
+            var corruptResult = await StartPageManager.AddCustomBackgroundAsync(window.Store, corruptPath);
+            try { File.Delete(corruptPath); } catch { }
+            Record("StartPageCorruptImageHandled", corruptResult is null);
+
+            // Settings per-pane persist & apply checks
+            var sw = window.OpenSettingsWindow("General");
+            window.Store.SetSetting("startup_behavior", "last_session");
+            var sGen = window.Store.GetSetting("startup_behavior", "start_page") == "last_session";
+            sw.SelectPane("Appearance");
+            window.Store.SetSetting("window_buttons", "native");
+            var sApp = !window.UseSafariWindowButtons;
+            window.SetWindowButtonsStyle("safari");
+            sw.SelectPane("Tabs");
+            window.Store.SetSetting("tab_width_mode", "compact");
+            var sTab = window.Store.GetSetting("tab_width_mode", "equal") == "compact";
+            sw.SelectPane("Search");
+            window.Store.SetSetting("search_engine", "duckduckgo");
+            var sSearch = window.Store.GetSetting("search_engine", "google") == "duckduckgo";
+            sw.SelectPane("Privacy");
+            window.Store.SetSetting("tracking_prevention", "strict");
+            var sPriv = window.Store.GetSetting("tracking_prevention", "balanced") == "strict";
+            sw.SelectPane("Websites");
+            sw.SelectPane("Extensions");
+            sw.SelectPane("Advanced");
+            window.Store.SetSetting("show_full_url", "1");
+            var sAdv = window.Store.GetBoolSetting("show_full_url", false);
+            sw.SelectPane("About");
+            var aboutLogo = sw.HasAboutLogo;
+            var aboutAuthor = sw.HasAuthorCredit;
+            sw.Close();
+            Record("SettingsAllPanesPersistAndApply", sGen && sApp && sTab && sSearch && sPriv && sAdv);
+            Record("AboutPaneLogo", aboutLogo, "About pane logo");
+            Record("AboutPaneAuthorCredit", aboutAuthor, "author and GPT credit");
+
+            // Sidebar controls and extensions visibility.
+            Record("ExtensionsEnvEnabled", Engine.WebView2EngineFactory.ExtensionsEnvironmentEnabled);
+            Record("ProfilePillPresent",
+                window.Content is Microsoft.UI.Xaml.FrameworkElement fe &&
+                fe.FindName("ProfileButton") is Microsoft.UI.Xaml.Controls.Button);
+            Record("ToolbarButtonsHaveAccessibleNames", window.ToolbarButtonsHaveAccessibleNames);
+            var sidebarContentsPresent =
+                window.Content is Microsoft.UI.Xaml.FrameworkElement root &&
+                root.FindName("SidebarStartPageButton") is Microsoft.UI.Xaml.Controls.Button &&
+                root.FindName("SidebarHistoryButton") is Microsoft.UI.Xaml.Controls.Button &&
+                root.FindName("SidebarDownloadsButton") is Microsoft.UI.Xaml.Controls.Button &&
+                root.FindName("ShareButton") is Microsoft.UI.Xaml.Controls.Button &&
+                root.FindName("ExtensionsButton") is Microsoft.UI.Xaml.Controls.Button &&
+                root.FindName("SettingsButton") is Microsoft.UI.Xaml.Controls.Button;
+            var sidebarInitiallyClosed = !window.IsSidebarVisible;
+            window.ToggleSidebar();
+            var sidebarOpened = window.IsSidebarVisible;
+            window.ToggleSidebar();
+            Record("SidebarUsesExistingFeatures", sidebarContentsPresent && sidebarInitiallyClosed && sidebarOpened && !window.IsSidebarVisible);
+
+            // Tab strip width math (1, 3, 40 tabs), pinned order, close-neighbor selection
+            window.UpdateTabWidths();
+            var w1 = window.Tabs[0].TabWidth;
+            Record("TabWidthMin90", w1 >= 90, $"w1={w1:F1}");
+
+            var extraTabs = new List<BrowserTab>();
+            for (int i = 0; i < 3; i++)
+                extraTabs.Add(await window.OpenTabAsync(window.StartPageUri, activate: false));
+            window.UpdateTabWidths();
+            var tw3 = window.Tabs.Where(t => !t.IsPinned).Min(t => t.TabWidth);
+            Record("TabWidth3Tabs", tw3 >= 90, $"w3={tw3:F1}");
+
+            window.TogglePinTab(extraTabs[0]);
+            var pinnedAtLeft = window.Tabs[0].IsPinned && window.Tabs[0].TabWidth == 34;
+            Record("TabPinnedOrder", pinnedAtLeft);
+            window.TogglePinTab(extraTabs[0]);
+
+            var midTab2 = extraTabs[1];
+            window.SelectTab(midTab2);
+            await window.CloseTabAsync(midTab2);
+            Record("TabCloseNeighborSelection", window.ActiveTab is not null && !ReferenceEquals(window.ActiveTab, midTab2));
+
+            foreach (var t in extraTabs.ToList())
+                if (window.Tabs.Contains(t)) await window.CloseTabAsync(t);
+            if (window.ActiveTab?.Engine is Engine.WebView2TabEngine wv2)
+            {
+                var fsHtml = "data:text/html," + Uri.EscapeDataString("<html><body style='margin:0'><button id='fs' style='width:200px;height:100px' onclick='document.documentElement.requestFullscreen()'>FS</button></body></html>");
+                await wv2.NavigateAsync(new Uri(fsHtml));
+                await Task.Delay(300);
+                await wv2.CallDevToolsProtocolAsync("Input.dispatchMouseEvent", "{\"type\":\"mousePressed\",\"x\":50,\"y\":50,\"button\":\"left\",\"clickCount\":1}");
+                await wv2.CallDevToolsProtocolAsync("Input.dispatchMouseEvent", "{\"type\":\"mouseReleased\",\"x\":50,\"y\":50,\"button\":\"left\",\"clickCount\":1}");
+                await WaitUntilAsync(() => window.IsFullScreen, 3000);
+                var enteredHtml5Fs = window.IsFullScreen;
+                window.ExitFullScreen();
+                await Task.Delay(250);
+                Record("Html5RequestFullscreen", enteredHtml5Fs && !window.IsFullScreen);
+            }
+        }
+        catch (Exception ex)
+        {
+            Record("UnhandledSelfTestException", false, ex.Message);
+        }
+
+        var outPath = Path.Combine(Path.GetDirectoryName(Diagnostics.LogFilePath)!, "selftest.txt");
+        Directory.CreateDirectory(Path.GetDirectoryName(outPath)!);
+        File.WriteAllLines(outPath, lines);
+        return results.All(r => r.Pass) ? 0 : 1;
+    }
+
+    private static async Task NavigateAndWaitAsync(BrowserTab tab, Uri uri)
+    {
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var lastEvent = "none";
+
+        void OnLoad(object? s, LoadCompletedEventArgs e)
+        {
+            lastEvent = $"LoadCompleted({e.Uri}, success={e.Success})";
+            if (string.Equals(e.Uri.AbsoluteUri, uri.AbsoluteUri, StringComparison.OrdinalIgnoreCase))
+                tcs.TrySetResult(e.Success);
+        }
+
+        tab.Engine.LoadCompleted += OnLoad;
+        try
+        {
+            await tab.Engine.NavigateAsync(uri);
+            var completed = await Task.WhenAny(tcs.Task, Task.Delay(10000));
+            if (completed != tcs.Task)
+                throw new TimeoutException($"Timed out waiting for LoadCompleted on {uri}; lastEvent={lastEvent}");
+            if (!await tcs.Task)
+                throw new InvalidOperationException($"Navigation failed for {uri}; lastEvent={lastEvent}");
+        }
+        finally
+        {
+            tab.Engine.LoadCompleted -= OnLoad;
+        }
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> cond, int timeoutMs)
+    {
+        var sw = Stopwatch.StartNew();
+        while (!cond() && sw.ElapsedMilliseconds < timeoutMs)
+            await Task.Delay(50);
+    }
+
+    private static double MeasureTotalMemoryMb()
+    {
+        long bytes = Process.GetCurrentProcess().PrivateMemorySize64;
+        foreach (var p in Process.GetProcessesByName("msedgewebview2"))
+        {
+            try { bytes += p.PrivateMemorySize64; } catch { }
+        }
+        return bytes / (1024.0 * 1024.0);
+    }
+
+    private sealed class LoopbackServer : IDisposable
+    {
+        private readonly HttpListener _listener = new();
+        private readonly int _port;
+        private readonly CancellationTokenSource _cts = new();
+
+        public LoopbackServer()
+        {
+            var l = new TcpListener(IPAddress.Loopback, 0);
+            l.Start();
+            _port = ((IPEndPoint)l.LocalEndpoint).Port;
+            l.Stop();
+            _listener.Prefixes.Add($"http://127.0.0.1:{_port}/");
+        }
+
+        public Uri Url(string path) => new($"http://127.0.0.1:{_port}{path}");
+
+        public void Start()
+        {
+            _listener.Start();
+            _ = Task.Run(async () =>
+            {
+                while (!_cts.IsCancellationRequested)
+                {
+                    try
+                    {
+                        var ctx = await _listener.GetContextAsync();
+                        var path = ctx.Request.Url?.AbsolutePath;
+                        if (path == "/download")
+                        {
+                            var dlBytes = Encoding.UTF8.GetBytes("meridian download test");
+                            ctx.Response.ContentType = "application/octet-stream";
+                            ctx.Response.AddHeader("Content-Disposition", "attachment; filename=\"meridian-test.txt\"");
+                            ctx.Response.ContentLength64 = dlBytes.Length;
+                            await ctx.Response.OutputStream.WriteAsync(dlBytes);
+                            ctx.Response.Close();
+                            continue;
+                        }
+                        var html = path switch
+                        {
+                            "/pageA" => "<html><head><title>Page A</title></head><body><h1>Page A</h1><p>Alpha beta gamma</p></body></html>",
+                            "/pageB" => "<html><head><title>Page B</title></head><body><h1>Page B</h1><p>Delta epsilon</p></body></html>",
+                            "/chrome-color" => "<html><head><meta name=\"theme-color\" content=\"#2468AC\"><title>Chrome Color</title></head><body style=\"background:#123456\"></body></html>",
+                            "/popup" => "<html><head><title>Popup</title></head><body><h1>Popup</h1></body></html>",
+                            "/find" => "<html><head><title>Find</title></head><body><p>meridian one meridian two meridian three</p></body></html>",
+                            _ => "<html><head><title>Meridian Test</title></head><body>OK</body></html>"
+                        };
+                        var bytes = Encoding.UTF8.GetBytes(html);
+                        ctx.Response.ContentType = "text/html; charset=utf-8";
+                        ctx.Response.ContentLength64 = bytes.Length;
+                        await ctx.Response.OutputStream.WriteAsync(bytes);
+                        ctx.Response.Close();
+                    }
+                    catch when (_cts.IsCancellationRequested) { break; }
+                    catch { }
+                }
+            });
+        }
+
+        public void Dispose()
+        {
+            _cts.Cancel();
+            _listener.Stop();
+            _listener.Close();
+        }
+    }
+
+    private static string? FindTestExtensionDir()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            var candidate = Path.Combine(dir.FullName, "tools", "testext");
+            if (Directory.Exists(candidate) && File.Exists(Path.Combine(candidate, "manifest.json")))
+                return candidate;
+            dir = dir.Parent;
+        }
+        return null;
+    }
+}

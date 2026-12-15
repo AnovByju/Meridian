@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="Meridian.Shell.SettingsWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Settings">
+    <Grid x:Name="SettingsRoot" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" Padding="16,12,16,8" ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="220" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Meridian Settings" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <TextBox x:Name="SettingsSearchBox" Grid.Column="1" PlaceholderText="Search settings..." TextChanged="OnSearchChanged" />
+        </Grid>
+
+        <StackPanel x:Name="PaneTabsPanel" Grid.Row="1" Orientation="Horizontal" Spacing="4" Padding="14,4,14,10" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+            <Button Tag="General" Click="OnPaneTabClick" Content="General" />
+            <Button Tag="Appearance" Click="OnPaneTabClick" Content="Appearance" />
+            <Button Tag="Tabs" Click="OnPaneTabClick" Content="Tabs" />
+            <Button Tag="Search" Click="OnPaneTabClick" Content="Search" />
+            <Button Tag="Privacy" Click="OnPaneTabClick" Content="Privacy" />
+            <Button Tag="Websites" Click="OnPaneTabClick" Content="Websites" />
+            <Button Tag="Extensions" Click="OnPaneTabClick" Content="Extensions" />
+            <Button Tag="Advanced" Click="OnPaneTabClick" Content="Advanced" />
+            <Button Tag="About" Click="OnPaneTabClick" Content="About" />
+        </StackPanel>
+
+        <ScrollViewer Grid.Row="2" Padding="24,18">
+            <StackPanel x:Name="PaneContentHost" Spacing="14" MaxWidth="640" HorizontalAlignment="Left">
+                <!-- Populated dynamically per pane -->
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</Window>

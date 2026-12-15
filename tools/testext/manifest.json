@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "Meridian Test Extension",
+  "version": "1.0.0",
+  "description": "Marks the page title on loopback test pages.",
+  "action": {
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": ["http://127.0.0.1/*", "http://localhost/*"],
+      "js": ["content.js"],
+      "run_at": "document_end"
+    }
+  ]
+}

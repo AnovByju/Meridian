@@ -1,0 +1,308 @@
+using System.Runtime.InteropServices.WindowsRuntime;
+using Meridian.Core.Engine;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.Web.WebView2.Core;
+using Windows.Storage.Streams;
+
+namespace Meridian.Shell.Engine;
+
+public sealed class WebView2EngineFactory : IEngineFactory
+{
+    public const string Id = "webview2";
+    private static readonly SemaphoreSlim EnvGate = new(1, 1);
+    private static CoreWebView2Environment? _sharedEnv;
+    private static string? _sharedEnvFolder;
+
+    public string EngineId => Id;
+
+    public EngineCapabilities Capabilities =>
+        EngineCapabilities.ScriptInjection |
+        EngineCapabilities.PreviewCapture |
+        EngineCapabilities.RequestFiltering |
+        EngineCapabilities.PerProfileIsolation |
+        EngineCapabilities.PrivateMode |
+        EngineCapabilities.DevTools |
+        EngineCapabilities.MediaMute |
+        EngineCapabilities.Printing;
+
+    public bool IsAvailable(out string? reason)
+    {
+        try
+        {
+            var ver = CoreWebView2Environment.GetAvailableBrowserVersionString();
+            if (!string.IsNullOrEmpty(ver))
+            {
+                reason = null;
+                return true;
+            }
+        }
+        catch (Exception ex)
+        {
+            reason = ex.Message;
+            return false;
+        }
+        reason = "WebView2 runtime not found.";
+        return false;
+    }
+
+    public static bool ExtensionsEnvironmentEnabled { get; private set; }
+    public static string LastExtensionInitError { get; private set; } = "";
+
+    public static async Task<CoreWebView2Environment> GetSharedEnvironmentAsync(string? userDataFolder, CancellationToken ct)
+    {
+        await EnvGate.WaitAsync(ct);
+        try
+        {
+            if (_sharedEnv is not null && string.Equals(_sharedEnvFolder, userDataFolder, StringComparison.OrdinalIgnoreCase))
+                return _sharedEnv;
+
+            var envOptions = new CoreWebView2EnvironmentOptions { AreBrowserExtensionsEnabled = true };
+            try
+            {
+                _sharedEnv = await CoreWebView2Environment.CreateWithOptionsAsync(null, userDataFolder, envOptions);
+                ExtensionsEnvironmentEnabled = true;
+                LastExtensionInitError = "";
+                _sharedEnvFolder = userDataFolder;
+            }
+            catch (Exception ex)
+            {
+                LastExtensionInitError = $"HRESULT 0x{ex.HResult:X8}: {ex.Message}";
+                Diagnostics.Log("WARN", $"WebView2 extensions init failed ({LastExtensionInitError}); retrying with dedicated folder.");
+                var dedicated = string.IsNullOrWhiteSpace(userDataFolder)
+                    ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Meridian", "ext_udf")
+                    : userDataFolder + "_ext";
+                _sharedEnv = await CoreWebView2Environment.CreateWithOptionsAsync(null, dedicated, envOptions);
+                ExtensionsEnvironmentEnabled = true;
+                _sharedEnvFolder = dedicated;
+            }
+            return _sharedEnv;
+        }
+        finally
+        {
+            EnvGate.Release();
+        }
+    }
+
+    public async Task<IBrowserTabEngine> CreateAsync(TabEngineOptions options, CancellationToken ct = default)
+    {
+        var engine = new WebView2TabEngine();
+        await engine.InitializeAsync(options, ct);
+        return engine;
+    }
+}
+
+public sealed class WebView2TabEngine : IBrowserTabEngine
+{
+    private readonly WebView2 _webView = new();
+    private CoreWebView2? _core;
+    private TabState _state = TabState.Empty;
+
+    public string EngineId => WebView2EngineFactory.Id;
+    internal CoreWebView2Profile? Profile => _core?.Profile;
+    public EngineCapabilities Capabilities => new WebView2EngineFactory().Capabilities;
+    public TabState State => _state;
+    public object Surface => _webView;
+
+    public event EventHandler<TabStateChangedEventArgs>? StateChanged;
+    public event EventHandler<NavigationStartingEventArgs>? NavigationStarting;
+    public event EventHandler<LoadCompletedEventArgs>? LoadCompleted;
+    public event EventHandler<NewWindowRequestedEventArgs>? NewWindowRequested;
+    public event EventHandler<DownloadRequestedEventArgs>? DownloadRequested;
+    public event EventHandler<PermissionRequestedEventArgs>? PermissionRequested;
+    public event EventHandler<string>? WebMessageReceived;
+    public event EventHandler<bool>? FullScreenChanged;
+    public bool IsFullScreen => _core?.ContainsFullScreenElement ?? false;
+    public Task<string> CallDevToolsProtocolAsync(string method, string parametersJson) =>
+        _core is null ? Task.FromResult("") : _core.CallDevToolsProtocolMethodAsync(method, parametersJson).AsTask();
+
+    public async Task InitializeAsync(TabEngineOptions options, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        var userDataFolder = options.Kind == ProfileKind.Private ? null : options.UserDataFolder;
+        var env = await WebView2EngineFactory.GetSharedEnvironmentAsync(userDataFolder, ct);
+        await _webView.EnsureCoreWebView2Async(env);
+        _core = _webView.CoreWebView2;
+        _core.ContainsFullScreenElementChanged += (_, _) =>
+            FullScreenChanged?.Invoke(this, _core.ContainsFullScreenElement);
+        _core.SetVirtualHostNameToFolderMapping(
+            "meridian.backgrounds",
+            StartPageManager.BackgroundsDir,
+            CoreWebView2HostResourceAccessKind.Allow);
+
+        if (!string.IsNullOrEmpty(options.UserAgent))
+            _core.Settings.UserAgent = options.UserAgent;
+
+        _core.Profile.PreferredTrackingPreventionLevel = CoreWebView2TrackingPreventionLevel.Balanced;
+
+        _core.NavigationStarting += (_, e) =>
+        {
+            if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri)) return;
+            var args = new NavigationStartingEventArgs(uri, e.IsUserInitiated);
+            NavigationStarting?.Invoke(this, args);
+            e.Cancel = args.Cancel;
+            UpdateState(_state with { IsLoading = !args.Cancel });
+        };
+
+        _core.NavigationCompleted += (_, e) =>
+        {
+            var uri = Uri.TryCreate(_core.Source, UriKind.Absolute, out var u) ? u : null;
+            UpdateState(_state with
+            {
+                Uri = uri,
+                Title = _core.DocumentTitle,
+                CanGoBack = _core.CanGoBack,
+                CanGoForward = _core.CanGoForward,
+                IsLoading = false
+            });
+            if (uri is not null)
+                LoadCompleted?.Invoke(this, new LoadCompletedEventArgs(uri, _core.DocumentTitle, e.IsSuccess));
+        };
+
+        _core.DocumentTitleChanged += (_, _) =>
+            UpdateState(_state with { Title = _core.DocumentTitle });
+
+        _core.FaviconChanged += (_, _) =>
+        {
+            var fav = Uri.TryCreate(_core.FaviconUri, UriKind.Absolute, out var f) ? f : null;
+            UpdateState(_state with { FaviconUri = fav });
+        };
+
+        _core.HistoryChanged += (_, _) =>
+            UpdateState(_state with { CanGoBack = _core.CanGoBack, CanGoForward = _core.CanGoForward });
+
+        _core.IsMutedChanged += (_, _) =>
+            UpdateState(_state with { IsMuted = _core.IsMuted });
+
+        _core.IsDocumentPlayingAudioChanged += (_, _) =>
+            UpdateState(_state with { IsAudible = _core.IsDocumentPlayingAudio });
+
+        _core.ProcessFailed += (_, e) =>
+            Diagnostics.Log("WebView2.ProcessFailed", $"Kind={e.ProcessFailedKind} Reason={e.Reason} ExitCode={e.ExitCode}");
+
+        _core.NewWindowRequested += (_, e) =>
+        {
+            if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri)) return;
+            var args = new NewWindowRequestedEventArgs(uri, NewWindowDisposition.ForegroundTab);
+            NewWindowRequested?.Invoke(this, args);
+            e.Handled = args.Handled;
+        };
+
+        _core.DownloadStarting += (_, e) =>
+        {
+            if (!Uri.TryCreate(e.DownloadOperation.Uri, UriKind.Absolute, out var uri)) return;
+            var args = new DownloadRequestedEventArgs(uri, Path.GetFileName(e.ResultFilePath));
+            DownloadRequested?.Invoke(this, args);
+            e.Cancel = args.Cancel;
+            if (!string.IsNullOrEmpty(args.ResultPath))
+                e.ResultFilePath = args.ResultPath;
+        };
+
+        _core.PermissionRequested += (_, e) =>
+        {
+            var kind = e.PermissionKind switch
+            {
+                CoreWebView2PermissionKind.Camera => PermissionKind.Camera,
+                CoreWebView2PermissionKind.Microphone => PermissionKind.Microphone,
+                CoreWebView2PermissionKind.Geolocation => PermissionKind.Geolocation,
+                CoreWebView2PermissionKind.Notifications => PermissionKind.Notifications,
+                CoreWebView2PermissionKind.ClipboardRead => PermissionKind.Clipboard,
+                _ => PermissionKind.Other
+            };
+            var args = new PermissionRequestedEventArgs(e.Uri, kind);
+            PermissionRequested?.Invoke(this, args);
+            e.State = args.Decision switch
+            {
+                PermissionDecision.Allow => CoreWebView2PermissionState.Allow,
+                PermissionDecision.Deny => CoreWebView2PermissionState.Deny,
+                _ => CoreWebView2PermissionState.Default
+            };
+        };
+
+        _core.WebMessageReceived += (_, e) =>
+            WebMessageReceived?.Invoke(this, e.TryGetWebMessageAsString());
+
+        if (options.InitialUri is not null)
+            await NavigateAsync(options.InitialUri, ct);
+    }
+
+    public Task NavigateAsync(Uri uri, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        _core?.Navigate(uri.AbsoluteUri);
+        return Task.CompletedTask;
+    }
+
+    public void GoBack() => _core?.GoBack();
+    public void GoForward() => _core?.GoForward();
+
+    public void Reload(bool bypassCache = false)
+    {
+        if (bypassCache)
+            _core?.ExecuteScriptAsync("location.reload(true)");
+        else
+            _core?.Reload();
+    }
+
+    public void Stop() => _core?.Stop();
+
+    public async Task<string> ExecuteScriptAsync(string script, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (_core is null) return "null";
+        return await _core.ExecuteScriptAsync(script);
+    }
+
+    public async Task<byte[]> CapturePreviewAsync(CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (_core is null) return [];
+        using var stream = new InMemoryRandomAccessStream();
+        await _core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, stream);
+        var bytes = new byte[stream.Size];
+        await stream.ReadAsync(bytes.AsBuffer(), (uint)stream.Size, InputStreamOptions.None);
+        return bytes;
+    }
+
+    public Task SetMutedAsync(bool muted, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (_core is not null) _core.IsMuted = muted;
+        return Task.CompletedTask;
+    }
+
+    public async Task<bool> TrySuspendAsync(CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (_core is null) return false;
+        try
+        {
+            return await _core.TrySuspendAsync();
+        }
+        catch (System.Runtime.InteropServices.COMException)
+        {
+            await Task.Delay(250, ct);
+            try { return await _core.TrySuspendAsync(); }
+            catch { return false; }
+        }
+    }
+
+    public void SetBackgroundMemoryMode(bool low)
+    {
+        if (_core is null) return;
+        _core.MemoryUsageTargetLevel = low
+            ? CoreWebView2MemoryUsageTargetLevel.Low
+            : CoreWebView2MemoryUsageTargetLevel.Normal;
+    }
+
+    private void UpdateState(TabState next)
+    {
+        _state = next;
+        StateChanged?.Invoke(this, new TabStateChangedEventArgs(next));
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        _webView.Close();
+        return ValueTask.CompletedTask;
+    }
+}

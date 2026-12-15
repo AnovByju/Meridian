@@ -1,0 +1,55 @@
+<!doctype html>
+<html>
+<body>
+<canvas id="source" width="1920" height="1080"></canvas>
+<div id="toolbar"></div>
+<pre id="metrics"></pre>
+<script>
+const source=document.getElementById("source");
+const context=source.getContext("2d");
+const gradient=context.createLinearGradient(0,0,1920,1080);
+gradient.addColorStop(0,"#ff375f");
+gradient.addColorStop(.35,"#0a84ff");
+gradient.addColorStop(.7,"#30d158");
+gradient.addColorStop(1,"#ffd60a");
+context.fillStyle=gradient;
+context.fillRect(0,0,1920,1080);
+context.fillStyle="rgba(255,255,255,.55)";
+context.fillRect(0,0,1920,150);
+const toolbar=document.getElementById("toolbar");
+toolbar.style.cssText="position:fixed;top:0;left:0;right:0;height:42px;background:rgba(255,255,255,.58);backdrop-filter:blur(18px) saturate(140%);border-bottom:1px solid rgba(255,255,255,.8);";
+const frameTimes=[];
+let frames=0,last=performance.now();
+function tick(now){
+ if(frames>0) frameTimes.push(now-last);
+ last=now;
+ toolbar.style.transform=`translateY(${Math.sin(now/800)*.2}px)`;
+ frames++;
+ if(frames<300) requestAnimationFrame(tick);
+ else finish();
+}
+function percentile(values,p){
+ const sorted=[...values].sort((a,b)=>a-b);
+ return sorted[Math.max(0,Math.ceil(sorted.length*p)-1)]||0;
+}
+function finish(){
+ const top=context.getImageData(0,0,1920,42).data;
+ let sum=0;
+ for(let i=0;i<top.length;i+=4) sum+=top[i]+top[i+1]+top[i+2];
+ const topMean=sum/(top.length/4)/3;
+ window.__metrics={
+  spike:"S4",
+  frameAvgMs:frameTimes.reduce((a,b)=>a+b,0)/frameTimes.length,
+  frameP95Ms:percentile(frameTimes,.95),
+  frameCount:frameTimes.length,
+  topStripMeanRgb:topMean,
+  toolbarBlurPx:18,
+  toolbarSaturationPercent:140,
+  visualLook:"top-edge color extension with 18px blur and 140% saturation"
+ };
+ document.getElementById("metrics").textContent=JSON.stringify(window.__metrics,null,2);
+}
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
