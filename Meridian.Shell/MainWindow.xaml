@@ -257,6 +257,8 @@
                                     <MenuFlyout x:Name="VaultProjectMenu" Opening="OnVaultProjectMenuOpening" />
                                 </Button.Flyout>
                             </Button>
+                            <Button x:Name="DownloadsCustomizeToolbarButton" Content="Customize Toolbar…"
+                                    Click="OnCustomizeToolbarClick" FontSize="12" Padding="9,4" CornerRadius="8" HorizontalAlignment="Right" />
                             <TextBlock x:Name="DownloadsEmptyText" Text="No downloads yet." Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="12" Margin="5,5,5,8" Visibility="Collapsed" />
                             <ListView x:Name="DownloadsList" MaxHeight="260" Padding="0" Background="Transparent"
                                       SelectionMode="None" ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
@@ -306,7 +308,8 @@
                     <MenuFlyout x:Name="ShareFlyout">
                         <MenuFlyoutItem Text="Copy Link" Click="OnShareCopyLinkClick" />
                         <MenuFlyoutSeparator />
-                        <MenuFlyoutItem x:Name="SaveDraftMenuItem" Text="Save draft…" Click="OnSavePointClick" />
+                        <MenuFlyoutItem x:Name="SaveDraftMenuItem" Text="Save draft" Click="OnSavePointClick" />
+                        <MenuFlyoutItem Text="Choose draft fields…" Click="OnChooseSavePointFieldsClick" />
                         <MenuFlyoutItem x:Name="RestoreDraftMenuItem" Text="Restore saved draft…" Click="OnRestorePointClick" />
                         <MenuFlyoutSeparator />
                         <MenuFlyoutItem Text="Add Bookmark" Click="OnShareAddBookmarkClick" />
@@ -522,6 +525,8 @@
         </Border>
 
         <InfoBar x:Name="StartupWarningBar" Grid.Row="4" VerticalAlignment="Top" IsOpen="False" Severity="Warning" Title="Data Recovery" />
+        <InfoBar x:Name="SavePointBanner" Grid.Row="4" VerticalAlignment="Top" HorizontalAlignment="Center"
+                 MaxWidth="450" IsOpen="False" Severity="Success" Title="Draft saved" />
         <InfoBar x:Name="StoreBanner" Grid.Row="4" VerticalAlignment="Top" IsOpen="False" Severity="Informational" Title="Chrome Web Store Extension" Message="Install this extension directly in Meridian.">
             <InfoBar.ActionButton>
                 <Button Content="Add to Meridian" Click="OnStoreBannerInstallClick" />

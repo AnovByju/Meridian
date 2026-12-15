@@ -698,6 +698,13 @@ internal static class SelfTestRunner
             Record("SavePointLinksAreInShare", window.VerifySavePointEntryForTest());
             var draftStore = new SavePointStore(window.Store.RootDir);
             var selectedDraft = draftFields.Where(f => f.Label == "Experience").ToArray();
+            var changedDraft = draftFields.Select(f => f with { Value = "Updated fixture text" }).ToArray();
+            var quickSave = MainWindow.MergeQuickSave(selectedDraft, changedDraft);
+            var unavailableQuickSave = MainWindow.MergeQuickSave(selectedDraft, []);
+            Record("SavePointQuickSaveUpdatesOnlyPreviouslyChosenFields", quickSave.Changed &&
+                quickSave.Fields.Length == 1 && quickSave.Fields[0].Label == "Experience" &&
+                quickSave.Fields[0].Value == "Updated fixture text" && !unavailableQuickSave.Changed &&
+                unavailableQuickSave.Fields.SequenceEqual(selectedDraft));
             await draftStore.WriteAsync(draftPage, selectedDraft);
             var ciphertext = await File.ReadAllBytesAsync(Directory.GetFiles(
                 Path.Combine(window.Store.RootDir, "save-points"), "*.draft").Single());
@@ -1191,6 +1198,7 @@ internal static class SelfTestRunner
                 MainWindow.AddressMenuWidth(760, 1200) == 792 && MainWindow.AddressMenuWidth(420, 430) == 414 && MainWindow.AddressMenuWidth(300, 430, 160) == 304);
 
             Record("ToolbarRightClickOffersCustomization", window.ToolbarRightClickOffersCustomizationForTest);
+            Record("ToolbarDividersFollowVisibleActionsAfterCustomization", window.VerifyToolbarDividersForTest());
             var toolbar = window.VerifyToolbarCustomizationForTest();
             Record("ToolbarCustomizationNormalizesLayout", toolbar.Model);
             Record("ToolbarCustomizationAppliesWithoutHidingCoreControls", toolbar.Applied);

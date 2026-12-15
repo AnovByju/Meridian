@@ -11,12 +11,14 @@ public sealed partial class MainWindow
     private bool _savePointOpen;
 
     private async void OnSavePointClick(object sender, RoutedEventArgs e) => await ManageSavePointAsync(save: true);
+    private async void OnChooseSavePointFieldsClick(object sender, RoutedEventArgs e) =>
+        await ManageSavePointAsync(save: true, chooseFields: true);
     private async void OnRestorePointClick(object sender, RoutedEventArgs e) => await ManageSavePointAsync(save: false);
 
     internal bool VerifySavePointEntryForTest() =>
         ShareFlyout.Items.Contains(SaveDraftMenuItem) && ShareFlyout.Items.Contains(RestoreDraftMenuItem);
 
-    private async Task ManageSavePointAsync(bool save)
+    private async Task ManageSavePointAsync(bool save, bool chooseFields = false)
     {
         if (_savePointOpen || RootGrid.XamlRoot is not { } root) return;
         _savePointOpen = true;
@@ -34,6 +36,17 @@ public sealed partial class MainWindow
             if (!IsCurrentSavePointPage(tab, page)) return;
             var fields = save ? await CaptureSavePointAsync(tab.Engine, page) : saved?.Fields ?? [];
             if (!IsCurrentSavePointPage(tab, page)) return;
+            if (save && !chooseFields && saved is not null)
+            {
+                var (updated, changed) = MergeQuickSave(saved.Fields, fields);
+                if (changed)
+                {
+                    await store.WriteAsync(page, updated);
+                    ShowSavePointBanner("Draft saved", "Updated your chosen fields on this PC.");
+                }
+                else ShowSavePointBanner("Draft unchanged", "No new text was found in your chosen fields.");
+                return;
+            }
             if (fields.Length == 0)
             {
                 await SavePointNoticeAsync(root, "Save Point", save
@@ -90,7 +103,7 @@ public sealed partial class MainWindow
             if (save)
             {
                 await store.WriteAsync(page, selected);
-                await SavePointNoticeAsync(root, "Draft saved", "Available on this page from Share → Restore saved draft.");
+                ShowSavePointBanner("Draft saved", "Next time, Save draft updates these fields in one click.");
             }
             else
             {
@@ -107,6 +120,26 @@ public sealed partial class MainWindow
             await SavePointNoticeAsync(root, "Save Point", "Meridian couldn’t complete this draft operation.");
         }
         finally { _savePointOpen = false; }
+    }
+
+    internal static (SavePointField[] Fields, bool Changed) MergeQuickSave(
+        SavePointField[] saved, SavePointField[] current)
+    {
+        var eligible = current.Where(SavePoint.Valid).DistinctBy(field => field.Key).ToDictionary(field => field.Key);
+        var merged = saved.Select(field => eligible.GetValueOrDefault(field.Key) ?? field).ToArray();
+        return (merged, !merged.SequenceEqual(saved));
+    }
+
+    private int _savePointBannerVersion;
+
+    private async void ShowSavePointBanner(string title, string message)
+    {
+        var version = ++_savePointBannerVersion;
+        SavePointBanner.Title = title;
+        SavePointBanner.Message = message;
+        SavePointBanner.IsOpen = true;
+        await Task.Delay(3500);
+        if (version == _savePointBannerVersion) SavePointBanner.IsOpen = false;
     }
 
     private bool IsCurrentSavePointPage(BrowserTab tab, Uri page) =>

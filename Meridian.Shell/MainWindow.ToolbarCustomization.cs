@@ -10,6 +10,7 @@ public sealed partial class MainWindow
 {
     private ToolbarLayout _toolbarLayout = ToolbarLayout.Default;
     private bool _toolbarEditorOpen;
+    private readonly List<Border> _toolbarDividers = [];
 
     private void InitializeToolbarCustomization()
     {
@@ -118,7 +119,11 @@ public sealed partial class MainWindow
         leading.Items[0] is MenuFlyoutItem { Text: "Customize Toolbar…" } &&
         trailing.Items[0] is MenuFlyoutItem { Text: "Customize Toolbar…" };
 
-    private void OnCustomizeToolbarClick(object sender, RoutedEventArgs e) => ShowToolbarCustomization();
+    private void OnCustomizeToolbarClick(object sender, RoutedEventArgs e)
+    {
+        DownloadsFlyout.Hide();
+        ShowToolbarCustomization();
+    }
 
     internal async void ShowToolbarCustomization()
     {
@@ -239,6 +244,7 @@ public sealed partial class MainWindow
 
     private void ApplyToolbarCustomization()
     {
+        foreach (var divider in _toolbarDividers) RightToolbarItems.Children.Remove(divider);
         var desired = new List<FrameworkElement>();
         foreach (var id in _toolbarLayout.Order)
             desired.Add(id == "overview" ? ToolbarTabGroup : OptionalToolbarButton(id));
@@ -249,6 +255,23 @@ public sealed partial class MainWindow
             if (current == index) continue;
             if (current >= 0) RightToolbarItems.Children.RemoveAt(current);
             RightToolbarItems.Children.Insert(index, control);
+        }
+        for (var index = 1; index < desired.Count; index++)
+        {
+            while (_toolbarDividers.Count < index)
+            {
+                var divider = new Border
+                {
+                    Width = 1, Height = 18, VerticalAlignment = VerticalAlignment.Center,
+                    Opacity = .25, IsHitTestVisible = false, Visibility = Visibility.Collapsed
+                };
+                divider.SetBinding(Border.BackgroundProperty, new Microsoft.UI.Xaml.Data.Binding
+                {
+                    Source = NewTabOverviewDivider, Path = new PropertyPath(nameof(Border.Background))
+                });
+                _toolbarDividers.Add(divider);
+            }
+            RightToolbarItems.Children.Insert(index * 2 - 1, _toolbarDividers[index - 1]);
         }
         UpdateToolbarCustomizationVisibility();
     }
@@ -265,16 +288,56 @@ public sealed partial class MainWindow
         const double sidebarWidth = 49;
         var sidebarVisible = _toolbarLayout.Allows("sidebar", false) && (width <= 0 || width >= fixedWidth + sidebarWidth);
         var capacity = width <= 0 ? ToolbarLayout.OptionalActions.Length
-            : Math.Clamp((int)((width - fixedWidth - (sidebarVisible ? sidebarWidth : 0)) / 36), 0, ToolbarLayout.OptionalActions.Length);
+            : Math.Clamp((int)((width - fixedWidth - (sidebarVisible ? sidebarWidth : 0)) / 39), 0, ToolbarLayout.OptionalActions.Length);
         SidebarPill.Visibility = sidebarVisible ? Visibility.Visible : Visibility.Collapsed;
         var shown = 0;
         var hasDownloads = Store.Downloads.Count > 0;
         foreach (var id in _toolbarLayout.Order)
             OptionalToolbarButton(id).Visibility = _toolbarLayout.Allows(id, hasDownloads) && shown++ < capacity
                 ? Visibility.Visible : Visibility.Collapsed;
+        var leftActionVisible = false;
+        Border? pendingDivider = null;
+        foreach (var child in RightToolbarItems.Children)
+        {
+            if (child is Border border)
+            {
+                pendingDivider = border;
+                continue;
+            }
+            var visible = child.Visibility == Visibility.Visible;
+            if (pendingDivider is not null)
+                pendingDivider.Visibility = visible && leftActionVisible ? Visibility.Visible : Visibility.Collapsed;
+            pendingDivider = null;
+            leftActionVisible |= visible;
+        }
         NewTabOverviewDivider.Visibility = TabOverviewButton.Visibility;
         NewTabButton.CornerRadius = TabOverviewButton.Visibility == Visibility.Visible
             ? new CornerRadius(15, 0, 0, 15) : new CornerRadius(17);
+    }
+
+    internal bool VerifyToolbarDividersForTest()
+    {
+        var original = _toolbarLayout;
+        try
+        {
+            _toolbarLayout = new ToolbarLayout(["downloads", "pip", "overview", "share"], ["pip"], "always");
+            ApplyToolbarCustomization();
+            var originalCount = RightToolbarItems.Children.Count(child => child is not Border && child.Visibility == Visibility.Visible);
+            var visible = _toolbarDividers.Where(divider => divider.Visibility == Visibility.Visible).ToArray();
+            var grouped = NewTabOverviewDivider.Visibility == TabOverviewButton.Visibility &&
+                originalCount >= 2 && visible.Length == originalCount - 1 &&
+                visible.All(divider => !divider.IsHitTestVisible && divider.Width == 1 && divider.Background is not null) &&
+                DownloadsCustomizeToolbarButton.IsEnabled;
+            _toolbarLayout = new ToolbarLayout(["pip", "share", "overview", "downloads"], ["share", "pip", "overview"], "hidden");
+            ApplyToolbarCustomization();
+            return grouped && _toolbarDividers.All(divider => divider.Visibility == Visibility.Collapsed) &&
+                NewTabOverviewDivider.Visibility == Visibility.Collapsed;
+        }
+        finally
+        {
+            _toolbarLayout = original;
+            ApplyToolbarCustomization();
+        }
     }
 
     internal (bool Model, bool Applied, bool Reset, bool Persisted) VerifyToolbarCustomizationForTest()
