@@ -258,9 +258,32 @@ public sealed class WebView2TabEngine : IBrowserTabEngine
         if (_core is null) return [];
         using var stream = new InMemoryRandomAccessStream();
         await _core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, stream);
-        var bytes = new byte[stream.Size];
-        await stream.ReadAsync(bytes.AsBuffer(), (uint)stream.Size, InputStreamOptions.None);
-        return bytes;
+        stream.Seek(0);
+        var length = checked((uint)stream.Size);
+        if (length == 0) return [];
+        using var reader = new DataReader(stream);
+        var read = await reader.LoadAsync(length);
+        return read == length ? ReadPreview(reader, read) : [];
+
+        static byte[] ReadPreview(DataReader reader, uint length)
+        {
+            var bytes = new byte[length];
+            reader.ReadBytes(bytes);
+            return bytes;
+        }
+    }
+
+    internal void SetPreferredColorScheme(bool? dark)
+    {
+        if (_core is null) return;
+        var scheme = dark switch
+        {
+            true => CoreWebView2PreferredColorScheme.Dark,
+            false => CoreWebView2PreferredColorScheme.Light,
+            null => CoreWebView2PreferredColorScheme.Auto
+        };
+        if (_core.Profile.PreferredColorScheme != scheme)
+            _core.Profile.PreferredColorScheme = scheme;
     }
 
     public Task SetMutedAsync(bool muted, CancellationToken ct = default)

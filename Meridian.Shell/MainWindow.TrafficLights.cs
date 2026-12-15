@@ -39,7 +39,8 @@ public sealed partial class MainWindow
     internal void InitTrafficLights()
     {
         ApplyWindowButtonStyle();
-        ApplyRoundedWindowCorners();
+        AppWindow.Changed += (_, _) => UpdateRoundedWindowOutline();
+        Closed += (_, _) => _captionHoverTimer?.Stop();
         Activated += (_, args) =>
         {
             _isWindowActive = args.WindowActivationState != WindowActivationState.Deactivated;
@@ -66,8 +67,19 @@ public sealed partial class MainWindow
             sizeof(int));
         if (result < 0)
             Diagnostics.Log("WARN", $"Could not set rounded window corners (HRESULT 0x{result:X8}).");
-        Closed += (_, _) => _captionHoverTimer?.Stop();
     }
+
+    private void UpdateRoundedWindowOutline()
+    {
+        RoundedWindowOutline.Visibility = !_isHighContrast && !_isFullScreen &&
+            AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Restored }
+                ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    internal bool WindowChromeMatchesReferenceForTest =>
+        CloseTrafficLight.Width == 14 && MinTrafficLight.Width == 14 && MaxTrafficLight.Width == 14 &&
+        TrafficLightsOverlay.Spacing == 8 && RoundedWindowOutline.CornerRadius.TopLeft == 13 &&
+        !RoundedWindowOutline.IsHitTestVisible;
 
     internal void SetWindowButtonsStyle(string style)
     {
@@ -124,6 +136,8 @@ public sealed partial class MainWindow
             tb.ButtonInactiveForegroundColor = null;
             tb.ButtonInactiveBackgroundColor = null;
         }
+        ApplyRoundedWindowCorners();
+        UpdateRoundedWindowOutline();
     }
 
     private void UpdateTrafficLightColors()
@@ -195,6 +209,7 @@ public sealed partial class MainWindow
         _isFullScreen = true;
         _fullScreenToolbarVisible = false;
         AppWindow.SetPresenter(AppWindowPresenterKind.FullScreen);
+        UpdateRoundedWindowOutline();
         ApplyFullScreenChromeVisibility(showToolbar: false);
     }
 
@@ -216,7 +231,7 @@ public sealed partial class MainWindow
     {
         if (!_isFullScreen)
         {
-            RootGrid.RowDefinitions[0].Height = new GridLength(44);
+            RootGrid.RowDefinitions[0].Height = new GridLength(52);
             ToolbarGlassSurface.Visibility = Visibility.Visible;
             TitleBarGrid.Visibility = Visibility.Visible;
             return;
@@ -224,7 +239,7 @@ public sealed partial class MainWindow
 
         if (showToolbar)
         {
-            RootGrid.RowDefinitions[0].Height = new GridLength(44);
+            RootGrid.RowDefinitions[0].Height = new GridLength(52);
             ToolbarGlassSurface.Visibility = Visibility.Visible;
             TitleBarGrid.Visibility = Visibility.Visible;
             UpdateTabStripVisibility();

@@ -59,6 +59,7 @@ internal static class SelfTestRunner
             Record("ToolbarButtonsAvoidAcrylicFill", window.ToolbarButtonsAvoidAcrylicFill);
             Record("TabBrushesAvoidAcrylic", window.TabBrushesAvoidAcrylic);
             Record("NavigationButtonsUseChevrons", window.NavigationButtonsUseChevrons);
+            Record("RoundedFrameAndTrafficLightGeometry", window.WindowChromeMatchesReferenceForTest);
             Record("StartPageAddressUsesPlaceholder", window.FocusStartPageAddressForTest());
             window.FocusAddressBarForTest();
             await Task.Delay(50);
@@ -131,19 +132,15 @@ internal static class SelfTestRunner
             await Task.Delay(300);
 
             var startBody = await tab1.Engine.ExecuteScriptAsync("document.body.innerHTML");
-            var startHead = await tab1.Engine.ExecuteScriptAsync("document.head.innerHTML");
             var startIcon = await tab1.Engine.ExecuteScriptAsync(
                 "document.querySelector('link[rel=icon]')?.href || ''");
             Record("StartPageLogo",
                 startBody.Contains("meridian-mark") && startBody.Contains("logo-1024.png"),
                 "Start Page logo");
-            Record("StartPageUsesLiquidGlass",
-                startHead.Contains("#editBtn{") &&
-                startHead.Contains("backdrop-filter:blur(24px) saturate(1.7)") &&
-                startHead.Split("backdrop-filter", StringSplitOptions.None).Length == 2 &&
-                !startHead.Contains(".glass-button") &&
-                !startBody.Contains("glass-button"),
-                "glass is limited to the Edit button");
+            var editGlass = await tab1.Engine.ExecuteScriptAsync(
+                "(() => { const button = document.getElementById('editBtn'); const panel = document.getElementById('editPopover'); return !!button && !!panel && button.textContent.trim() === 'Edit' && getComputedStyle(button).backdropFilter.includes('blur(') && getComputedStyle(panel).backdropFilter.includes('blur(') && parseFloat(getComputedStyle(panel).borderTopLeftRadius) >= 20 && getComputedStyle(document.body).backdropFilter === 'none'; })()");
+            Record("StartPageUsesLiquidGlass", editGlass == "true",
+                "the labeled Edit button and rounded popover use glass without blurring the page");
             Record("MeridianPageTabIcon",
                 startIcon.Contains("logo-1024.png"),
                 "Meridian page favicon");
@@ -227,6 +224,9 @@ internal static class SelfTestRunner
                 "host persisted section reorder");
             await Task.Delay(1000);
 
+            await tab1.Engine.ExecuteScriptAsync(
+                "(() => { const toggle = document.getElementById('backgroundToggle'); toggle.checked = true; toggle.dispatchEvent(new Event('change', { bubbles: true })); })()");
+            await WaitUntilAsync(() => window.Store.GetBoolSetting("startpage_bg_enabled", false), 3000);
             var backgroundBefore = window.Store.GetBoolSetting("startpage_bg_enabled", false);
             var backgroundScript = await tab1.Engine.ExecuteScriptAsync(
                 "(() => { const toggle = document.getElementById('backgroundToggle'); toggle.checked = false; toggle.dispatchEvent(new Event('change', { bubbles: true })); return {found:!!toggle,checked:toggle.checked}; })()");
@@ -235,7 +235,7 @@ internal static class SelfTestRunner
                 3000);
             Record(
                 "StartPageBackgroundFunction",
-                !window.Store.GetBoolSetting("startpage_bg_enabled", false),
+                backgroundBefore && !window.Store.GetBoolSetting("startpage_bg_enabled", false),
                 $"before={backgroundBefore}, after={window.Store.GetBoolSetting("startpage_bg_enabled", false)}, script={backgroundScript}");
             await Task.Delay(1000);
             await tab1.Engine.ExecuteScriptAsync(
@@ -260,6 +260,7 @@ internal static class SelfTestRunner
             Record("ToolbarShowsPageBackdrop", window.ToolbarShowsPageBackdrop);
             Record("ToolbarAndTabStripHaveNoDivider", window.ToolbarChromeHasNoTabDivider);
 
+            await NavigateAndWaitAsync(tab1, server.Url("/theme-aware"));
             await window.SetThemeAsync(Microsoft.UI.Xaml.ElementTheme.Dark);
             await Task.Delay(200);
             var darkBg = await tab1.Engine.ExecuteScriptAsync("getComputedStyle(document.body).backgroundColor");
@@ -269,7 +270,7 @@ internal static class SelfTestRunner
             await window.SetThemeAsync(Microsoft.UI.Xaml.ElementTheme.Light);
             await Task.Delay(200);
             var lightBg = await tab1.Engine.ExecuteScriptAsync("getComputedStyle(document.body).backgroundColor");
-            Record("ThemeSwitch", darkBg != lightBg, $"dark={darkBg}, light={lightBg}");
+            Record("ThemeSwitch", darkBg.Contains("24, 32, 40") && lightBg.Contains("241, 244, 248"), $"dark={darkBg}, light={lightBg}");
             var lightSelected = Luminance(tab1.SelectedBrush);
             var lightUnselected = Luminance(tab1.UnselectedBrush);
             var lightText = Luminance(tab1.TextBrush);
@@ -311,6 +312,7 @@ internal static class SelfTestRunner
             await WaitUntilAsync(() => tab2.Engine.State.Title == "Page A", 5000);
             Record("OpenTab", window.Tabs.Count == 2 && ReferenceEquals(window.ActiveTab, tab2));
             Record("TabStripShownWithTwoTabs", window.IsTabStripVisible);
+            Record("TabStripUsesSharedRoundedTrack", window.TabStripUsesSharedTrackForTest);
 
             window.ReorderTab(0, 1);
             Record("ReorderTabs", ReferenceEquals(window.Tabs[0], tab2) && ReferenceEquals(window.Tabs[1], tab1));
@@ -779,6 +781,7 @@ internal static class SelfTestRunner
                             "/pageA" => "<html><head><title>Page A</title></head><body><h1>Page A</h1><p>Alpha beta gamma</p></body></html>",
                             "/pageB" => "<html><head><title>Page B</title></head><body><h1>Page B</h1><p>Delta epsilon</p></body></html>",
                             "/chrome-color" => "<html><head><meta name=\"theme-color\" content=\"#2468AC\"><title>Chrome Color</title></head><body style=\"background:#123456\"></body></html>",
+                            "/theme-aware" => "<!doctype html><html><head><title>Theme aware</title><style>:root{color-scheme:light dark}body{background:#f1f4f8}@media(prefers-color-scheme:dark){body{background:#182028}}</style></head><body></body></html>",
                             "/popup" => "<html><head><title>Popup</title></head><body><h1>Popup</h1></body></html>",
                             "/find" => "<html><head><title>Find</title></head><body><p>meridian one meridian two meridian three</p></body></html>",
                             _ => "<html><head><title>Meridian Test</title></head><body>OK</body></html>"

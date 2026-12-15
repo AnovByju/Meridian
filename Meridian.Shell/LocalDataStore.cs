@@ -61,7 +61,7 @@ internal sealed class LocalDataStore
         _settings.TryGetValue(key, out var v) ? v : defaultValue;
 
     public bool GetBoolSetting(string key, bool defaultValue = true) =>
-        _settings.TryGetValue(key, out var v) ? !string.Equals(v, "false", StringComparison.OrdinalIgnoreCase) : defaultValue;
+        _settings.TryGetValue(key, out var v) ? v != "0" && !string.Equals(v, "false", StringComparison.OrdinalIgnoreCase) : defaultValue;
 
     public void SetSetting(string key, string value)
     {

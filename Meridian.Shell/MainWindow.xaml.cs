@@ -44,6 +44,7 @@ public sealed partial class MainWindow : Window
     private readonly Stack<(Uri Uri, bool IsPinned, string Title)> _closedTabs = new();
     private Brush? _defaultAddressBorderBrush;
     private bool _closingLastTab;
+    private int _toolbarTintVersion;
 
     internal bool IsToolbarTooltipOpen => ToolbarTooltipPopup.IsOpen;
     internal FrameworkElement TooltipTestTarget => BackButton;
@@ -128,6 +129,8 @@ public sealed partial class MainWindow : Window
     internal ObservableCollection<BrowserTab> Tabs { get; } = [];
     internal BrowserTab? ActiveTab => TabStrip.SelectedItem as BrowserTab;
     internal bool IsTabStripVisible => TabStrip.Visibility == Visibility.Visible;
+    internal bool TabStripUsesSharedTrackForTest => TabStripTrack.Visibility == Visibility.Visible &&
+        TabStripTrack.CornerRadius.TopLeft >= 15 && !TabStripTrack.IsHitTestVisible;
     internal bool HasTitleBarLogo => TitleBarLogo.Source is not null;
     internal bool IsTitleBarLogoVisible => TitleBarLogo.Visibility == Visibility.Visible;
     internal ElementTheme CurrentTheme => RootGrid.ActualTheme;
@@ -209,6 +212,7 @@ public sealed partial class MainWindow : Window
         };
 
         TabStrip.ItemsSource = Tabs;
+        TabStrip.Loaded += (_, _) => BindTabTrackScrolling();
         FavoritesBar.ItemsSource = Store.Bookmarks;
         DownloadsList.ItemsSource = Store.Downloads;
         HistoryList.ItemsSource = Store.SearchHistory("");
@@ -233,7 +237,7 @@ public sealed partial class MainWindow : Window
         var card = isDark ? "rgba(44,44,46,0.82)" : "rgba(255,255,255,0.84)";
         var popBg = isDark ? "rgba(38,38,40,0.92)" : "rgba(250,250,252,0.94)";
         var glassEdge = isDark ? "rgba(255,255,255,0.22)" : "rgba(255,255,255,0.72)";
-        var scrim = !bgEnabled ? "transparent" : (isDark ? "rgba(18,18,20,0.42)" : "rgba(255,255,255,0.28)");
+        var scrim = isDark ? "rgba(18,18,20,0.42)" : "rgba(255,255,255,0.28)";
 
         var fontRegular = new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", "Fonts", "Inter_18pt-Regular.ttf")).AbsoluteUri;
         var fontBold = new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", "Fonts", "Inter_18pt-Bold.ttf")).AbsoluteUri;
@@ -257,7 +261,7 @@ public sealed partial class MainWindow : Window
         sb.Append($"@font-face{{font-family:'Inter';src:url('{fontBold}');font-weight:700;}}");
         sb.Append($"body{{font-family:'Inter','Segoe UI Variable','Segoe UI',sans-serif;background:{bgColor};color:{fg};margin:0;min-height:100vh;position:relative;overflow-x:hidden;}}");
         sb.Append($"#bgLayer{{position:fixed;inset:0;background:{bgCss};z-index:0;transition:opacity 0.4s ease;}}");
-        sb.Append($"#scrim{{position:fixed;inset:0;background:{scrim};z-index:1;pointer-events:none;transition:background 0.3s ease;}}");
+        sb.Append($"#scrim{{position:fixed;inset:0;background:{scrim};opacity:{(bgEnabled ? 1 : 0)};z-index:1;pointer-events:none;transition:opacity 0.3s ease;}}");
         sb.Append(".content{position:relative;z-index:2;margin-left:12%;max-width:1000px;padding:132px 48px 96px 0;box-sizing:border-box;}");
         sb.Append(".meridian-mark{width:28px;height:28px;margin:0 0 18px 0;border-radius:50%;overflow:hidden;opacity:.88;box-shadow:0 3px 12px rgba(0,0,0,.16);}");
         sb.Append(".meridian-mark img{width:100%;height:100%;object-fit:cover;display:block;}");
@@ -301,21 +305,26 @@ public sealed partial class MainWindow : Window
         sb.Append("#editBtn:active{transform:scale(.97);}");
         sb.Append("#editBtn:focus-visible{outline:2px solid #0a84ff;outline-offset:2px;}");
         sb.Append("#editBtn.active{background:linear-gradient(145deg,rgba(255,255,255,.32),rgba(255,255,255,.06)),rgba(10,132,255,.82);color:#fff;}");
-        sb.Append($"#editPopover{{position:fixed;right:24px;bottom:64px;z-index:11;width:290px;background:{popBg};border-radius:16px;padding:14px;box-shadow:0 12px 32px rgba(0,0,0,0.24);opacity:0;transform:translateY(8px) scale(0.97);pointer-events:none;transition:opacity 0.18s ease,transform 0.18s ease;}}");
+        sb.Append($"#editPopover{{position:fixed;right:24px;bottom:64px;z-index:11;box-sizing:border-box;width:min(264px,calc(100vw - 48px));max-height:calc(100vh - 76px);overflow:auto;background:{popBg};color:{fg};border:1px solid {glassEdge};border-radius:24px;padding:9px;backdrop-filter:blur(30px) saturate(1.4);box-shadow:0 10px 30px rgba(0,0,0,.22);opacity:0;transform-origin:right bottom;transform:translateY(6px) scale(.98);pointer-events:none;transition:opacity .18s ease,transform .18s ease;}}");
         sb.Append("#editPopover.open{opacity:1;transform:translateY(0) scale(1);pointer-events:auto;}");
         sb.Append("#editPopover[aria-hidden='true']{visibility:hidden;}");
-        sb.Append(".pop-title{font-size:12px;font-weight:600;opacity:0.7;margin:4px 0 8px 0;}");
+        sb.Append(".pop-title{font-size:12px;font-weight:600;opacity:.75;margin:4px 5px 5px;}");
+        sb.Append(".bg-option{padding:9px 6px 3px;border-top:1px solid rgba(128,128,128,.24);margin-top:6px;font-size:13px;}");
+        sb.Append(".bg-option label{display:flex;align-items:center;gap:8px;cursor:pointer;}");
+        sb.Append("#editPopover input[type=checkbox]{width:15px;height:15px;margin:0;flex:none;accent-color:#0878ef;cursor:pointer;}");
+        sb.Append(".sec-icon{width:16px;text-align:center;opacity:.67;}");
+        sb.Append("@media(prefers-reduced-motion:reduce){#editPopover{transition:none;}}");
         sb.Append(".sec-row{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:8px;font-size:13px;cursor:grab;}");
         sb.Append(".sec-row:hover{background:rgba(128,128,128,0.12);}");
         sb.Append(".sec-row.dragging{opacity:0.45;}");
         sb.Append(".sec-row.drop-before{box-shadow:0 -2px #0a84ff;}");
         sb.Append(".sec-row.drop-after{box-shadow:0 2px #0a84ff;}");
         sb.Append(".drag-grip{opacity:0.55;cursor:grab;user-select:none;}");
-        sb.Append(".move-actions{display:flex;gap:2px;margin-left:auto;}");
+        sb.Append(".move-actions{display:flex;gap:2px;margin-left:auto;opacity:0;}.sec-row:hover .move-actions,.sec-row:focus-within .move-actions{opacity:1;}");
         sb.Append(".move-actions button{border:0;border-radius:6px;padding:2px 6px;color:inherit;background:rgba(128,128,128,0.14);cursor:pointer;}");
         sb.Append(".move-actions button:hover{background:rgba(128,128,128,0.28);}");
         sb.Append(".bg-row{display:flex;gap:8px;overflow-x:auto;padding:6px 0;}");
-        sb.Append(".bg-thumb{width:54px;height:36px;border-radius:8px;flex:0 0 auto;cursor:pointer;border:2px solid transparent;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;background:rgba(128,128,128,0.18);font-size:18px;}");
+        sb.Append(".bg-thumb{width:102px;height:60px;border-radius:8px;flex:0 0 auto;cursor:pointer;border:2px solid transparent;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;background:rgba(128,128,128,0.18);font-size:18px;}");
         sb.Append(".bg-thumb.active{border-color:#0a84ff;}");
         sb.Append("</style></head><body>");
         sb.Append("<div id='bgLayer'></div><div id='scrim'></div><div class='content'>");
@@ -406,15 +415,24 @@ public sealed partial class MainWindow : Window
         }
 
         sb.Append("</div>");
-        sb.Append("<button id='editBtn' type='button' aria-controls='editPopover' aria-expanded='false' aria-label='Customize start page'><span aria-hidden='true'>✦</span> Edit</button>");
-        sb.Append("<div id='editPopover' aria-hidden='true'><div class='pop-title'>Sections · drag or use arrows</div><div id='secList'>");
+        sb.Append("<button id='editBtn' type='button' aria-controls='editPopover' aria-expanded='false' aria-label='Customize start page'>Edit</button>");
+        sb.Append("<div id='editPopover' role='region' aria-label='Start Page settings' aria-hidden='true'><div class='pop-title'>Drag to reorder</div><div id='secList'>");
         foreach (var sec in sections)
         {
             var chk = sec.Enabled ? "checked" : "";
             var title = WebUtility.HtmlEncode(sec.Title);
-            sb.Append($"<div class='sec-row' draggable='true' data-id='{sec.Id}'><span class='drag-grip' aria-hidden='true'>⠿</span><input type='checkbox' {chk} aria-label='Show {title}' /><span>{title}</span><span class='move-actions'><button type='button' data-move='-1' aria-label='Move {title} up'>↑</button><button type='button' data-move='1' aria-label='Move {title} down'>↓</button></span></div>");
+            var icon = sec.Id switch
+            {
+                "favorites" => "&#9734;",
+                "frequently_visited" => "&#9687;",
+                "privacy_report" => "&#9671;",
+                "reading_list" => "&#8734;",
+                "recently_closed" => "&#9635;",
+                _ => "&#183;"
+            };
+            sb.Append($"<div class='sec-row' draggable='true' data-id='{sec.Id}'><input type='checkbox' {chk} aria-label='Show {title}' /><span class='sec-icon' aria-hidden='true'>{icon}</span><span>{title}</span><span class='move-actions'><button type='button' data-move='-1' aria-label='Move {title} up'>↑</button><button type='button' data-move='1' aria-label='Move {title} down'>↓</button></span></div>");
         }
-        sb.Append("</div><div class='pop-title' style='margin-top:10px'><label><input id='backgroundToggle' type='checkbox' " + (bgEnabled ? "checked" : "") + " /> Background Image</label></div>");
+        sb.Append("</div><div class='bg-option'><label><input id='backgroundToggle' type='checkbox' " + (bgEnabled ? "checked" : "") + " /> Background Image</label></div>");
         sb.Append("<div class='bg-row'><div id='pickBg' class='bg-thumb' role='button' tabindex='0' aria-label='Choose custom background'>+</div>");
         foreach (var id in new[] { "tahoe-dunes", "coastal-mist", "alpine-glow", "nordic-slate", "forest-canopy", "aurora-arc" })
         {
@@ -442,6 +460,7 @@ public sealed partial class MainWindow : Window
           const editBtn = document.getElementById("editBtn");
           const popover = document.getElementById("editPopover");
           const bgLayer = document.getElementById("bgLayer");
+          const scrimLayer = document.getElementById("scrim");
           const bgFile = document.getElementById("bgFile");
           const backgroundToggle = document.getElementById("backgroundToggle");
           const rows = [...document.querySelectorAll(".sec-row")];
@@ -754,6 +773,7 @@ public sealed partial class MainWindow : Window
           };
           const applyBackground = () => {
             backgroundToggle.checked = state.backgroundEnabled;
+            scrimLayer.style.opacity = state.backgroundEnabled ? "1" : "0";
             document.querySelectorAll(".bg-thumb[data-bg-id]").forEach(thumb =>
               thumb.classList.toggle(
                 "active",
@@ -777,7 +797,6 @@ public sealed partial class MainWindow : Window
             );
             if (thumb) {
               bgLayer.style.background = thumb.style.background;
-              bgLayer.style.backgroundImage = "";
             }
           };
           const selectBackground = id => {
@@ -915,9 +934,24 @@ public sealed partial class MainWindow : Window
         AddressLoadProgress.Background = new SolidColorBrush(
             actualTheme == ElementTheme.Dark ? Color.FromArgb(255, 116, 126, 141) : Color.FromArgb(255, 200, 207, 216));
         foreach (var tab in Tabs)
+        {
             tab.SetTheme(actualTheme);
-        if (ActiveTab?.Engine.State.Title == "Start Page")
-            await ActiveTab.Engine.NavigateAsync(StartPageUri);
+            ApplyWebColorScheme(tab.Engine, theme);
+        }
+
+        if (ActiveTab is { } active)
+        {
+            if (IsStartPageUri(active.Engine.State.Uri))
+                await active.Engine.NavigateAsync(StartPageUri);
+            else if (!active.Engine.State.IsLoading && active.Engine.State.Uri is { } uri)
+                _ = UpdateToolbarTintAsync(active, uri);
+        }
+    }
+
+    private static void ApplyWebColorScheme(IBrowserTabEngine engine, ElementTheme theme)
+    {
+        if (engine is Engine.WebView2TabEngine webView)
+            webView.SetPreferredColorScheme(theme == ElementTheme.Default ? null : theme == ElementTheme.Dark);
     }
 
     private async Task InitializeStartupTabsAsync(bool skipSession)
@@ -1025,6 +1059,7 @@ public sealed partial class MainWindow : Window
         var engine = await factory.CreateAsync(options);
         var tab = new BrowserTab(engine) { IsPinned = isPinned };
         tab.SetTheme(CurrentTheme);
+        ApplyWebColorScheme(engine, RootGrid.RequestedTheme);
         engine.WebMessageReceived += (_, message) =>
             DispatcherQueue.TryEnqueue(() => _ = HandleStartPageMessageAsync(message, tab));
 
@@ -1050,10 +1085,7 @@ public sealed partial class MainWindow : Window
         engine.NavigationStarting += (_, _) => DispatcherQueue.TryEnqueue(() =>
         {
             if (ReferenceEquals(ActiveTab, tab))
-            {
-                ToolbarPageBackdrop.Background = null;
-                GlassSurface.SetAdaptiveTint(ToolbarGlassSurface, null);
-            }
+                ResetToolbarTint();
         });
 
         engine.LoadCompleted += (_, e) => DispatcherQueue.TryEnqueue(() =>
@@ -1307,13 +1339,45 @@ public sealed partial class MainWindow : Window
     internal void UpdateTabWidths()
     {
         if (Tabs.Count == 0) return;
-        var available = TabStrip.ActualWidth > 32 ? TabStrip.ActualWidth - 20 : 900;
+        var available = TabStrip.ActualWidth > 32 ? TabStrip.ActualWidth : 900;
         var pinnedCount = Tabs.Count(t => t.IsPinned);
         var unpinnedCount = Tabs.Count - pinnedCount;
-        var remaining = Math.Max(120, available - pinnedCount * 40);
+        UpdateTabTrack();
+        var remaining = Math.Max(120, available - pinnedCount * 38);
         var unpinnedWidth = unpinnedCount > 0 ? Math.Max(90, (remaining - (unpinnedCount - 1) * 4) / unpinnedCount) : 160;
         foreach (var t in Tabs)
             t.TabWidth = t.IsPinned ? 34 : unpinnedWidth;
+    }
+
+    private ScrollViewer? _tabTrackScrollViewer;
+
+    private void BindTabTrackScrolling()
+    {
+        if (_tabTrackScrollViewer is not null) return;
+        _tabTrackScrollViewer = FindTabScrollViewer(TabStrip);
+        if (_tabTrackScrollViewer is not null)
+            _tabTrackScrollViewer.ViewChanged += (_, _) => UpdateTabTrack();
+        UpdateTabTrack();
+    }
+
+    private static ScrollViewer? FindTabScrollViewer(DependencyObject element)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++)
+        {
+            var child = VisualTreeHelper.GetChild(element, i);
+            if (child is ScrollViewer scroll) return scroll;
+            if (FindTabScrollViewer(child) is { } nested) return nested;
+        }
+        return null;
+    }
+
+    private void UpdateTabTrack()
+    {
+        var pinned = Tabs.Count(tab => tab.IsPinned);
+        var offset = _tabTrackScrollViewer?.HorizontalOffset ?? 0;
+        var inset = Math.Max(0, pinned * 38 - offset);
+        TabStripTrack.Margin = new Thickness(Math.Min(inset, TabStrip.ActualWidth), 0, 0, 0);
+        TabStripTrack.Visibility = Tabs.Count > pinned ? Visibility.Visible : Visibility.Collapsed;
     }
 
     internal void TogglePinTab(BrowserTab tab)
@@ -1450,8 +1514,7 @@ public sealed partial class MainWindow : Window
             {
                 tab.IsSuspended = false;
                 tab.LastActiveUtc = DateTime.UtcNow;
-                ToolbarPageBackdrop.Background = null;
-                GlassSurface.SetAdaptiveTint(ToolbarGlassSurface, null);
+                ResetToolbarTint();
                 SyncToolbarToTab(tab);
                 if (!tab.Engine.State.IsLoading && tab.Engine.State.Uri is { } uri)
                     _ = UpdateToolbarTintAsync(tab, uri);
@@ -1497,24 +1560,41 @@ public sealed partial class MainWindow : Window
         ToolbarGlassSurface.Opacity = 0.08;
     }
 
+    private void ResetToolbarTint()
+    {
+        _toolbarTintVersion++;
+        ToolbarPageBackdrop.Background = null;
+        GlassSurface.SetAdaptiveTint(ToolbarGlassSurface, null);
+    }
+
     private async Task UpdateToolbarTintAsync(BrowserTab tab, Uri pageUri, bool success = true)
     {
         if (!ReferenceEquals(ActiveTab, tab) || tab.Engine.State.Uri != pageUri)
             return;
-
-        if (!success)
+        if (!success || IsStartPageUri(pageUri))
         {
-            GlassSurface.SetAdaptiveTint(ToolbarGlassSurface, null);
+            ResetToolbarTint();
             return;
         }
 
+        var version = ++_toolbarTintVersion;
+        bool IsCurrent() => version == _toolbarTintVersion &&
+            ReferenceEquals(ActiveTab, tab) && tab.Engine.State.Uri == pageUri;
+
         try
         {
-            var sample = await SamplePageChromeAsync(tab.Engine);
-            if (!ReferenceEquals(ActiveTab, tab) || tab.Engine.State.Uri != pageUri)
-                return;
+            // Let WebView2 present the new page/theme before sampling, without sampling on every scroll.
+            await Task.Delay(100);
+            if (!IsCurrent()) return;
 
-            // shortcut: the page snapshot refreshes on navigation and tab selection, not on in-page scrolling.
+            (Color? Tint, BitmapImage? Preview) sample;
+            try { sample = await SamplePageChromeAsync(tab.Engine); }
+            catch (Exception ex)
+            {
+                Diagnostics.Log("WARN", $"Could not sample toolbar tint: {ex.GetType().Name}");
+                sample = (null, null);
+            }
+            if (!IsCurrent()) return;
             ToolbarPageBackdrop.Background = sample.Preview is null
                 ? null
                 : new ImageBrush
@@ -1558,8 +1638,7 @@ public sealed partial class MainWindow : Window
                 })()
                 """;
                 var result = await tab.Engine.ExecuteScriptAsync(script);
-                if (!ReferenceEquals(ActiveTab, tab) || tab.Engine.State.Uri != pageUri)
-                    return;
+                if (!IsCurrent()) return;
 
                 using var document = JsonDocument.Parse(result);
                 var root = document.RootElement;
@@ -1575,9 +1654,8 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            Diagnostics.Log("WARN", $"Could not update toolbar tint for {pageUri}: {ex.Message}");
-            if (ReferenceEquals(ActiveTab, tab) && tab.Engine.State.Uri == pageUri)
-                GlassSurface.SetAdaptiveTint(ToolbarGlassSurface, null);
+            Diagnostics.Log("WARN", $"Could not update toolbar tint: {ex.GetType().Name}");
+            if (IsCurrent()) ResetToolbarTint();
         }
     }
 
@@ -1594,47 +1672,49 @@ public sealed partial class MainWindow : Window
         if (decoder.PixelWidth == 0 || decoder.PixelHeight == 0)
             return (null, null);
 
-        var sampleWidth = Math.Max(1, decoder.PixelWidth / 3);
+        // WinRT applies Bounds after scaling. Sample one low-resolution row so the
+        // chrome shows ambient page color, never a sharp duplicate of page text.
+        var width = Math.Min(32u, decoder.PixelWidth);
+        var height = Math.Max(1u, (uint)Math.Round(decoder.PixelHeight * (double)width / decoder.PixelWidth));
         var pixels = await decoder.GetPixelDataAsync(
-            BitmapPixelFormat.Rgba8,
+            BitmapPixelFormat.Bgra8,
             BitmapAlphaMode.Ignore,
             new BitmapTransform
             {
-                Bounds = new BitmapBounds
-                {
-                    X = decoder.PixelWidth / 3,
-                    Y = 0,
-                    Width = sampleWidth,
-                    Height = Math.Min(8, decoder.PixelHeight)
-                },
-                ScaledWidth = 32,
-                ScaledHeight = 1
+                ScaledWidth = width,
+                ScaledHeight = height,
+                Bounds = new BitmapBounds { X = 0, Y = 0, Width = width, Height = 1 }
             },
             ExifOrientationMode.IgnoreExifOrientation,
             ColorManagementMode.DoNotColorManage);
         var data = pixels.DetachPixelData();
-        if (data.Length < 4)
-            return (null, null);
+        if (data.Length != width * 4) return (null, null);
 
-        long red = 0;
-        long green = 0;
-        long blue = 0;
-        var count = 0;
-        for (var i = 0; i + 3 < data.Length; i += 4)
+        var start = (int)width / 3;
+        var end = Math.Max(start + 1, (int)width - start);
+        var (red, green, blue) = (0, 0, 0);
+        for (var x = start; x < end; x++)
         {
-            red += data[i];
-            green += data[i + 1];
-            blue += data[i + 2];
-            count++;
+            blue += data[x * 4];
+            green += data[x * 4 + 1];
+            red += data[x * 4 + 2];
         }
+        var count = end - start;
+        var tint = Color.FromArgb(255, (byte)(red / count), (byte)(green / count), (byte)(blue / count));
 
-        if (count == 0)
-            return (null, null);
-
-        stream.Seek(0);
+        // Expand the row vertically in memory; keep a normal aspect ratio so the
+        // ImageBrush fills the toolbar without cropping its horizontal color flow.
+        const uint bandHeight = 3;
+        var band = new byte[data.Length * bandHeight];
+        for (var y = 0; y < bandHeight; y++) data.CopyTo(band, y * data.Length);
+        using var bandStream = new InMemoryRandomAccessStream();
+        var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, bandStream);
+        encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore, width, bandHeight, 96, 96, band);
+        await encoder.FlushAsync();
+        bandStream.Seek(0);
         var image = new BitmapImage();
-        await image.SetSourceAsync(stream);
-        return (Color.FromArgb(255, (byte)(red / count), (byte)(green / count), (byte)(blue / count)), image);
+        await image.SetSourceAsync(bandStream);
+        return (tint, image);
     }
 
     internal void ShowToolbarTooltip(FrameworkElement target, string text)
@@ -2249,6 +2329,7 @@ internal sealed class BrowserTab : INotifyPropertyChanged
                 _isPinned = value;
                 Changed(nameof(IsPinned));
                 Changed(nameof(TitleVisibility));
+                Changed(nameof(PinnedVisibility));
                 Changed(nameof(CloseVisibility));
                 Changed(nameof(AudioVisibility));
                 Changed(nameof(PinMenuText));
@@ -2324,6 +2405,7 @@ internal sealed class BrowserTab : INotifyPropertyChanged
     public string MuteMenuText => IsMuted ? "Unmute Tab" : "Mute Tab";
     public string AudioGlyph => IsMuted ? "\uE74F" : "\uE767";
     public Visibility TitleVisibility => IsPinned ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility PinnedVisibility => IsPinned ? Visibility.Visible : Visibility.Collapsed;
     public Visibility CloseVisibility => !IsPinned && IsHovered ? Visibility.Visible : Visibility.Collapsed;
     public Visibility SelectedVisibility => IsSelected ? Visibility.Visible : Visibility.Collapsed;
     public Brush SelectedBrush => _selectedBrush;

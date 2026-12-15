@@ -30,16 +30,16 @@
             </Grid.ColumnDefinitions>
 
             <Grid Grid.Column="0" Margin="0,0,6,0">
-                <StackPanel x:Name="TrafficLightsOverlay" Orientation="Horizontal" Spacing="8" Margin="8,0,0,0" VerticalAlignment="Center" PointerEntered="OnTrafficLightsPointerEntered" PointerExited="OnTrafficLightsPointerExited">
-                    <Grid x:Name="CloseTrafficLight" Width="12" Height="12" PointerPressed="OnCloseTrafficLightPressed">
+                <StackPanel x:Name="TrafficLightsOverlay" Orientation="Horizontal" Spacing="8" Margin="12,0,0,0" VerticalAlignment="Center" PointerEntered="OnTrafficLightsPointerEntered" PointerExited="OnTrafficLightsPointerExited">
+                    <Grid x:Name="CloseTrafficLight" Width="14" Height="14" PointerPressed="OnCloseTrafficLightPressed">
                         <Ellipse x:Name="CloseCircle" Width="12" Height="12" Fill="#FF5F57" Stroke="#20000000" StrokeThickness="0.5" />
                         <TextBlock x:Name="CloseGlyph" Text="&#x00D7;" FontSize="9" FontWeight="Bold" Foreground="#6B0000" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0" Visibility="Collapsed" />
                     </Grid>
-                    <Grid x:Name="MinTrafficLight" Width="12" Height="12" PointerPressed="OnMinimizeTrafficLightPressed">
+                    <Grid x:Name="MinTrafficLight" Width="14" Height="14" PointerPressed="OnMinimizeTrafficLightPressed">
                         <Ellipse x:Name="MinCircle" Width="12" Height="12" Fill="#FEBC2E" Stroke="#20000000" StrokeThickness="0.5" />
                         <TextBlock x:Name="MinGlyph" Text="&#x2212;" FontSize="9" FontWeight="Bold" Foreground="#7A5200" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0" Visibility="Collapsed" />
                     </Grid>
-                    <Grid x:Name="MaxTrafficLight" Width="12" Height="12" PointerPressed="OnFullScreenTrafficLightPressed">
+                    <Grid x:Name="MaxTrafficLight" Width="14" Height="14" PointerPressed="OnFullScreenTrafficLightPressed">
                         <Ellipse x:Name="MaxCircle" Width="12" Height="12" Fill="#28C840" Stroke="#20000000" StrokeThickness="0.5" />
                         <TextBlock x:Name="MaxGlyph" Text="+" FontSize="9" FontWeight="Bold" Foreground="#004D00" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0" Visibility="Collapsed" />
                     </Grid>
@@ -206,6 +206,9 @@
     </Grid>
 
         <Border x:Name="TabStripContainer" Grid.Row="1" Visibility="Collapsed" Margin="12,2,12,4" CornerRadius="19" Height="38" Padding="3,2" Background="Transparent" BorderBrush="Transparent" BorderThickness="0">
+            <Grid>
+                <Border x:Name="TabStripTrack" Height="30" VerticalAlignment="Center" CornerRadius="15"
+                        Background="{ThemeResource TextFillColorPrimaryBrush}" Opacity="0.09" IsHitTestVisible="False" />
         <ListView
             x:Name="TabStrip"
             Height="34"
@@ -272,7 +275,7 @@
             </ListView.ItemContainerStyle>
             <ListView.ItemTemplate>
                 <DataTemplate>
-                    <Border CornerRadius="15" Padding="8,0,4,0" Height="30" Width="{Binding TabWidth}" Background="Transparent" PointerEntered="OnTabPillPointerEntered" PointerExited="OnTabPillPointerExited" PointerPressed="OnTabPillPointerPressed" Tag="{Binding}">
+                    <Border CornerRadius="15" Padding="0" Height="30" Width="{Binding TabWidth}" Background="Transparent" PointerEntered="OnTabPillPointerEntered" PointerExited="OnTabPillPointerExited" PointerPressed="OnTabPillPointerPressed" Tag="{Binding}">
                         <Border.ContextFlyout>
                             <MenuFlyout>
                                 <MenuFlyoutItem Text="Duplicate" Click="OnTabDuplicateClick" Tag="{Binding}" />
@@ -286,23 +289,27 @@
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <Border
-                                Grid.ColumnSpan="4"
+                                Grid.ColumnSpan="3"
                                 CornerRadius="15"
-                                Background="{Binding UnselectedBrush}" />
+                                Background="{Binding UnselectedBrush}" Visibility="{Binding PinnedVisibility}" IsHitTestVisible="False" />
                             <Border
-                                Grid.ColumnSpan="4"
+                                Grid.ColumnSpan="3"
                                 CornerRadius="15"
-                                Background="{Binding SelectedBrush}"
-                                Visibility="{Binding SelectedVisibility}" />
+                                Background="{Binding SelectedBrush}" Opacity="0.84" IsHitTestVisible="False"
+                                Visibility="{Binding SelectedVisibility}" BorderThickness="1" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" />
                             <Button Grid.Column="0" Click="OnCloseTabClick" Tag="{Binding}" Visibility="{Binding CloseVisibility}" Width="24" Height="24" Padding="0" Background="Transparent" BorderThickness="0" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
                                 <FontIcon Glyph="&#xE711;" FontSize="10" />
                             </Button>
-                            <Grid Grid.Column="1" Width="14" Height="14" Margin="0,0,6,0">
+                            <Grid Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="4,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid Grid.Column="0" Width="14" Height="14">
                                 <Ellipse Width="10" Height="10" Stroke="{ThemeResource ControlStrongStrokeColorDefaultBrush}" StrokeThickness="1" />
                                 <ProgressRing IsActive="{Binding IsLoading}" Width="20" Height="20" MinWidth="20" MinHeight="20" Padding="0" HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5" Visibility="{Binding LoadingVisibility}">
                                     <ProgressRing.RenderTransform>
@@ -311,8 +318,9 @@
                                 </ProgressRing>
                                 <Image Source="{Binding Favicon}" Width="14" Height="14" Visibility="{Binding FaviconVisibility}" />
     </Grid>
-                            <TextBlock Grid.Column="2" Text="{Binding Title}" Visibility="{Binding TitleVisibility}" FontSize="13" Foreground="{Binding TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                            <Button Grid.Column="3" Click="OnTabAudioClick" Tag="{Binding}" Visibility="{Binding AudioVisibility}" Width="22" Height="22" Padding="0" Background="Transparent" BorderThickness="0" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
+                                <TextBlock Grid.Column="1" Text="{Binding Title}" Visibility="{Binding TitleVisibility}" Margin="6,0,0,0" FontSize="13" Foreground="{Binding TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            </Grid>
+                            <Button Grid.Column="2" Click="OnTabAudioClick" Tag="{Binding}" Visibility="{Binding AudioVisibility}" Width="22" Height="22" Padding="0" Background="Transparent" BorderThickness="0" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
                                 <FontIcon Glyph="{Binding AudioGlyph}" FontSize="11" />
                             </Button>
     </Grid>
@@ -320,6 +328,7 @@
                 </DataTemplate>
             </ListView.ItemTemplate>
         </ListView>
+            </Grid>
         </Border>
 
         <Border x:Name="FindBar" Grid.Row="3" Visibility="Collapsed" Padding="8,4" Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}">
@@ -503,6 +512,7 @@
                 </StackPanel>
             </Grid>
         </Border>
+        <Border x:Name="RoundedWindowOutline" Grid.RowSpan="5" Margin="1" CornerRadius="13" BorderThickness="1" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" IsHitTestVisible="False" Visibility="Collapsed" />
         <primitives:Popup x:Name="ToolbarTooltipPopup" IsHitTestVisible="False">
             <Border Background="{ThemeResource AcrylicBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="6" Padding="8,4">
                 <TextBlock x:Name="ToolbarTooltipText" FontSize="11" />
