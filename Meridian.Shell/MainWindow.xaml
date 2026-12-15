@@ -305,6 +305,10 @@
                 <Button.Flyout>
                     <MenuFlyout x:Name="ShareFlyout">
                         <MenuFlyoutItem Text="Copy Link" Click="OnShareCopyLinkClick" />
+                        <MenuFlyoutSeparator />
+                        <MenuFlyoutItem x:Name="SaveDraftMenuItem" Text="Save draft…" Click="OnSavePointClick" />
+                        <MenuFlyoutItem x:Name="RestoreDraftMenuItem" Text="Restore saved draft…" Click="OnRestorePointClick" />
+                        <MenuFlyoutSeparator />
                         <MenuFlyoutItem Text="Add Bookmark" Click="OnShareAddBookmarkClick" />
                         <MenuFlyoutItem Text="Share via Windows" Click="OnShareViaWindowsClick" />
                     </MenuFlyout>

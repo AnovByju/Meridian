@@ -679,6 +679,47 @@ internal static class SelfTestRunner
                 !dataView.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.WebLink) &&
                 storageItems.Count == 1 && storageItems[0].Path == dragEntry.FullPath);
 
+            var draftPage = server.Url("/save-point");
+            await NavigateAndWaitAsync(downloadTab, draftPage);
+            await downloadTab.Engine.ExecuteScriptAsync("""
+                document.querySelector('#experience').value = 'Meridian draft fixture paragraph';
+                document.querySelector('#comments').value = 'Meridian second fixture';
+                document.querySelector('#password').value = 'not a real password';
+                document.querySelector('#card').value = '0000000000000000';
+                document.querySelector('#verification').value = 'test verification secret';
+                document.querySelector('#hidden').value = 'hidden test text';
+                document.querySelector('#credential-notes').value = 'sensitive test notes';
+                document.querySelector('#masked-message').value = 'masked fixture';
+                document.querySelector('#frame').contentDocument.querySelector('#description').value = 'framed text';
+                """);
+            var draftFields = await MainWindow.CaptureSavePointAsync(downloadTab.Engine, draftPage);
+            Record("SavePointOffersOnlyEligibleVisibleTopLevelDraftFields", draftFields.Length == 2 &&
+                draftFields.Any(f => f.Label == "Experience") && draftFields.Any(f => f.Label == "Comments"));
+            Record("SavePointLinksAreInShare", window.VerifySavePointEntryForTest());
+            var draftStore = new SavePointStore(window.Store.RootDir);
+            var selectedDraft = draftFields.Where(f => f.Label == "Experience").ToArray();
+            await draftStore.WriteAsync(draftPage, selectedDraft);
+            var ciphertext = await File.ReadAllBytesAsync(Directory.GetFiles(
+                Path.Combine(window.Store.RootDir, "save-points"), "*.draft").Single());
+            var savedDraft = await new SavePointStore(window.Store.RootDir).ReadAsync(draftPage);
+            var otherDraftPage = server.Url("/save-point?other=1");
+            Record("SavePointEncryptsOnlySelectedFieldsAndScopesToExactPage", savedDraft?.Fields.SequenceEqual(selectedDraft) == true &&
+                await draftStore.ReadAsync(otherDraftPage) is null &&
+                !System.Text.Encoding.UTF8.GetString(ciphertext).Contains("Meridian draft fixture paragraph"));
+            await NavigateAndWaitAsync(downloadTab, otherDraftPage);
+            Record("SavePointRejectsRestoringIntoDifferentPage",
+                await MainWindow.ApplySavePointAsync(downloadTab.Engine, draftPage, selectedDraft) == 0);
+            await NavigateAndWaitAsync(downloadTab, draftPage);
+            await downloadTab.Engine.ExecuteScriptAsync("document.querySelector('#comments').value = 'keep current edits';");
+            var combinedDraft = (savedDraft?.Fields ?? []).Concat(draftFields.Where(f => f.Label == "Comments")).ToArray();
+            var restoredDraftCount = await MainWindow.ApplySavePointAsync(downloadTab.Engine, draftPage, combinedDraft);
+            var draftState = await downloadTab.Engine.ExecuteScriptAsync("""
+                document.querySelector('#experience').value === 'Meridian draft fixture paragraph' &&
+                document.querySelector('#comments').value === 'keep current edits' && window.draftEvents === 0
+                """);
+            Record("SavePointRestoresAfterReloadWithoutOverwritingOrSubmitting", restoredDraftCount == 1 && draftState == "true");
+            draftStore.Forget(draftPage);
+            Record("SavePointCanForgetTheLocalDraft", await draftStore.ReadAsync(draftPage) is null);
             var vaultUploadPage = server.Url("/vault-upload");
             await NavigateAndWaitAsync(downloadTab, vaultUploadPage);
             await window.OpenVaultDeskForTestAsync();
@@ -1351,6 +1392,27 @@ internal static class SelfTestRunner
                         }
                         var html = path switch
                         {
+                            "/save-point" => """
+                                <!doctype html><title>Draft fixture</title>
+                                <form id="application" action="/save-point">
+                                  <label for="experience">Experience</label><textarea id="experience"></textarea>
+                                  <label for="comments">Comments</label><input id="comments" type="text">
+                                  <label for="card">Card number</label><input id="card" type="text">
+                                  <label for="verification">Verification</label><textarea id="verification"></textarea>
+                                  <textarea id="hidden" hidden>Original value</textarea>
+                                  <label for="credential-notes">Account notes</label><textarea id="credential-notes"></textarea>
+                                  <label for="masked-message">Message</label><input id="masked-message" style="-webkit-text-security:disc">
+                                </form>
+                                <form id="authentication"><input id="password" type="password"></form>
+                                <iframe id="frame" srcdoc='<label for="description">Description</label><textarea id="description"></textarea>'></iframe>
+                                <script>
+                                window.draftEvents = 0;
+                                for (const event of ['input','change','submit']) document.addEventListener(event, e => {
+                                    window.draftEvents++;
+                                    if (event === 'submit') e.preventDefault();
+                                });
+                                </script>
+                                """,
                             "/vault-upload" => """
                                 <!doctype html><meta charset="utf-8"><title>Vault Drop Test</title>
                                 <style>html,body{margin:0;min-height:100vh}main{min-height:100vh;background:#152843;color:white;padding:20px;box-sizing:border-box}</style>
