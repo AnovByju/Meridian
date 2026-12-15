@@ -221,6 +221,7 @@ public sealed partial class MainWindow : Window
         GlassSurface.ApplyLiquidGlass(NavPill, useSoftRim: true);
         GlassSurface.ApplyLiquidGlass(RightActionsPill);
         GlassSurface.Apply(SidebarPanel, isSidebar: true);
+        InitializeToolbarCustomization();
         MotionTokens.EnableImplicitOffsetAndScale(TabStripContainer, Store);
         foreach (var button in new Button[]
         {
@@ -233,7 +234,7 @@ public sealed partial class MainWindow : Window
         AddressBar.Loaded += (_, _) => UpdateAddressTextAlignment();
         TitleBarGrid.Loaded += (_, _) => UpdateTitleBarInsets();
         TitleBarGrid.SizeChanged += (_, _) => UpdateTitleBarInsets();
-        RightActionsPill.SizeChanged += (_, _) => UpdateCenteredAddressFieldWidth();
+        RightActionsPill.SizeChanged += (_, _) => UpdateTitleBarInsets();
         AppWindow.Changed += (_, args) =>
         {
             if (args.DidSizeChange || args.DidPositionChange)
@@ -2156,7 +2157,7 @@ public sealed partial class MainWindow : Window
     private void UpdateDownloadsIndicator()
     {
         var hasDownloads = Store.Downloads.Count > 0;
-        DownloadsButton.Visibility = hasDownloads ? Visibility.Visible : Visibility.Collapsed;
+        UpdateToolbarCustomizationVisibility();
         var active = Store.Downloads.Any(d => d.Status.Contains("Downloading", StringComparison.OrdinalIgnoreCase));
         DownloadsProgressRing.IsActive = active;
         DownloadsProgressRing.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
@@ -2461,6 +2462,7 @@ public sealed partial class MainWindow : Window
     private void RegisterShortcuts()
     {
         AddAccel(VirtualKey.T, VirtualKeyModifiers.Control, () => _ = OpenProfileNewTabAsync());
+        AddAccel(VirtualKey.T, VirtualKeyModifiers.Menu | VirtualKeyModifiers.Shift, ShowToolbarCustomization);
         AddAccel(VirtualKey.N, VirtualKeyModifiers.Control, OpenAnotherProfileWindow);
         AddAccel(VirtualKey.T, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => _ = ReopenLastClosedTabAsync());
         AddAccel(VirtualKey.W, VirtualKeyModifiers.Control, () => { if (ActiveTab is not null) _ = CloseTabAsync(ActiveTab); });

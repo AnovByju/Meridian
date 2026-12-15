@@ -796,9 +796,45 @@ internal static class SelfTestRunner
             await NavigateAndWaitAsync(window.ActiveTab!, server.Url("/chrome-color"));
             await Task.Delay(350);
             var surfaces = await window.CheckOpticalSurfacesAsync();
+            // A native focus/layout pass can complete after the first hidden-window
+            // popup attempt. Verify both real backgrounds after that pass as well.
+            if (!surfaces.Fallback && !(surfaces.Sidebar && surfaces.Dropdown))
+            {
+                await Task.Delay(240);
+                surfaces = await window.CheckOpticalSurfacesAsync();
+            }
             Record("LiquidGlassSurfacesUsePageFrame",
                 surfaces.Sidebar && surfaces.Dropdown || surfaces.Fallback,
                 $"sidebar={surfaces.Sidebar}, dropdown={surfaces.Dropdown}, system fallback={surfaces.Fallback}");
+
+            Record("ToolbarRightClickOffersCustomization", window.ToolbarRightClickOffersCustomizationForTest);
+            var toolbar = window.VerifyToolbarCustomizationForTest();
+            Record("ToolbarCustomizationNormalizesLayout", toolbar.Model);
+            Record("ToolbarCustomizationAppliesWithoutHidingCoreControls", toolbar.Applied);
+            Record("ToolbarCustomizationResetRestoresDefaults", toolbar.Reset);
+            Record("ToolbarCustomizationPersistsInProfile", toolbar.Persisted);
+            Record("PictureInPictureEntersAndExitsWithLocalVideo",
+                await window.VerifyPictureInPictureWithLocalVideoAsync());
+
+            var alignmentSettings = window.OpenSettingsWindow("Profiles");
+            var settingsWindowSize = alignmentSettings.AppWindow.Size;
+            var settingsDpi = (alignmentSettings.Content as Microsoft.UI.Xaml.FrameworkElement)?.XamlRoot?.RasterizationScale ?? 1;
+            alignmentSettings.SelectPane("Profiles");
+            try
+            {
+                alignmentSettings.AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(780 * settingsDpi), settingsWindowSize.Height));
+                await Task.Delay(260);
+                var normalSettings = alignmentSettings.ReadSettingsAlignment();
+                Record("SettingsAlignmentSharedInsetAtNormalWidth",
+                    normalSettings is (true, true, false), normalSettings.ToString());
+                alignmentSettings.AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(450 * settingsDpi), settingsWindowSize.Height));
+                await Task.Delay(300);
+                var compactSettings = alignmentSettings.ReadSettingsAlignment();
+                Record("SettingsProfilesReflowInNarrowWindow",
+                    compactSettings is (true, true, true), compactSettings.ToString());
+            }
+            finally { alignmentSettings.AppWindow.Resize(settingsWindowSize); }
+            alignmentSettings.Close();
 
         }
         catch (Exception ex)

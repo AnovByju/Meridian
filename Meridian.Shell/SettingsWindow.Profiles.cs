@@ -41,16 +41,19 @@ public sealed partial class SettingsWindow
             Text = "Keep your browsing separate with profiles. Each profile has its own history, cookies, favorites, extensions, and tabs.",
             TextWrapping = TextWrapping.Wrap
         });
-        var layout = new Grid { ColumnSpacing = 12, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var layout = new Grid { Name = "SettingsProfileLayout", ColumnSpacing = 12, RowSpacing = 12, HorizontalAlignment = HorizontalAlignment.Stretch };
         layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(164) });
         layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         PaneContentHost.Children.Add(layout);
 
         var sidebar = new Grid { MinHeight = 320 };
         sidebar.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         sidebar.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         sidebar.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        layout.Children.Add(ProfileCard(sidebar));
+        var profileListCard = ProfileCard(sidebar);
+        layout.Children.Add(profileListCard);
 
         var list = new ListView { MaxHeight = 265, Padding = new Thickness(4), SelectedIndex = -1 };
         AutomationProperties.SetName(list, "Browser profiles");
@@ -116,6 +119,23 @@ public sealed partial class SettingsWindow
         var card = ProfileCard(details);
         Grid.SetColumn(card, 1);
         layout.Children.Add(card);
+        void ArrangeProfileCards(double width)
+        {
+            // The symbol row needs a real 225 DIP; stack the cards if it would be clipped.
+            var stacked = width > 0 && width < 565;
+            var listWidth = stacked ? new GridLength(1, GridUnitType.Star) : new GridLength(164);
+            if (layout.ColumnDefinitions[0].Width != listWidth)
+                layout.ColumnDefinitions[0].Width = listWidth;
+            var detailWidth = stacked ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+            if (layout.ColumnDefinitions[1].Width != detailWidth)
+                layout.ColumnDefinitions[1].Width = detailWidth;
+            Grid.SetColumn(card, stacked ? 0 : 1);
+            Grid.SetRow(card, stacked ? 1 : 0);
+            sidebar.MinHeight = stacked ? 142 : 320;
+            list.MaxHeight = stacked ? 150 : 265;
+        }
+        layout.SizeChanged += (_, args) => ArrangeProfileCards(args.NewSize.Width);
+        ArrangeProfileCards(PaneContentHost.Width);
         if (profile.Archived)
         {
             details.Children.Add(new TextBlock { Text = "This profile is archived. Restore it from the profile list to use it again.", TextWrapping = TextWrapping.Wrap });
@@ -141,6 +161,23 @@ public sealed partial class SettingsWindow
         fields.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(144) });
         fields.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         details.Children.Add(fields);
+        fields.SizeChanged += (_, args) =>
+        {
+            var stacked = args.NewSize.Width < 375;
+            var fieldCount = fields.Children.Count / 2;
+            while (fields.RowDefinitions.Count < fields.Children.Count)
+                fields.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            for (var i = 0; i < fieldCount; i++)
+            {
+                Grid.SetColumn((FrameworkElement)fields.Children[2 * i + 1], stacked ? 0 : 1);
+                Grid.SetRow((FrameworkElement)fields.Children[2 * i], stacked ? i * 2 : i);
+                Grid.SetRow((FrameworkElement)fields.Children[2 * i + 1], stacked ? i * 2 + 1 : i);
+            }
+            fields.ColumnDefinitions[0].Width = stacked
+                ? new GridLength(1, GridUnitType.Star) : new GridLength(144);
+            fields.ColumnDefinitions[1].Width = stacked
+                ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+        };
         var name = new TextBox { Text = profile.Name, MaxLength = 40, HorizontalAlignment = HorizontalAlignment.Stretch };
         AddProfileRow(fields, "Name:", name);
         var save = ProfileAction("Save name", "Save profile name", () =>

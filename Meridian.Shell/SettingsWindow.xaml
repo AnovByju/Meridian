@@ -11,30 +11,39 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <Grid Grid.Row="0" Padding="16,12,16,8" ColumnSpacing="12">
+        <Grid x:Name="SettingsHeader" Grid.Row="0" Margin="16,12,16,8" ColumnSpacing="12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="220" />
+                <ColumnDefinition Width="*" MaxWidth="220" />
             </Grid.ColumnDefinitions>
-            <TextBlock Text="Meridian Settings" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
-            <TextBox x:Name="SettingsSearchBox" Grid.Column="1" PlaceholderText="Search settings..." TextChanged="OnSearchChanged" />
+            <TextBlock Text="Meridian Settings" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            <TextBox x:Name="SettingsSearchBox" Grid.Column="1" PlaceholderText="Search settings..." AutomationProperties.Name="Search settings" TextChanged="OnSearchChanged" />
         </Grid>
 
-        <StackPanel x:Name="PaneTabsPanel" Grid.Row="1" Orientation="Horizontal" Spacing="4" Padding="14,4,14,10" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
-            <Button Tag="General" Click="OnPaneTabClick" Content="General" />
-            <Button Tag="Appearance" Click="OnPaneTabClick" Content="Appearance" />
-            <Button Tag="Tabs" Click="OnPaneTabClick" Content="Tabs" />
-            <Button Tag="Search" Click="OnPaneTabClick" Content="Search" />
-            <Button Tag="Privacy" Click="OnPaneTabClick" Content="Privacy" />
-            <Button Tag="Websites" Click="OnPaneTabClick" Content="Websites" />
-            <Button Tag="Extensions" Click="OnPaneTabClick" Content="Extensions" />
-            <Button Tag="Profiles" Click="OnPaneTabClick" Content="Profiles" />
-            <Button Tag="Advanced" Click="OnPaneTabClick" Content="Advanced" />
-            <Button Tag="About" Click="OnPaneTabClick" Content="About" />
-        </StackPanel>
+        <Border Grid.Row="1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+            <ScrollViewer x:Name="SettingsCategoriesScroll" Margin="16,0"
+                          HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto"
+                          VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
+                <StackPanel x:Name="PaneTabsPanel" Orientation="Horizontal" Spacing="4" Padding="0,4,0,10">
+                    <Button Tag="General" Click="OnPaneTabClick" Content="General" />
+                    <Button Tag="Appearance" Click="OnPaneTabClick" Content="Appearance" />
+                    <Button Tag="Tabs" Click="OnPaneTabClick" Content="Tabs" />
+                    <Button Tag="Search" Click="OnPaneTabClick" Content="Search" />
+                    <Button Tag="Privacy" Click="OnPaneTabClick" Content="Privacy" />
+                    <Button Tag="Websites" Click="OnPaneTabClick" Content="Websites" />
+                    <Button Tag="Extensions" Click="OnPaneTabClick" Content="Extensions" />
+                    <Button Tag="Profiles" Click="OnPaneTabClick" Content="Profiles" />
+                    <Button Tag="Advanced" Click="OnPaneTabClick" Content="Advanced" />
+                    <Button Tag="About" Click="OnPaneTabClick" Content="About" />
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
 
-        <ScrollViewer Grid.Row="2" Padding="24,18">
-            <StackPanel x:Name="PaneContentHost" Spacing="14" MaxWidth="640" HorizontalAlignment="Left">
+        <ScrollViewer x:Name="SettingsContentScroll" Grid.Row="2" Margin="16,0"
+                      HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto"
+                      VerticalScrollMode="Enabled" VerticalScrollBarVisibility="Auto"
+                      SizeChanged="OnSettingsContentSizeChanged">
+            <StackPanel x:Name="PaneContentHost" Spacing="14" Padding="0,18" MaxWidth="640" HorizontalAlignment="Left">
                 <!-- Populated dynamically per pane -->
             </StackPanel>
         </ScrollViewer>
