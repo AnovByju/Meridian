@@ -316,24 +316,22 @@ internal static class GlassSurface
         };
         fill.GradientStops.Add(new GradientStop
         {
-            Color = Color.FromArgb(useSoftRim ? (byte)20 : isDark ? (byte)42 : (byte)64, 255, 255, 255),
+            Color = Color.FromArgb(useSoftRim ? (byte)40 : isDark ? (byte)49 : (byte)61, 255, 255, 255),
             Offset = 0
         });
         fill.GradientStops.Add(new GradientStop
         {
-            Color = useSoftRim ? Color.FromArgb(9, 255, 255, 255) : Color.FromArgb(isDark ? (byte)18 : (byte)32, 180, 222, 255),
+            Color = Color.FromArgb(isDark ? (byte)8 : (byte)12, 245, 250, 255),
             Offset = 0.48
         });
         fill.GradientStops.Add(new GradientStop
         {
-            Color = useSoftRim ? Color.FromArgb(35, 0, 0, 0) : Color.FromArgb(isDark ? (byte)28 : (byte)42, 136, 176, 255),
+            Color = Color.FromArgb(useSoftRim ? (byte)35 : (byte)25, 3, 15, 28),
             Offset = 1
         });
 
         surface.Background = fill;
-        surface.BorderBrush = useSoftRim
-            ? new SolidColorBrush(isDark ? Color.FromArgb(45, 255, 255, 255) : Color.FromArgb(45, 0, 0, 0))
-            : CreateGlassRim(isDark);
+        surface.BorderBrush = CreateGlassRim(isDark);
         surface.BorderThickness = new Thickness(1);
     }
 
@@ -346,22 +344,22 @@ internal static class GlassSurface
         };
         rim.GradientStops.Add(new GradientStop
         {
-            Color = Color.FromArgb(isDark ? (byte)150 : (byte)190, 255, 255, 255),
+            Color = Color.FromArgb(isDark ? (byte)165 : (byte)205, 255, 255, 255),
             Offset = 0
         });
         rim.GradientStops.Add(new GradientStop
         {
-            Color = Color.FromArgb(isDark ? (byte)88 : (byte)118, 128, 218, 255),
+            Color = Color.FromArgb(isDark ? (byte)59 : (byte)73, 192, 226, 251),
             Offset = 0.34
         });
         rim.GradientStops.Add(new GradientStop
         {
-            Color = Color.FromArgb(isDark ? (byte)70 : (byte)92, 161, 143, 255),
+            Color = Color.FromArgb(isDark ? (byte)38 : (byte)69, 103, 116, 138),
             Offset = 0.7
         });
         rim.GradientStops.Add(new GradientStop
         {
-            Color = Color.FromArgb(isDark ? (byte)135 : (byte)175, 255, 255, 255),
+            Color = Color.FromArgb(isDark ? (byte)116 : (byte)154, 247, 250, 255),
             Offset = 1
         });
         return rim;

@@ -95,7 +95,12 @@ public sealed partial class MainWindow
         if (popup is null && RootGrid.XamlRoot is { } root)
             popup = VisualTreeHelper.GetOpenPopupsForXamlRoot(root)
                 .FirstOrDefault(p => p.Name == "SuggestionsPopup" && p.Child is Border { Name: "SuggestionsContainer" });
-        if (popup is null || popup == _opticalPopup) return;
+        if (popup is null) return;
+        if (popup == _opticalPopup)
+        {
+            if (popup.IsOpen && !AddressPopupIsAlignedForTest) QueueAddressPopupPosition();
+            return;
+        }
         _opticalPopup = popup;
         if (popup.Child is Border sizedPanel)
         {
@@ -117,7 +122,13 @@ public sealed partial class MainWindow
         popup.Opened += (_, _) => Open();
         popup.Closed += (_, _) =>
         {
+            if (popup.IsOpen)
+            {
+                QueueAddressPopupPosition();
+                return;
+            }
             ++revision;
+            ++_addressPopupPositionRevision;
             _addressPopupAlignment.X = _addressPopupAlignment.Y = 0;
             if (popup.Child is Border { Background: ImageBrush } panel) panel.Background = fallback;
         };
@@ -255,7 +266,7 @@ public sealed partial class MainWindow
         double left, double top, double vw, double vh, double radius, bool dark)
     {
         var bgra = new byte[w * h * 4];
-        var tint = dark ? new[] { 45, 36, 29 } : new[] { 253, 249, 238 };
+        var tint = dark ? new[] { 40, 34, 28 } : new[] { 253, 249, 242 };
         var hw = pw / 2;
         var hh = ph / 2;
         radius = Math.Clamp(radius, 0, Math.Min(hw, hh));
@@ -285,19 +296,34 @@ public sealed partial class MainWindow
             var depth = radius - length - Math.Min(0, Math.Max(qx, qy));
             var nx = Math.Sign(x) * (length > 0.001 ? ox / length : qx > qy ? 1 : 0);
             var ny = Math.Sign(y) * (length > 0.001 ? oy / length : qx > qy ? 0 : 1);
-            var height = Math.Pow(Math.Clamp(depth / Math.Clamp(radius * 0.72, 8, 20), 0, 1), 0.34);
-            var slope = 1 - Math.Sin(height * Math.PI / 2);
-            var reflect = Math.Pow(1 - height, 3) * (0.09 - 0.045 * ny - 0.02 * nx);
-            var ring = Math.Clamp(1 - Math.Abs(depth - 1) / 1.6, 0, 1) * 0.20 * (0.65 - 0.29 * ny - 0.14 * nx);
-            var weight = dark ? 0.82 : 0.74;
+            // A clear flat center, curved near the edge. The normal drives both
+            // color dispersion and the angle-dependent reflection.
+            var bevel = Math.Clamp(radius * 0.83, 8, 23);
+            var d = Math.Clamp(depth / bevel, 0, 1);
+            var bend = (1 - d) * (1 - d);
+            var normalSlope = bend * 2.5;
+            var facing = 1 / Math.Sqrt(1 + normalSlope * normalSlope);
+            var fresnel = 0.035 + 0.965 * Math.Pow(1 - facing, 4);
+            var key = Math.Clamp(0.58 - ny * 0.37 - nx * 0.19, 0.13, 1);
+            var ring = Math.Clamp(1 - Math.Abs(depth - 1.05) / 1.45, 0, 1);
+            var reflect = fresnel * (0.22 + key * 0.27) + ring * (0.06 + key * 0.31);
+            var weight = (dark ? 0.72 : 0.61) + (1 - bend) * (dark ? 0.02 : 0.01);
+            var sampleBlur = 1.55 * (1 - bend);
             var i = (row * w + col) * 4;
             for (var c = 0; c < 3; c++)
             {
-                var shift = slope * (17 + (c - 1) * 2.2);
-                var sample = Sample((left + hw + x - nx * shift) * sw / vw,
-                                    (top + hh + y - ny * shift) * sh / vh, c);
-                var shade = sample * (1 - weight) + tint[c] * weight;
-                bgra[i + c] = (byte)Math.Clamp(shade + (255 - shade) * (reflect + ring), 0, 255);
+                var shift = bend * (19 + (c - 1) * 2.75);
+                var sx = (left + hw + x - nx * shift) * sw / vw;
+                var sy = (top + hh + y - ny * shift) * sh / vh;
+                var clear = Sample(sx, sy, c);
+                var softened = 0.52 * clear + 0.12 *
+                    (Sample(sx - sampleBlur, sy, c) + Sample(sx + sampleBlur, sy, c) +
+                     Sample(sx, sy - sampleBlur, c) + Sample(sx, sy + sampleBlur, c));
+                var shade = softened * (1 - weight) + tint[c] * weight;
+                var lit = shade + (255 - shade) * reflect;
+                // Keep the underlying material legible with the native theme's
+                // text even at a grazing edge over strongly contrasting sites.
+                bgra[i + c] = (byte)Math.Clamp(lit, dark ? 0 : 147, dark ? 130 : 255);
             }
             bgra[i + 3] = 255;
         }

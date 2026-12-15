@@ -221,14 +221,14 @@ public sealed partial class MainWindow : Window
         GlassSurface.ApplyLiquidGlass(NavPill, useSoftRim: true);
         GlassSurface.ApplyLiquidGlass(RightActionsPill);
         GlassSurface.Apply(SidebarPanel, isSidebar: true);
-        MotionTokens.EnableImplicitOffsetAndScale(TabStripContainer, Store);
+        InitializeChromeMotion();
         foreach (var button in new Button[]
         {
             SidebarButton, BackButton, ForwardButton, CopyUrlButton, ReloadStopButton, DownloadsButton,
             ShareButton, NewTabButton, TabOverviewButton, ProfileButton, SidebarCloseButton,
             SidebarStartPageButton, SidebarHistoryButton, SidebarDownloadsButton, ExtensionsButton, SettingsButton
         })
-            MotionTokens.AttachGlassButtonFeedback(button, Store);
+            AttachImmediateChromeButtonFeedback(button);
 
         AddressBar.Loaded += (_, _) => UpdateAddressTextAlignment();
         TitleBarGrid.Loaded += (_, _) => UpdateTitleBarInsets();

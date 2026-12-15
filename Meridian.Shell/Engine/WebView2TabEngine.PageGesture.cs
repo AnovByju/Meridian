@@ -39,10 +39,49 @@ public sealed partial class WebView2TabEngine
               window.addEventListener("keydown", e => updateControl(e, true), true);
               window.addEventListener("keyup", e => updateControl(e, false), true);
               window.addEventListener("blur", () => { left = false; right = false; }, true);
+              // Chromium can fire a trusted click after dragging to select text
+              // when press and release hit the same element. Track the whole
+              // primary-pointer path so a selection drag never dismisses chrome.
+              let primaryPress = null, clickCandidate = null;
+              const resetClick = () => { primaryPress = null; clickCandidate = null; };
+              const observeTravel = e => {
+                if (!primaryPress || e.pointerId !== primaryPress.id) return;
+                const dx = e.clientX - primaryPress.x, dy = e.clientY - primaryPress.y;
+                if (dx * dx + dy * dy > primaryPress.slop * primaryPress.slop)
+                  primaryPress.dragged = true;
+              };
+              const passiveCapture = { capture: true, passive: true };
+              window.addEventListener("pointerdown", e => {
+                if (!e.isTrusted || !e.isPrimary) return;
+                resetClick();
+                if (e.button === 0) primaryPress = {
+                  id: e.pointerId, x: e.clientX, y: e.clientY,
+                  slop: e.pointerType === "touch" ? 12 : 5, dragged: false
+                };
+              }, passiveCapture);
+              window.addEventListener("pointermove", e => {
+                if (e.isTrusted) observeTravel(e);
+              }, passiveCapture);
+              window.addEventListener("pointerup", e => {
+                if (!e.isTrusted || !primaryPress || e.pointerId !== primaryPress.id) return;
+                observeTravel(e);
+                clickCandidate = !primaryPress.dragged && e.button === 0 ? e.pointerId : null;
+                primaryPress = null;
+              }, passiveCapture);
+              window.addEventListener("pointercancel", e => {
+                if (e.isTrusted && e.isPrimary) resetClick();
+              }, passiveCapture);
+              window.addEventListener("dragstart", e => {
+                if (e.isTrusted) resetClick();
+              }, passiveCapture);
+              window.addEventListener("blur", resetClick, passiveCapture);
               window.addEventListener("click", e => {
-                if (e.isTrusted && e.button === 0 && e.detail > 0)
+                if (!e.isTrusted || e.button !== 0 || e.detail <= 0) return;
+                const candidate = clickCandidate;
+                clickCandidate = null;
+                if (candidate !== null && (typeof e.pointerId !== "number" || e.pointerId === candidate))
                   send(token + ":click");
-              }, { capture: true, passive: true });
+              }, passiveCapture);
               window.addEventListener("wheel", e => {
                 if (!enabled || !e.isTrusted || !e.ctrlKey || left || right) return;
                 if (e.cancelable) e.preventDefault();

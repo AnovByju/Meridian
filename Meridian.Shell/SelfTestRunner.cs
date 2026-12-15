@@ -80,6 +80,17 @@ internal static class SelfTestRunner
             var optical = Lens(opticalPage);
             var blankLens = Lens(new byte[opticalPage.Length]);
             int RedAt(int x, byte[] buffer) => buffer[(40 * 80 + x) * 4 + 2];
+            var whitePixels = Enumerable.Repeat((byte)255, opticalPage.Length).ToArray();
+            var darkMaterial = Lens(whitePixels);
+            var lightMaterial = MainWindow.DrawOpticalRim(new byte[opticalPage.Length], 80, 80, 80, 80,
+                80, 80, 0, 0, 80, 80, 18, false);
+            var brightestDark = Enumerable.Range(0, darkMaterial.Length)
+                .Where(index => index % 4 != 3).Max(index => darkMaterial[index]);
+            var darkestLight = Enumerable.Range(0, lightMaterial.Length)
+                .Where(index => index % 4 != 3).Min(index => lightMaterial[index]);
+            Record("LiquidGlassKeepsContrastOverExtremeBackdrops",
+                brightestDark <= 130 && darkestLight >= 147 &&
+                RedAt(40, darkMaterial) > RedAt(40, blankLens) + 35);
             Record("LiquidGlassRimRefractsPagePixels",
                 Enumerable.Range(0, 9).Any(x => RedAt(x, optical) - RedAt(x, blankLens) > 10) &&
                 RedAt(40, optical) == RedAt(40, blankLens));
