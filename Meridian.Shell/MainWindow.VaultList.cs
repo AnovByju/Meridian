@@ -12,6 +12,15 @@ public sealed partial class MainWindow
     private VaultHostMotion VaultMotion => _vaultMotion ??= new(VaultHost);
     private bool IsVaultListOpen => _vaultShown;
 
+    private async void OnToggleVaultToolbarClick(object sender, RoutedEventArgs args) =>
+        await ToggleVaultToolbarAsync(focus: true);
+
+    internal async Task ToggleVaultToolbarAsync(bool focus)
+    {
+        if (CloseVaultList(focusSource: focus)) return;
+        await ShowVaultListAsync(focusSearch: focus, useDesk: true, showFolders: true);
+    }
+
     private async void OnOpenVaultClick(object sender, RoutedEventArgs args) =>
         await ShowVaultListAsync(useDesk: true, showFolders: true);
 

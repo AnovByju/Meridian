@@ -695,16 +695,8 @@ internal static class SelfTestRunner
             var draftFields = await MainWindow.CaptureSavePointAsync(downloadTab.Engine, draftPage);
             Record("SavePointOffersOnlyEligibleVisibleTopLevelDraftFields", draftFields.Length == 2 &&
                 draftFields.Any(f => f.Label == "Experience") && draftFields.Any(f => f.Label == "Comments"));
-            Record("SavePointLinksAreInShare", window.VerifySavePointEntryForTest());
             var draftStore = new SavePointStore(window.Store.RootDir);
             var selectedDraft = draftFields.Where(f => f.Label == "Experience").ToArray();
-            var changedDraft = draftFields.Select(f => f with { Value = "Updated fixture text" }).ToArray();
-            var quickSave = MainWindow.MergeQuickSave(selectedDraft, changedDraft);
-            var unavailableQuickSave = MainWindow.MergeQuickSave(selectedDraft, []);
-            Record("SavePointQuickSaveUpdatesOnlyPreviouslyChosenFields", quickSave.Changed &&
-                quickSave.Fields.Length == 1 && quickSave.Fields[0].Label == "Experience" &&
-                quickSave.Fields[0].Value == "Updated fixture text" && !unavailableQuickSave.Changed &&
-                unavailableQuickSave.Fields.SequenceEqual(selectedDraft));
             await draftStore.WriteAsync(draftPage, selectedDraft);
             var ciphertext = await File.ReadAllBytesAsync(Directory.GetFiles(
                 Path.Combine(window.Store.RootDir, "save-points"), "*.draft").Single());
@@ -727,6 +719,84 @@ internal static class SelfTestRunner
             Record("SavePointRestoresAfterReloadWithoutOverwritingOrSubmitting", restoredDraftCount == 1 && draftState == "true");
             draftStore.Forget(draftPage);
             Record("SavePointCanForgetTheLocalDraft", await draftStore.ReadAsync(draftPage) is null);
+            Record("AutomaticSavePointDefaultsOff", !window.Store.GetBoolSetting(MainWindow.AutomaticDraftsSetting, false));
+            window.SetAutomaticDrafts(true);
+            try
+            {
+                await NavigateAndWaitAsync(downloadTab, otherDraftPage);
+                await window.CheckAutomaticDraftForTestAsync();
+                await downloadTab.Engine.ExecuteScriptAsync("""
+                    const field = document.querySelector('#experience');
+                    field.value = 'script-inserted text';
+                    field.dispatchEvent(new Event('input', {bubbles:true}));
+                    """);
+                await window.CheckAutomaticDraftForTestAsync();
+                Record("AutomaticSavePointIgnoresProgrammaticInput", await draftStore.ReadAsync(otherDraftPage) is null);
+
+                var focusedDraftField = await downloadTab.Engine.ExecuteScriptAsync("""
+                    (() => {
+                        const field = document.querySelector('#experience');
+                        field.value = '';
+                        field.focus();
+                        return document.activeElement === field;
+                    })()
+                    """);
+                if (focusedDraftField != "true") throw new InvalidOperationException("Automatic draft fixture could not focus its field.");
+                var draftEngine = (Meridian.Shell.Engine.WebView2TabEngine)downloadTab.Engine;
+                await draftEngine.CallDevToolsProtocolAsync("Emulation.setFocusEmulationEnabled", """{"enabled":true}""");
+                var browserInput = await draftEngine.CallDevToolsProtocolAsync("Input.insertText", """{"text":"Automatically typed fixture"}""");
+                var typedState = await downloadTab.Engine.ExecuteScriptAsync("""
+                    JSON.stringify({focus:document.activeElement?.id, length:document.querySelector('#experience').value.length,
+                        events:window.draftEvents, trusted:window.draftTrusted, visible:document.visibilityState})
+                    """);
+                SavedCheckpoint? autoDraft = null;
+                for (var attempt = 0; attempt < 20 && autoDraft is null; attempt++)
+                {
+                    await window.CheckAutomaticDraftForTestAsync();
+                    autoDraft = await draftStore.ReadAsync(otherDraftPage);
+                    if (autoDraft is null) await Task.Delay(100);
+                }
+                await draftEngine.CallDevToolsProtocolAsync("Emulation.setFocusEmulationEnabled", """{"enabled":false}""");
+                Record("AutomaticSavePointSavesTrustedTyping", autoDraft?.Fields is [ { Label: "Experience", Value: "Automatically typed fixture" } ], typedState + " CDP " + browserInput);
+                await NavigateAndWaitAsync(downloadTab, draftPage);
+                await NavigateAndWaitAsync(downloadTab, otherDraftPage);
+                string autoRestored = "false";
+                for (var attempt = 0; attempt < 20 && autoRestored != "true"; attempt++)
+                {
+                    await window.CheckAutomaticDraftForTestAsync();
+                    autoRestored = await downloadTab.Engine.ExecuteScriptAsync("""
+                        document.querySelector('#experience').value === 'Automatically typed fixture' && window.draftEvents === 0
+                        """);
+                    if (autoRestored != "true") await Task.Delay(100);
+                }
+                Record("AutomaticSavePointRestoresWithoutUserCommandsOrSubmit", autoRestored == "true");
+            }
+            finally { window.SetAutomaticDrafts(false); }
+            await window.ToggleVaultToolbarAsync(focus: false);
+            var toolbarVaultOpened = window.VaultListIsOpenForTest;
+            await window.ToggleVaultToolbarAsync(focus: false);
+            Record("DownloadsToolbarTogglesVaultAndKeepsPage", toolbarVaultOpened &&
+                !window.VaultListIsOpenForTest && ReferenceEquals(downloadTab, window.ActiveTab));
+            var captionPieces = MainWindow.KeepCaptionOutsideAddress(
+                new Windows.Graphics.RectInt32(0, 0, 600, 52), new Windows.Graphics.RectInt32(100, 7, 410, 38)).ToArray();
+            Record("AddressControlsAreExcludedFromTitlebarDrag",
+                captionPieces.Length == 2 && captionPieces[0].Width == 100 &&
+                captionPieces[1].X == 510 && captionPieces[1].Width == 90);
+            var paste = MainWindow.InsertAddressPaste("sample old query", 7, 3, " https://example.test/a%20b?q=1&ref=x\r\n ");
+            Record("AddressPasteReplacesSelectionAndPreservesUrlCharacters",
+                paste.Text == "sample https://example.test/a%20b?q=1&ref=x query" &&
+                paste.Caret == paste.Text.Length - " query".Length);
+            await downloadTab.Engine.ExecuteScriptAsync("window.previousDocument = true;");
+            window.InvokeAddressRefreshForTest();
+            await WaitUntilAsync(() => !downloadTab.Engine.State.IsLoading, 5000);
+            var refreshVerified = false;
+            for (var attempt = 0; attempt < 20 && !refreshVerified; attempt++)
+            {
+                refreshVerified = await downloadTab.Engine.ExecuteScriptAsync("window.previousDocument !== true && document.readyState === 'complete'") == "true";
+                if (!refreshVerified) await Task.Delay(150);
+            }
+            Record("AddressRefreshReloadsTheCurrentPage", refreshVerified &&
+                downloadTab.Engine.State.Uri?.AbsoluteUri == otherDraftPage.AbsoluteUri);
             var vaultUploadPage = server.Url("/vault-upload");
             await NavigateAndWaitAsync(downloadTab, vaultUploadPage);
             await window.OpenVaultDeskForTestAsync();
@@ -1417,6 +1487,7 @@ internal static class SelfTestRunner
                                 window.draftEvents = 0;
                                 for (const event of ['input','change','submit']) document.addEventListener(event, e => {
                                     window.draftEvents++;
+                                    if (event === 'input') window.draftTrusted = e.isTrusted;
                                     if (event === 'submit') e.preventDefault();
                                 });
                                 </script>

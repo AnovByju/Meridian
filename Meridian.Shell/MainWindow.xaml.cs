@@ -233,6 +233,7 @@ public sealed partial class MainWindow : Window
         // can leave WinUI hit testing out of sync with the painted controls.
         GlassSurface.Apply(SidebarPanel, withShadow: false, isSidebar: true);
         InitializeToolbarCustomization();
+        InitializeAutomaticDrafts();
         InitializeChromeMenuAppearance();
         InitializeTabRecovery();
         InitializeBrowserMotion();
@@ -245,7 +246,17 @@ public sealed partial class MainWindow : Window
         })
             MotionTokens.AttachGlassButtonFeedback(button, Store);
 
-        AddressBar.Loaded += (_, _) => UpdateAddressTextAlignment();
+        AddressBar.Loaded += (_, _) =>
+        {
+            UpdateAddressTextAlignment();
+            if (FindAddressEditor(AddressBar) is { } editor)
+            {
+                editor.Paste -= OnAddressEditorPaste;
+                editor.Paste += OnAddressEditorPaste;
+            }
+        };
+        AddressFieldBorder.SizeChanged += (_, _) =>
+            UpdateDragRegions(RootGrid.XamlRoot?.RasterizationScale ?? 1);
         TitleBarGrid.Loaded += (_, _) => UpdateTitleBarInsets();
         TitleBarGrid.SizeChanged += (_, _) => UpdateTitleBarInsets();
         RightActionsPill.SizeChanged += (_, _) => UpdateTitleBarInsets();
@@ -1124,13 +1135,34 @@ public sealed partial class MainWindow : Window
             var rects = new List<Windows.Graphics.RectInt32>();
             AddElementRect(DragRegionLeft, scale, rects);
             AddElementRect(DragRegionRight, scale, rects);
-            nonClient.SetRegionRects(Microsoft.UI.Input.NonClientRegionKind.Caption, rects.ToArray());
+            var address = new List<Windows.Graphics.RectInt32>(1);
+            AddElementRect(AddressFieldBorder, scale, address);
+            nonClient.SetRegionRects(Microsoft.UI.Input.NonClientRegionKind.Caption,
+                address.Count == 0 ? rects.ToArray() :
+                    rects.SelectMany(rect => KeepCaptionOutsideAddress(rect, address[0])).ToArray());
+            nonClient.SetRegionRects(Microsoft.UI.Input.NonClientRegionKind.Passthrough, address.ToArray());
         }
 
         catch
         {
             // NonClientPointerSource may not be available in all test states.
         }
+    }
+
+    internal static IEnumerable<Windows.Graphics.RectInt32> KeepCaptionOutsideAddress(
+        Windows.Graphics.RectInt32 caption, Windows.Graphics.RectInt32 address)
+    {
+        var left = Math.Max(caption.X, address.X);
+        var right = Math.Min(caption.X + caption.Width, address.X + address.Width);
+        if (left >= right || caption.Y >= address.Y + address.Height || address.Y >= caption.Y + caption.Height)
+        {
+            yield return caption;
+            yield break;
+        }
+        if (left > caption.X)
+            yield return new Windows.Graphics.RectInt32(caption.X, caption.Y, left - caption.X, caption.Height);
+        if (right < caption.X + caption.Width)
+            yield return new Windows.Graphics.RectInt32(right, caption.Y, caption.X + caption.Width - right, caption.Height);
     }
 
     private void UpdateCenteredAddressFieldWidth()
@@ -1225,6 +1257,7 @@ public sealed partial class MainWindow : Window
 
         engine.NavigationStarting += (_, e) => DispatcherQueue.TryEnqueue(() =>
         {
+            _automaticDraftStates.Remove(tab);
             if (ReferenceEquals(_startPagePaintTab, tab) && !IsOwnStartPageDocument(e.Uri))
                 EndStartPageFirstPaint(_startPagePaintRevision);
             if (ReferenceEquals(ActiveTab, tab))
@@ -1238,6 +1271,7 @@ public sealed partial class MainWindow : Window
         {
             if (ReferenceEquals(ActiveTab, tab))
                 _ = UpdateToolbarTintAsync(tab, e.Uri, e.Success);
+            if (e.Success && ReferenceEquals(ActiveTab, tab)) _ = CheckAutomaticDraftAsync();
             if (e.Success && !_isSelfTest && !IsStartPageUri(e.Uri))
             {
                 Store.RecordVisit(e.Title, e.Uri.AbsoluteUri);
@@ -1694,7 +1728,7 @@ public sealed partial class MainWindow : Window
         StoreBanner.IsOpen = s.Uri is not null && Meridian.Core.Extensions.ChromeStoreClient.TryParseExtensionId(s.Uri.AbsoluteUri, out _);
 
         HideToolbarTooltip();
-        if (AddressBar.FocusState == FocusState.Unfocused)
+        if (!_isAddressEditing && AddressBar.FocusState == FocusState.Unfocused)
         {
             var isHttps = s.Uri?.Scheme == "https";
             AddressSecurityIcon.Visibility = isHttps ? Visibility.Visible : Visibility.Collapsed;
@@ -2331,6 +2365,7 @@ public sealed partial class MainWindow : Window
 
     private void OnAddressBarGotFocus(object sender, RoutedEventArgs e)
     {
+        if (_isAddressEditing) return;
         _isAddressEditing = true;
         AddressFocusBackground.Visibility = Visibility.Visible;
         AddressFieldBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 74, 144, 255));
@@ -2363,6 +2398,41 @@ public sealed partial class MainWindow : Window
         if (ActiveTab is not null)
             SyncToolbarToTab(ActiveTab);
     }
+
+    private async void OnAddressEditorPaste(object sender, TextControlPasteEventArgs e)
+    {
+        if (sender is not TextBox editor) return;
+        try
+        {
+            var data = Clipboard.GetContent();
+            if (!data.Contains(StandardDataFormats.Text)) return;
+            e.Handled = true;
+            var tab = ActiveTab;
+            var original = editor.Text;
+            var start = editor.SelectionStart;
+            var length = editor.SelectionLength;
+            var pasted = await data.GetTextAsync();
+            if (!ReferenceEquals(tab, ActiveTab) || !_isAddressEditing || editor.Text != original ||
+                editor.SelectionStart != start || editor.SelectionLength != length) return;
+            var (text, caret) = InsertAddressPaste(original, start, length, pasted);
+            editor.Text = text;
+            editor.Select(caret, 0);
+            _suppressInitialAddressSuggestions = false;
+            RefreshSmartAddressSuggestions(AddressBar);
+        }
+        catch (Exception ex) { Diagnostics.Log("Address", $"Paste unavailable ({ex.GetType().Name})"); }
+    }
+
+    internal static (string Text, int Caret) InsertAddressPaste(string existing, int start, int length, string pasted)
+    {
+        // The editor is single line. Preserve URL escapes and punctuation while
+        // treating line breaks in copied prose as a boundary, not a navigation.
+        var text = string.Join(" ", pasted.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)).Trim();
+        return text.Length == 0 ? (existing, start) :
+            (existing[..start] + text + existing[(start + length)..], start + text.Length);
+    }
+
+    internal void InvokeAddressRefreshForTest() => OnReloadStopClick(ReloadStopButton, new RoutedEventArgs());
 
     private void OnAddressBarTextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
     {

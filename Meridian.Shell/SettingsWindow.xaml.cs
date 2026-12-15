@@ -94,7 +94,7 @@ public sealed partial class SettingsWindow : Window
         "Appearance" => "appearance theme light dark glass window buttons animations".Contains(query, StringComparison.OrdinalIgnoreCase),
         "Tabs" => "tabs link opening ctrl click tab width trackpad touchpad pinch overview gesture".Contains(query, StringComparison.OrdinalIgnoreCase),
         "Search" => "search engine google bing duckduckgo custom url suggestions".Contains(query, StringComparison.OrdinalIgnoreCase),
-        "Privacy" => "privacy tracking prevention clear history cookies".Contains(query, StringComparison.OrdinalIgnoreCase),
+        "Privacy" => "privacy tracking prevention clear history cookies automatic drafts save point form recovery".Contains(query, StringComparison.OrdinalIgnoreCase),
         "Websites" => "websites zoom popups camera microphone location notifications".Contains(query, StringComparison.OrdinalIgnoreCase),
         "Extensions" => "extensions addons".Contains(query, StringComparison.OrdinalIgnoreCase),
         "Profiles" => "profiles name symbol color favorites bookmarks windows tabs extensions".Contains(query, StringComparison.OrdinalIgnoreCase),
@@ -273,6 +273,19 @@ public sealed partial class SettingsWindow : Window
     private void BuildPrivacyPane()
     {
         AddHeading("Privacy");
+        AddCheckRow("Automatically save and recover form drafts", MainWindow.AutomaticDraftsSetting, false,
+            _main.SetAutomaticDraftsForProfile);
+        PaneContentHost.Children.Add(new TextBlock
+        {
+            Text = "Keeps supported text encrypted on this PC. Reopening the same page within 24 hours fills matching empty fields. Never used in private windows.",
+            TextWrapping = TextWrapping.Wrap
+        });
+        var forgetDraft = new Button { Content = "Forget draft for current page…" };
+        forgetDraft.Click += async (_, _) =>
+        {
+            if (SettingsRoot.XamlRoot is { } root) await _main.ForgetCurrentAutomaticDraftAsync(root);
+        };
+        PaneContentHost.Children.Add(forgetDraft);
         AddComboRow("Tracking prevention:", "tracking_prevention", "balanced",
             [("off", "Off"), ("basic", "Basic"), ("balanced", "Balanced"), ("strict", "Strict")]);
 
