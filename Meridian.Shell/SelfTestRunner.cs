@@ -51,6 +51,7 @@ internal static class SelfTestRunner
             Record("StartPageOnLaunch", window.Tabs.Count == 1 && tab1.Engine.State.Title == "Start Page", tab1.Engine.State.Title);
             await WaitUntilAsync(() => !tab1.Engine.State.IsLoading, 5000);
             Record("StartPageLoadingSettles", !tab1.Engine.State.IsLoading);
+            await WaitUntilAsync(() => window.StartPageChromeOverlaysPage, 1500);
             Record("StartPageChromeTransparency", window.StartPageChromeOverlaysPage);
             Record("ToolbarTargetsEnlarged", window.ToolbarControlsUseLargerTargets);
             Record("SidebarUsesLiquidGlass", window.SidebarUsesLiquidGlass);
@@ -813,6 +814,10 @@ internal static class SelfTestRunner
             Record("LiquidGlassSurfacesUsePageFrame",
                 surfaces.Sidebar && surfaces.Dropdown || surfaces.Fallback,
                 $"sidebar={surfaces.Sidebar}, dropdown={surfaces.Dropdown}, system fallback={surfaces.Fallback}");
+            var addressGlass = await window.VerifyAddressGlassForTestAsync();
+            Record("AddressDropdownFollowsLightAppearance", addressGlass.Light);
+            Record("AddressDropdownFollowsDarkAppearance", addressGlass.Dark);
+            Record("AddressDropdownGlassStaysBelowAddressField", addressGlass.Position);
 
             Record("ToolbarRightClickOffersCustomization", window.ToolbarRightClickOffersCustomizationForTest);
             var toolbar = window.VerifyToolbarCustomizationForTest();

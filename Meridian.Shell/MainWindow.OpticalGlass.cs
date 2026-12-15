@@ -31,22 +31,35 @@ public sealed partial class MainWindow
         if (popup is null && RootGrid.XamlRoot is { } root)
             popup = VisualTreeHelper.GetOpenPopupsForXamlRoot(root)
                 .FirstOrDefault(p => p.Name == "SuggestionsPopup" && p.Child is Border { Name: "SuggestionsContainer" });
-        if (popup is null || popup == _opticalPopup) return;
+        if (popup is null) return;
+        if (popup == _opticalPopup)
+        {
+            if (popup.IsOpen && !AddressMenuIsAligned) QueueAddressMenuPosition();
+            return;
+        }
         _opticalPopup = popup;
+        if (popup.Child is Border sizedPanel) AttachAddressMenuLayout(sizedPanel);
         long revision = 0;
-        Brush? fallback = null;
         void Open()
         {
             if (popup.Child is not Border panel) return;
-            fallback = panel.Background;
+            ApplyAddressMenuMaterial(panel);
+            QueueAddressMenuPosition();
             var ticket = ++revision;
-            _ = SetOpticalGlassAsync(panel, () => popup.IsOpen && ticket == revision);
+            _ = SetOpticalGlassAsync(panel, () => popup.IsOpen && ticket == revision, addressMenu: true);
         }
         popup.Opened += (_, _) => Open();
         popup.Closed += (_, _) =>
         {
+            if (popup.IsOpen)
+            {
+                QueueAddressMenuPosition();
+                return;
+            }
             ++revision;
-            if (popup.Child is Border { Background: ImageBrush } panel) panel.Background = fallback;
+            ++_addressPopupPlacementRevision;
+            _addressPopupOffset.X = _addressPopupOffset.Y = 0;
+            if (popup.Child is Border panel) ApplyAddressMenuMaterial(panel);
         };
         if (popup.IsOpen) Open();
     }
@@ -95,7 +108,7 @@ public sealed partial class MainWindow
         catch { return false; }
     }
 
-    private async Task SetOpticalGlassAsync(Border panel, Func<bool> visible)
+    private async Task SetOpticalGlassAsync(Border panel, Func<bool> visible, bool addressMenu = false)
     {
         var tab = ActiveTab;
         var uri = tab?.Engine.State.Uri;
@@ -104,7 +117,7 @@ public sealed partial class MainWindow
         var locked = false;
         try
         {
-            await Task.Delay(75);
+            await Task.Delay(addressMenu ? 125 : 75);
             if (!Current() || !(locked = await _opticalCapture.WaitAsync(900))) return;
             if (!Current()) return;
             for (var attempt = 0; attempt < 8 && panel.ActualHeight < 8; attempt++)
@@ -152,7 +165,7 @@ public sealed partial class MainWindow
             var h = Math.Max(1, (int)Math.Round(ph * ratio));
             var corner = panel.CornerRadius.TopLeft;
             var pixels = await Task.Run(() => DrawOpticalRim(source, (int)sw, (int)sh, w, h,
-                pw, ph, bounds.X, bounds.Y, vw, vh, corner, dark));
+                pw, ph, bounds.X, bounds.Y, vw, vh, corner, dark, addressMenu));
             if (!Current()) return;
             using var output = new InMemoryRandomAccessStream();
             var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, output);
@@ -173,10 +186,11 @@ public sealed partial class MainWindow
     }
 
     internal static byte[] DrawOpticalRim(byte[] source, int sw, int sh, int w, int h, double pw, double ph,
-        double left, double top, double vw, double vh, double radius, bool dark)
+        double left, double top, double vw, double vh, double radius, bool dark, bool addressMenu = false)
     {
         var bgra = new byte[w * h * 4];
-        var tint = dark ? new[] { 45, 36, 29 } : new[] { 253, 249, 238 };
+        var tint = addressMenu ? (dark ? new[] { 40, 34, 32 } : new[] { 249, 247, 247 })
+            : dark ? new[] { 45, 36, 29 } : new[] { 253, 249, 238 };
         var hw = pw / 2;
         var hh = ph / 2;
         radius = Math.Clamp(radius, 0, Math.Min(hw, hh));
@@ -210,7 +224,7 @@ public sealed partial class MainWindow
             var slope = 1 - Math.Sin(height * Math.PI / 2);
             var reflect = Math.Pow(1 - height, 3) * (0.09 - 0.045 * ny - 0.02 * nx);
             var ring = Math.Clamp(1 - Math.Abs(depth - 1) / 1.6, 0, 1) * 0.20 * (0.65 - 0.29 * ny - 0.14 * nx);
-            var weight = dark ? 0.82 : 0.74;
+            var weight = addressMenu ? (dark ? 0.69 : 0.67) : dark ? 0.82 : 0.74;
             var i = (row * w + col) * 4;
             for (var c = 0; c < 3; c++)
             {
@@ -218,7 +232,8 @@ public sealed partial class MainWindow
                 var sample = Sample((left + hw + x - nx * shift) * sw / vw,
                                     (top + hh + y - ny * shift) * sh / vh, c);
                 var shade = sample * (1 - weight) + tint[c] * weight;
-                bgra[i + c] = (byte)Math.Clamp(shade + (255 - shade) * (reflect + ring), 0, 255);
+                var lit = shade + (255 - shade) * (reflect + ring);
+                bgra[i + c] = (byte)Math.Clamp(lit, addressMenu && !dark ? 155 : 0, addressMenu && dark ? 116 : 255);
             }
             bgra[i + 3] = 255;
         }

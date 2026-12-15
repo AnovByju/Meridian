@@ -102,7 +102,7 @@
                         PlaceholderText="Search or enter website name"
                         AutomationProperties.Name="Address and search"
                         UpdateTextOnSelect="False"
-                        MaxSuggestionListHeight="420"
+                        MaxSuggestionListHeight="366"
                         TextChanged="OnAddressBarTextChanged"
                         QuerySubmitted="OnAddressBarQuerySubmitted"
                         GotFocus="OnAddressBarGotFocus"
@@ -112,13 +112,13 @@
                             <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
                             <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
                             <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
-                            <CornerRadius x:Key="OverlayCornerRadius">18</CornerRadius>
-                            <Thickness x:Key="AutoSuggestListMargin">6</Thickness>
+                            <CornerRadius x:Key="OverlayCornerRadius">16</CornerRadius>
+                            <Thickness x:Key="AutoSuggestListMargin">8</Thickness>
                             <ResourceDictionary.ThemeDictionaries>
                                 <ResourceDictionary x:Key="Default">
-                                    <AcrylicBrush x:Key="AutoSuggestBoxSuggestionsListBackground" TintColor="#222D42"
-                                                  TintOpacity="0.72" TintLuminosityOpacity="0.88" FallbackColor="#222D42" />
-                                    <SolidColorBrush x:Key="AutoSuggestBoxSuggestionsListBorderBrush" Color="#59758FAF" />
+                                    <AcrylicBrush x:Key="AutoSuggestBoxSuggestionsListBackground" TintColor="#202228"
+                                                  TintOpacity="0.48" TintLuminosityOpacity="0.67" FallbackColor="#202228" />
+                                    <SolidColorBrush x:Key="AutoSuggestBoxSuggestionsListBorderBrush" Color="#9DE5E8EE" />
                                     <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="#1659B7" />
                                     <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="#1A65C9" />
                                     <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="#124A99" />
@@ -127,9 +127,9 @@
                                     <SolidColorBrush x:Key="ListViewItemForegroundSelectedPressed" Color="White" />
                                 </ResourceDictionary>
                                 <ResourceDictionary x:Key="Light">
-                                    <AcrylicBrush x:Key="AutoSuggestBoxSuggestionsListBackground" TintColor="#E5F5FE"
-                                                  TintOpacity="0.65" TintLuminosityOpacity="0.90" FallbackColor="#ECF7FF" />
-                                    <SolidColorBrush x:Key="AutoSuggestBoxSuggestionsListBorderBrush" Color="#64A3BFCF" />
+                                    <AcrylicBrush x:Key="AutoSuggestBoxSuggestionsListBackground" TintColor="#F7F7F9"
+                                                  TintOpacity="0.46" TintLuminosityOpacity="0.76" FallbackColor="#F7F7F9" />
+                                    <SolidColorBrush x:Key="AutoSuggestBoxSuggestionsListBorderBrush" Color="#DAFFFFFF" />
                                     <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="#0864C5" />
                                     <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="#075BB5" />
                                     <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="#064F9D" />
@@ -160,7 +160,7 @@
                         </AutoSuggestBox.ItemContainerStyle>
                         <AutoSuggestBox.ItemTemplate>
                             <DataTemplate>
-                                <Grid Padding="9,3,9,4" MaxWidth="540" AutomationProperties.Name="{Binding AccessibleLabel}">
+                                <Grid Padding="8,2,8,3" MaxWidth="488" AutomationProperties.Name="{Binding AccessibleLabel}">
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
@@ -168,7 +168,7 @@
                                     <TextBlock Margin="2,6,0,3" Text="{Binding SectionHeading}"
                                                Visibility="{Binding HeadingVisibility}" FontSize="11" FontWeight="SemiBold"
                                                Opacity="0.80" AutomationProperties.AccessibilityView="Raw" />
-                                    <Grid Grid.Row="1" MinHeight="35" ColumnSpacing="10">
+                                    <Grid Grid.Row="1" MinHeight="34" ColumnSpacing="9">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="*" />
@@ -325,9 +325,7 @@
 
         <Border x:Name="TabStripContainer" Grid.Row="1" ManipulationMode="Scale" ManipulationCompleted="OnChromePinchCompleted" Visibility="Collapsed" Margin="12,2,12,4" CornerRadius="19" Height="38" Padding="3,2" Background="Transparent" BorderBrush="Transparent" BorderThickness="0">
             <Grid>
-                <Border x:Name="VerticalTabRail" Margin="-4,-2" CornerRadius="15" Visibility="Collapsed"
-                        BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                        Background="{ThemeResource AcrylicBackgroundFillColorDefaultBrush}" IsHitTestVisible="False" />
+
                 <Border x:Name="TabStripTrack" Height="30" VerticalAlignment="Center" CornerRadius="15"
                         Background="{ThemeResource TextFillColorPrimaryBrush}" Opacity="0.09" IsHitTestVisible="False" />
         <ListView
@@ -537,6 +535,7 @@
             <Grid Padding="10,9">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
@@ -559,7 +558,12 @@
                         <FontIcon Glyph="&#xE711;" FontSize="13" />
                     </Button>
                 </Grid>
-                <ScrollViewer Grid.Row="1" Margin="0,8,0,0" IsTabStop="True" AutomationProperties.Name="Sidebar library and bookmarks" VerticalScrollMode="Enabled" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel x:Name="SidebarTabsSection" Grid.Row="1" Margin="0,8,0,0" Visibility="Collapsed">
+                    <TextBlock Text="Tabs" FontWeight="SemiBold" FontSize="12" Margin="8,3,0,3"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <Border x:Name="SidebarTabsHost" AutomationProperties.Name="Vertical tabs" />
+                </StackPanel>
+                <ScrollViewer Grid.Row="2" Margin="0,8,0,0" IsTabStop="True" AutomationProperties.Name="Sidebar library and bookmarks" VerticalScrollMode="Enabled" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Spacing="2" Margin="0,0,6,4">
                         <TextBlock Text="Library" FontWeight="SemiBold" FontSize="12" Margin="8,3,0,3" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         <Button x:Name="SidebarStartPageButton" Click="OnSidebarStartPageClick" Height="30" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="8,0" Background="Transparent" BorderThickness="0" CornerRadius="8" AutomationProperties.Name="Open Start Page" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
@@ -602,7 +606,7 @@
                         </ItemsControl>
                     </StackPanel>
                 </ScrollViewer>
-                <StackPanel Grid.Row="2" Spacing="2" Margin="0,7,0,0">
+                <StackPanel Grid.Row="3" Spacing="2" Margin="0,7,0,0">
                     <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" Margin="4,0,4,6" />
                     <Button x:Name="ExtensionsButton" Click="OnExtensionsButtonClick" Height="32" Padding="8,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" CornerRadius="8" Visibility="Collapsed" AutomationProperties.Name="Extensions" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
                         <StackPanel Orientation="Horizontal" Spacing="10">

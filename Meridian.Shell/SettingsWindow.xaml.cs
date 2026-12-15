@@ -24,6 +24,12 @@ public sealed partial class SettingsWindow : Window
     {
         _main = main;
         InitializeComponent();
+        SettingsRoot.RequestedTheme = _main.Store.GetSetting("theme", "system") switch
+        {
+            "light" => ElementTheme.Light,
+            "dark" => ElementTheme.Dark,
+            _ => ElementTheme.Default
+        };
         AppIcon.Apply(this);
         AppWindow.Resize(new SizeInt32(760, 560));
         RenderPane(_activePane);
@@ -212,6 +218,7 @@ public sealed partial class SettingsWindow : Window
                     "dark" => ElementTheme.Dark,
                     _ => ElementTheme.Default
                 };
+                SettingsRoot.RequestedTheme = theme;
                 _ = _main.SetThemeAsync(theme);
             });
 
@@ -376,6 +383,7 @@ public sealed partial class SettingsWindow : Window
             _main.Store.SetSetting("window_buttons", "safari");
             _main.Store.SetSetting("show_full_url", "0");
             _main.SetWindowButtonsStyle("safari");
+            SettingsRoot.RequestedTheme = ElementTheme.Default;
             _ = _main.SetThemeAsync(ElementTheme.Default);
             RenderPane("Advanced");
         };

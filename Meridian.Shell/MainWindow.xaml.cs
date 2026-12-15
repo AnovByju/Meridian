@@ -199,6 +199,12 @@ public sealed partial class MainWindow : Window
         var safeMode = Environment.GetCommandLineArgs().Contains("--safe-mode", StringComparer.OrdinalIgnoreCase);
         Store = settings ?? new LocalDataStore(BrowserProfiles.GetStoreRoot(ShellDataRoot, profile.Id), safeMode);
         InitializeComponent();
+        RootGrid.RequestedTheme = Store.GetSetting("theme", "system") switch
+        {
+            "light" => ElementTheme.Light,
+            "dark" => ElementTheme.Dark,
+            _ => ElementTheme.Default
+        };
         RootGrid.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(OnOverviewOutsidePointerPressed), handledEventsToo: true);
         _defaultAddressBorderBrush = AddressFieldBorder.BorderBrush;
         AppIcon.Apply(this);
@@ -224,6 +230,7 @@ public sealed partial class MainWindow : Window
         GlassSurface.ApplyLiquidGlass(RightActionsPill);
         GlassSurface.Apply(SidebarPanel, isSidebar: true);
         InitializeToolbarCustomization();
+        InitializeChromeMenuAppearance();
         InitializeTabRecovery();
         MotionTokens.EnableImplicitOffsetAndScale(TabStripContainer, Store);
         foreach (var button in new Button[]
@@ -2070,7 +2077,7 @@ public sealed partial class MainWindow : Window
     private void DismissOnWebpageClick(BrowserTab tab)
     {
         if (!ReferenceEquals(ActiveTab, tab)) return;
-        if (IsSidebarVisible) SidebarPanel.Visibility = Visibility.Collapsed;
+        if (IsSidebarVisible && !_appliedVerticalTabs) SidebarPanel.Visibility = Visibility.Collapsed;
         if (IsTabOverviewOpen) SetTabOverviewOpen(false);
     }
 
@@ -2304,6 +2311,7 @@ public sealed partial class MainWindow : Window
             AddressBar.Text = uri.AbsoluteUri;
         FindAddressEditor(AddressBar)?.SelectAll();
         AddressBar.ItemsSource = GetAddressSuggestions("");
+        RootGrid.DispatcherQueue.TryEnqueue(ObserveOpticalPopup);
         if (AddressBar.FocusState is FocusState.Keyboard or FocusState.Pointer)
             AddressBar.IsSuggestionListOpen = true;
     }

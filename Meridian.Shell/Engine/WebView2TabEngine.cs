@@ -157,6 +157,7 @@ public sealed partial class WebView2TabEngine : IBrowserTabEngine
         var env = await WebView2EngineFactory.GetSharedEnvironmentAsync(userDataFolder, ct);
         await _webView.EnsureCoreWebView2Async(env);
         _core = _webView.CoreWebView2;
+        InstallPageContextMenus(_core);
         UpdatePagePinchZoom();
         _core.ContainsFullScreenElementChanged += (_, _) =>
             FullScreenChanged?.Invoke(this, _core.ContainsFullScreenElement);

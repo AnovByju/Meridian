@@ -5,10 +5,27 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <Application.Resources>
         <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Default">
+                    <SolidColorBrush x:Key="MeridianMenuRim" Color="#75DAEDFF" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="MeridianMenuRim" Color="#F4FFFFFF" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="HighContrast">
+                    <SolidColorBrush x:Key="MeridianMenuRim" Color="{ThemeResource SystemColorWindowTextColor}" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
             </ResourceDictionary.MergedDictionaries>
             <FontFamily x:Key="ContentControlThemeFontFamily">ms-appx:///Assets/Fonts/Inter_18pt-Regular.ttf#Inter 18pt, Segoe UI Variable, Segoe UI</FontFamily>
+            <!-- Keep WinUI's native acrylic, shadows, contrast and menu focus behavior. -->
+            <Style TargetType="MenuFlyoutPresenter" BasedOn="{StaticResource DefaultMenuFlyoutPresenterStyle}">
+                <Setter Property="CornerRadius" Value="13" />
+                <Setter Property="BorderBrush" Value="{ThemeResource MeridianMenuRim}" />
+                <Setter Property="Padding" Value="5" />
+            </Style>
             <CornerRadius x:Key="ToolbarButtonCornerRadius">6</CornerRadius>
             <CornerRadius x:Key="TabPillCornerRadius">8</CornerRadius>
             <CornerRadius x:Key="AddressBarCornerRadius">8</CornerRadius>

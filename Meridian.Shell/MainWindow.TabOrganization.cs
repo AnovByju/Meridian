@@ -11,12 +11,15 @@ public sealed partial class MainWindow
     private const string VerticalTabSetting = "vertical_tabs";
     private bool _tabOrganizationInitialized;
     private bool _appliedVerticalTabs;
+    private int _horizontalTabChildIndex;
     private bool _tabOrganizationDialogOpen;
 
     internal void SetVerticalTabs(bool enabled)
     {
         if (Store.GetBoolSetting(VerticalTabSetting, false) != enabled)
             Store.SetSetting(VerticalTabSetting, enabled ? "1" : "0");
+        if (enabled && !IsSidebarVisible && RootGrid.ActualWidth >= 560)
+            ToggleSidebar();
         ApplyTabOrganization();
     }
 
@@ -25,7 +28,10 @@ public sealed partial class MainWindow
         if (!_tabOrganizationInitialized)
         {
             _tabOrganizationInitialized = true;
+            _horizontalTabChildIndex = RootGrid.Children.IndexOf(TabStripContainer);
             RootGrid.SizeChanged += (_, _) => ApplyTabOrganization();
+            SidebarPanel.SizeChanged += (_, _) => UpdateSidebarTabHeight();
+            SidebarPanel.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => ApplyTabOrganization());
         }
         ApplyTabOrganization();
     }
@@ -43,21 +49,29 @@ public sealed partial class MainWindow
     {
         if (!_tabOrganizationInitialized) return;
 
-        // Keep compact windows usable without changing the saved direction.
-        var vertical = Store.GetBoolSetting(VerticalTabSetting, false) && RootGrid.ActualWidth >= 560;
+        // The existing sidebar owns vertical tabs. Closing it exposes the horizontal fallback.
+        var vertical = Store.GetBoolSetting(VerticalTabSetting, false) &&
+            IsSidebarVisible && RootGrid.ActualWidth >= 560;
         if (_appliedVerticalTabs == vertical) return;
         _appliedVerticalTabs = vertical;
 
         var panelResource = vertical ? "VerticalTabItemsPanel" : "HorizontalTabItemsPanel";
         TabStrip.ItemsPanel = (ItemsPanelTemplate)TabStrip.Resources[panelResource];
-        Grid.SetRow(TabStripContainer, vertical ? 4 : 1);
-        TabStripContainer.Width = vertical ? VerticalTabRailWidth : double.NaN;
+        if (vertical)
+        {
+            RootGrid.Children.Remove(TabStripContainer);
+            SidebarTabsHost.Child = TabStripContainer;
+        }
+        else
+        {
+            SidebarTabsHost.Child = null;
+            RootGrid.Children.Insert(_horizontalTabChildIndex, TabStripContainer);
+        }
         TabStripContainer.Height = vertical ? double.NaN : 38;
-        TabStripContainer.HorizontalAlignment = vertical ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
-        TabStripContainer.Margin = vertical ? new Thickness(10, 4, 0, 10) : new Thickness(12, 2, 12, 4);
-        TabStripContainer.Padding = vertical ? new Thickness(6, 4, 6, 4) : new Thickness(3, 2, 3, 2);
+        TabStripContainer.Margin = vertical ? new Thickness(0) : new Thickness(12, 2, 12, 4);
+        TabStripContainer.Padding = vertical ? new Thickness(1, 2, 1, 2) : new Thickness(3, 2, 3, 2);
         TabStrip.Height = vertical ? double.NaN : 34;
-        VerticalTabRail.Visibility = vertical ? Visibility.Visible : Visibility.Collapsed;
+        UpdateSidebarTabHeight();
         ScrollViewer.SetHorizontalScrollMode(TabStrip, vertical ? ScrollMode.Disabled : ScrollMode.Auto);
         ScrollViewer.SetHorizontalScrollBarVisibility(TabStrip,
             vertical ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Hidden);
@@ -68,11 +82,17 @@ public sealed partial class MainWindow
         UpdateTabWidths();
     }
 
+    private void UpdateSidebarTabHeight()
+    {
+        // Bound the list so the existing Library and Bookmarks retain their own scroll space.
+        SidebarTabsHost.MaxHeight = Math.Max(38, SidebarPanel.ActualHeight * 0.55);
+    }
+
     private void UpdateVerticalTabViewport(Visibility tabsVisibility)
     {
-        WebViewHost.Margin = _appliedVerticalTabs && tabsVisibility == Visibility.Visible
-            ? new Thickness(VerticalTabRailWidth + 20, 0, 0, 0)
-            : new Thickness(0);
+        var inSidebar = _appliedVerticalTabs && tabsVisibility == Visibility.Visible;
+        SidebarTabsSection.Visibility = inSidebar ? Visibility.Visible : Visibility.Collapsed;
+        WebViewHost.Margin = inSidebar ? new Thickness(SidebarPanel.Width + 24, 0, 0, 0) : new Thickness(0);
     }
 
     private async void OnEditTabGroupClick(object sender, RoutedEventArgs e)
@@ -196,18 +216,26 @@ public sealed partial class MainWindow
         var order = Tabs.ToArray();
         var names = order.Select(tab => tab.TabGroupName).ToArray();
         var original = Store.GetBoolSetting(VerticalTabSetting, false);
+        var wasSidebarVisible = IsSidebarVisible;
         try
         {
             AssignTabGroup(order[0], "Work");
             AssignTabGroup(order[1], "work");
             var grouped = order[0].TabGroupName == "Work" && order[1].TabGroupName == "Work";
             SetVerticalTabs(true);
-            var vertical = RootGrid.ActualWidth < 560 || (_appliedVerticalTabs &&
-                Grid.GetRow(TabStripContainer) == 4 && WebViewHost.Margin.Left > 0);
+            var wide = RootGrid.ActualWidth >= 560;
+            var vertical = !wide || (_appliedVerticalTabs && IsSidebarVisible &&
+                ReferenceEquals(SidebarTabsHost.Child, TabStripContainer) &&
+                SidebarTabsSection.Visibility == Visibility.Visible && WebViewHost.Margin.Left >= SidebarPanel.Width);
+            if (IsSidebarVisible) ToggleSidebar();
+            var fallback = !_appliedVerticalTabs && RootGrid.Children.Contains(TabStripContainer) &&
+                SidebarTabsHost.Child is null && SidebarTabsSection.Visibility == Visibility.Collapsed &&
+                WebViewHost.Margin.Left == 0 && Store.GetBoolSetting(VerticalTabSetting, false);
+            if (wide) ToggleSidebar();
+            var reopened = !wide || ReferenceEquals(SidebarTabsHost.Child, TabStripContainer);
             SetVerticalTabs(false);
-            return grouped && vertical && !_appliedVerticalTabs &&
-                Grid.GetRow(TabStripContainer) == 1 &&
-                WebViewHost.Margin.Left == 0 && ReferenceEquals(selection, ActiveTab);
+            return grouped && vertical && fallback && reopened && !_appliedVerticalTabs &&
+                Grid.GetRow(TabStripContainer) == 1 && ReferenceEquals(selection, ActiveTab);
         }
         finally
         {
@@ -218,6 +246,7 @@ public sealed partial class MainWindow
                 if (current >= 0 && current != i) ReorderTab(current, i);
             }
             SetVerticalTabs(original);
+            if (wasSidebarVisible != IsSidebarVisible) ToggleSidebar();
             if (selection is not null && Tabs.Contains(selection)) SelectTab(selection);
         }
     }
