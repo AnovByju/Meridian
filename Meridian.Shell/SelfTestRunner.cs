@@ -283,6 +283,30 @@ internal static class SelfTestRunner
                 darkTextContrast >= 4.5 && lightTextContrast >= 4.5,
                 $"fill dark={darkFillRatio:F2}:1 light={lightFillRatio:F2}:1; text dark={darkTextContrast:F2}:1 light={lightTextContrast:F2}:1");
 
+            await window.SetThemeAsync(Microsoft.UI.Xaml.ElementTheme.Dark);
+            await NavigateAndWaitAsync(tab1, server.Url("/white-chrome"));
+            await WaitUntilAsync(() => window.ChromePaletteForTest.Toolbar == Microsoft.UI.Xaml.ElementTheme.Light &&
+                window.ToolbarTintColorForTest == Microsoft.UI.Colors.White, 5000);
+            var brightChrome = window.ChromePaletteForTest;
+            Record("WhitePageChromeContrastInDarkMode",
+                window.CurrentTheme == Microsoft.UI.Xaml.ElementTheme.Dark &&
+                brightChrome.Toolbar == Microsoft.UI.Xaml.ElementTheme.Light &&
+                brightChrome.Tabs == Microsoft.UI.Xaml.ElementTheme.Light &&
+                Contrast(1, Luminance(brightChrome.Navigation)) >= 4.5 &&
+                Contrast(1, Luminance(brightChrome.Address)) >= 4.5 &&
+                Contrast(1, Luminance(tab1.TextBrush)) >= 4.5);
+            await window.SetThemeAsync(Microsoft.UI.Xaml.ElementTheme.Light);
+            await NavigateAndWaitAsync(tab1, server.Url("/chrome-color"));
+            await WaitUntilAsync(() => window.ChromePaletteForTest.Toolbar == Microsoft.UI.Xaml.ElementTheme.Dark, 5000);
+            var darkChrome = window.ChromePaletteForTest;
+            Record("DarkPageChromeContrastInLightMode",
+                window.CurrentTheme == Microsoft.UI.Xaml.ElementTheme.Light &&
+                darkChrome.Toolbar == Microsoft.UI.Xaml.ElementTheme.Dark &&
+                darkChrome.Tabs == Microsoft.UI.Xaml.ElementTheme.Dark &&
+                Contrast(0.12, Luminance(darkChrome.Navigation)) >= 4.5 &&
+                Contrast(0.12, Luminance(darkChrome.Address)) >= 4.5 &&
+                Contrast(0.12, Luminance(tab1.TextBrush)) >= 4.5);
+
             var mem1 = MeasureTotalMemoryMb();
 
             var urlResolved = AddressBarParser.Resolve("example.com");
@@ -781,6 +805,7 @@ internal static class SelfTestRunner
                             "/pageA" => "<html><head><title>Page A</title></head><body><h1>Page A</h1><p>Alpha beta gamma</p></body></html>",
                             "/pageB" => "<html><head><title>Page B</title></head><body><h1>Page B</h1><p>Delta epsilon</p></body></html>",
                             "/chrome-color" => "<html><head><meta name=\"theme-color\" content=\"#2468AC\"><title>Chrome Color</title></head><body style=\"background:#123456\"></body></html>",
+                            "/white-chrome" => "<!doctype html><html><head><title>White Chrome</title></head><body style=\"background:#fff\"></body></html>",
                             "/theme-aware" => "<!doctype html><html><head><title>Theme aware</title><style>:root{color-scheme:light dark}body{background:#f1f4f8}@media(prefers-color-scheme:dark){body{background:#182028}}</style></head><body></body></html>",
                             "/popup" => "<html><head><title>Popup</title></head><body><h1>Popup</h1></body></html>",
                             "/find" => "<html><head><title>Find</title></head><body><p>meridian one meridian two meridian three</p></body></html>",

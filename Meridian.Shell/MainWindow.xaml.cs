@@ -45,6 +45,7 @@ public sealed partial class MainWindow : Window
     private Brush? _defaultAddressBorderBrush;
     private bool _closingLastTab;
     private int _toolbarTintVersion;
+    private ElementTheme _chromeTheme = ElementTheme.Default;
 
     internal bool IsToolbarTooltipOpen => ToolbarTooltipPopup.IsOpen;
     internal FrameworkElement TooltipTestTarget => BackButton;
@@ -61,6 +62,8 @@ public sealed partial class MainWindow : Window
         ToolbarGlassSurface.Opacity <= 0.1;
     internal Color? ToolbarTintColorForTest =>
         (ToolbarGlassSurface.Background as AcrylicBrush)?.TintColor;
+    internal (ElementTheme Toolbar, ElementTheme Tabs, Brush Navigation, Brush Address) ChromePaletteForTest =>
+        (TitleBarGrid.ActualTheme, TabStripContainer.ActualTheme, NewTabButton.Foreground, AddressBar.Foreground);
     internal bool ToolbarChromeHasNoTabDivider =>
         Grid.GetRowSpan(ToolbarGlassSurface) == 2 &&
         ToolbarGlassSurface.BorderThickness.Bottom == 0;
@@ -930,6 +933,7 @@ public sealed partial class MainWindow : Window
     internal async Task SetThemeAsync(ElementTheme theme)
     {
         RootGrid.RequestedTheme = theme;
+        ApplyChromePalette(null);
         var actualTheme = RootGrid.ActualTheme;
         AddressLoadProgress.Background = new SolidColorBrush(
             actualTheme == ElementTheme.Dark ? Color.FromArgb(255, 116, 126, 141) : Color.FromArgb(255, 200, 207, 216));
@@ -1058,7 +1062,7 @@ public sealed partial class MainWindow : Window
 
         var engine = await factory.CreateAsync(options);
         var tab = new BrowserTab(engine) { IsPinned = isPinned };
-        tab.SetTheme(CurrentTheme);
+        tab.SetTheme(_chromeTheme == ElementTheme.Default ? CurrentTheme : _chromeTheme);
         ApplyWebColorScheme(engine, RootGrid.RequestedTheme);
         engine.WebMessageReceived += (_, message) =>
             DispatcherQueue.TryEnqueue(() => _ = HandleStartPageMessageAsync(message, tab));
@@ -1565,6 +1569,7 @@ public sealed partial class MainWindow : Window
         _toolbarTintVersion++;
         ToolbarPageBackdrop.Background = null;
         GlassSurface.SetAdaptiveTint(ToolbarGlassSurface, null);
+        ApplyChromePalette(null);
     }
 
     private async Task UpdateToolbarTintAsync(BrowserTab tab, Uri pageUri, bool success = true)
@@ -1650,13 +1655,63 @@ public sealed partial class MainWindow : Window
                     tint = Color.FromArgb(255, r, g, b);
                 }
             }
+            if (sample.Preview is null && tint is { } fallback)
+                ToolbarPageBackdrop.Background = new SolidColorBrush(KeepChromeReadable(fallback, PickChromeTheme(fallback)));
             GlassSurface.SetAdaptiveTint(ToolbarGlassSurface, tint);
+            ApplyChromePalette(tint);
         }
         catch (Exception ex)
         {
             Diagnostics.Log("WARN", $"Could not update toolbar tint: {ex.GetType().Name}");
             if (IsCurrent()) ResetToolbarTint();
         }
+    }
+
+    private void ApplyChromePalette(Color? pageColor)
+    {
+        // Theme only the browser controls, never the page or WebView2 profile.
+        var theme = !_isHighContrast && pageColor is { } color ? PickChromeTheme(color) : ElementTheme.Default;
+        if (_chromeTheme == theme) return;
+        _chromeTheme = theme;
+        TitleBarGrid.RequestedTheme = theme;
+        TabStripContainer.RequestedTheme = theme;
+        var effective = theme == ElementTheme.Default ? CurrentTheme : theme;
+        foreach (var tab in Tabs)
+            tab.SetTheme(effective);
+    }
+
+    private static ElementTheme PickChromeTheme(Color color) =>
+        ChromeLuminance(color) >= 0.22 ? ElementTheme.Light : ElementTheme.Dark;
+
+    private static double ChromeLuminance(Color color)
+    {
+        static double Linear(byte channel)
+        {
+            var s = channel / 255d;
+            return s <= 0.04045 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4);
+        }
+        return 0.2126 * Linear(color.R) + 0.7152 * Linear(color.G) + 0.0722 * Linear(color.B);
+    }
+
+    private static Color KeepChromeReadable(Color color, ElementTheme theme)
+    {
+        // Preserve page hue where possible, but bound bright and dark patches
+        // so every button is readable even over a high-contrast header image.
+        var light = theme == ElementTheme.Light;
+        const double lightFloor = 0.53, darkCeiling = 0.12;
+        bool Passes(Color c) => light ? ChromeLuminance(c) >= lightFloor : ChromeLuminance(c) <= darkCeiling;
+        if (Passes(color)) return color;
+        byte Mix(byte channel, double amount) =>
+            (byte)Math.Round(channel + ((light ? 255 : 0) - channel) * amount);
+        Color Blend(double amount) => Color.FromArgb(255, Mix(color.R, amount), Mix(color.G, amount), Mix(color.B, amount));
+        var low = 0d;
+        var high = 1d;
+        for (var i = 0; i < 10; i++)
+        {
+            var mid = (low + high) / 2;
+            if (Passes(Blend(mid))) high = mid; else low = mid;
+        }
+        return Blend(high);
     }
 
     private static async Task<(Color? Tint, BitmapImage? Preview)> SamplePageChromeAsync(IBrowserTabEngine engine)
@@ -1701,6 +1756,16 @@ public sealed partial class MainWindow : Window
         }
         var count = end - start;
         var tint = Color.FromArgb(255, (byte)(red / count), (byte)(green / count), (byte)(blue / count));
+
+        var palette = PickChromeTheme(tint);
+        for (var x = 0; x < width; x++)
+        {
+            var i = x * 4;
+            var safe = KeepChromeReadable(Color.FromArgb(255, data[i + 2], data[i + 1], data[i]), palette);
+            data[i] = safe.B;
+            data[i + 1] = safe.G;
+            data[i + 2] = safe.R;
+        }
 
         // Expand the row vertically in memory; keep a normal aspect ratio so the
         // ImageBrush fills the toolbar without cropping its horizontal color flow.

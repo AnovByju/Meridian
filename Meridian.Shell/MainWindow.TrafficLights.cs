@@ -138,6 +138,7 @@ public sealed partial class MainWindow
         }
         ApplyRoundedWindowCorners();
         UpdateRoundedWindowOutline();
+        CloseCircle.StrokeThickness = MinCircle.StrokeThickness = MaxCircle.StrokeThickness = 0;
     }
 
     private void UpdateTrafficLightColors()
