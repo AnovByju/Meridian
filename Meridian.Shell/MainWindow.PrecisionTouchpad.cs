@@ -1,0 +1,390 @@
+using System.Runtime.InteropServices;
+using Microsoft.UI.Xaml;
+using Microsoft.Win32;
+using Windows.Foundation;
+
+namespace Meridian.Shell;
+
+public sealed partial class MainWindow
+{
+    private PrecisionTouchpadOverview? _precisionOverview;
+    internal bool PrecisionTouchpadOverviewAttachedForTest => _precisionOverview?.IsEnabled == true;
+
+    internal void RefreshPrecisionTouchpadOverview()
+    {
+        // Preview opt-in until the native path has been exercised on real hardware.
+        const string setting = "precision_touchpad_overview";
+        var enabled = string.IsNullOrEmpty(Store.GetSetting(setting))
+            ? Environment.GetCommandLineArgs().Contains("--precision-touchpad-overview", StringComparer.OrdinalIgnoreCase)
+            : Store.GetBoolSetting(setting, false);
+        if (!enabled)
+        {
+            if (_precisionOverview?.Detach() == true)
+                _precisionOverview = null;
+            return;
+        }
+        if (_precisionOverview is not null)
+            return;
+
+        _precisionOverview = PrecisionTouchpadOverview.TryAttach(
+            WinRT.Interop.WindowNative.GetWindowHandle(this), TouchpadOverviewTarget, QueueTouchpadOverview);
+    }
+
+    private TouchpadOverviewMode TouchpadOverviewTarget(int screenX, int screenY)
+    {
+        var point = new PrecisionTouchpadOverview.NativePoint { X = screenX, Y = screenY };
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        if (RootGrid.XamlRoot is not { RasterizationScale: > 0 } root ||
+            !PrecisionTouchpadOverview.ScreenToClient(hwnd, ref point))
+            return TouchpadOverviewMode.None;
+
+        var position = new Point(point.X / root.RasterizationScale, point.Y / root.RasterizationScale);
+        bool Hit(FrameworkElement control) =>
+            control.Visibility == Visibility.Visible &&
+            control.TransformToVisual(RootGrid).TransformBounds(new Rect(0, 0, control.ActualWidth, control.ActualHeight))
+                .Contains(position);
+
+        if (TabOverviewOverlay.Visibility == Visibility.Visible)
+            return Hit(TabOverviewOverlay) ? TouchpadOverviewMode.Close : TouchpadOverviewMode.None;
+
+        return Tabs.Count > 0 && (Hit(TitleBarGrid) || Hit(TabStripContainer))
+            ? TouchpadOverviewMode.Open
+            : TouchpadOverviewMode.None;
+    }
+
+    private void QueueTouchpadOverview(TouchpadOverviewMode mode)
+    {
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (mode == TouchpadOverviewMode.Open && Tabs.Count > 0 &&
+                TabOverviewOverlay.Visibility != Visibility.Visible)
+                OnTabOverviewToolbarClick(this, new RoutedEventArgs());
+            else if (mode == TouchpadOverviewMode.Close && TabOverviewOverlay.Visibility == Visibility.Visible)
+                TabOverviewOverlay.Visibility = Visibility.Collapsed;
+        });
+    }
+}
+
+internal enum TouchpadOverviewMode { None, Open, Close }
+
+// This class watches opt-in raw Windows Precision Touchpad frames on one HWND.
+// It never handles a wheel message, registers a global hook, or consumes pointer messages.
+internal sealed class PrecisionTouchpadOverview
+{
+    private const uint HandleDestroy = 0x0082;
+    private const uint PointerUpdate = 0x0245, PointerDown = 0x0246, PointerUp = 0x0247, PointerCaptureChanged = 0x024C;
+    private const uint TouchpadType = 5;
+    private const uint InContact = 0x00000004, Canceled = 0x00008000;
+    private const int RegisterTouchpadCapableWindowOrdinal = 2689, GetPointerFrameTouchpadInfoOrdinal = 2693;
+    private const string PrecisionTouchpadSettings = @"Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad";
+    private static readonly nuint SubclassId = 0x4D50; // MP
+
+    private readonly nint _hwnd;
+    private readonly RegisterWindow _register;
+    private readonly ReadFrame _readFrame;
+    private readonly SubclassProcedure _callback;
+    private readonly Func<int, int, TouchpadOverviewMode> _target;
+    private readonly Action<TouchpadOverviewMode> _dispatch;
+    private readonly NativeTouchInfo[] _frame = new NativeTouchInfo[8];
+    private readonly PrecisionPinchRecognizer _recognizer = new();
+    private uint? _lastFrame;
+    private nint _device;
+    private long _lastContactAt;
+    private bool _enabled = true;
+    internal bool IsEnabled => _enabled;
+
+    private PrecisionTouchpadOverview(nint hwnd, RegisterWindow register, ReadFrame readFrame,
+        Func<int, int, TouchpadOverviewMode> target, Action<TouchpadOverviewMode> dispatch)
+    {
+        _hwnd = hwnd;
+        _register = register;
+        _readFrame = readFrame;
+        _target = target;
+        _dispatch = dispatch;
+        _callback = WindowProc;
+    }
+
+    internal static PrecisionTouchpadOverview? TryAttach(nint hwnd, Func<int, int, TouchpadOverviewMode> target,
+        Action<TouchpadOverviewMode> dispatch)
+    {
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000) || hwnd == 0)
+            return null;
+
+        try
+        {
+            var user32 = GetModuleHandle("user32.dll");
+            if (user32 == 0)
+                return null;
+            var register = GetProcAddress(user32, RegisterTouchpadCapableWindowOrdinal);
+            var readFrame = GetProcAddress(user32, GetPointerFrameTouchpadInfoOrdinal);
+            if (register == 0 || readFrame == 0)
+                return null;
+
+            var feature = new PrecisionTouchpadOverview(hwnd,
+                Marshal.GetDelegateForFunctionPointer<RegisterWindow>(register),
+                Marshal.GetDelegateForFunctionPointer<ReadFrame>(readFrame), target, dispatch);
+            if (!SetWindowSubclass(hwnd, feature._callback, SubclassId, 0))
+                return null;
+            if (feature._register(hwnd, true))
+            {
+                Diagnostics.Log("INFO", "Precision touchpad overview attached");
+                return feature;
+            }
+
+            RemoveWindowSubclass(hwnd, feature._callback, SubclassId);
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log("WARN", $"Precision touchpad overview unavailable: {ex.GetType().Name}");
+        }
+        return null;
+    }
+
+    internal bool Detach()
+    {
+        _enabled = false;
+        _recognizer.Cancel();
+        _register(_hwnd, false);
+        return RemoveWindowSubclass(_hwnd, _callback, SubclassId);
+    }
+
+    private nint WindowProc(nint hwnd, uint message, nuint wParam, nint lParam, nuint id, nuint data)
+    {
+        try
+        {
+            switch (message)
+            {
+                case HandleDestroy:
+                    _register(hwnd, false);
+                    RemoveWindowSubclass(hwnd, _callback, SubclassId);
+                    break;
+                case PointerCaptureChanged:
+                    _recognizer.Cancel();
+                    break;
+                case PointerDown:
+                case PointerUpdate:
+                case PointerUp:
+                    if (!_enabled || GetForegroundWindow() != _hwnd)
+                    {
+                        _recognizer.Cancel();
+                        break;
+                    }
+                    ObservePointer((uint)(wParam & 0xffff));
+                    break;
+            }
+        }
+        catch
+        {
+            // Exceptions must never cross the native subclass boundary.
+            _recognizer.Cancel();
+        }
+        return DefSubclassProc(hwnd, message, wParam, lParam);
+    }
+
+    private void ObservePointer(uint pointerId)
+    {
+        if (!GetPointerType(pointerId, out var type) || type != TouchpadType)
+            return;
+        var count = (uint)_frame.Length;
+        if (!_readFrame(pointerId, ref count, _frame) || count == 0 || count > _frame.Length)
+        {
+            _recognizer.Cancel();
+            return;
+        }
+
+        var first = _frame[0].Info;
+        if (_lastFrame == first.FrameId && _device == first.SourceDevice)
+            return;
+        var now = Environment.TickCount64;
+        if (_device != first.SourceDevice || now - _lastContactAt > 650)
+        {
+            _recognizer.ContactCountChanged(0);
+            _device = first.SourceDevice;
+        }
+        _lastFrame = first.FrameId;
+        _lastContactAt = now;
+
+        PointerInfo firstContact = default, secondContact = default;
+        var active = 0;
+        for (var i = 0; i < count; i++)
+        {
+            var info = _frame[i].Info;
+            if (info.Type != TouchpadType || (info.Flags & Canceled) != 0)
+            {
+                _recognizer.Cancel();
+                return;
+            }
+            if ((info.Flags & InContact) == 0)
+                continue;
+            if (++active == 1) firstContact = info;
+            else if (active == 2) secondContact = info;
+        }
+
+        if (active != 2)
+        {
+            var result = _recognizer.ContactCountChanged(active);
+            if (result != TouchpadOverviewMode.None)
+                _dispatch(result);
+            return;
+        }
+
+        var target = _recognizer.NeedsTarget && WindowsPinchEnabled()
+            ? _target(firstContact.Pixel.X, firstContact.Pixel.Y)
+            : TouchpadOverviewMode.None;
+        _recognizer.Update(firstContact.PointerId, secondContact.PointerId,
+            firstContact.HimetricRaw.X, firstContact.HimetricRaw.Y,
+            secondContact.HimetricRaw.X, secondContact.HimetricRaw.Y, target);
+    }
+
+    private static bool WindowsPinchEnabled()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(PrecisionTouchpadSettings);
+        return key?.GetValue("ZoomEnabled", 1) is not int value || value != 0;
+    }
+
+    // Winuser.h POINTER_INFO, POINTER_TOUCH_INFO, POINT, and RECT use sequential native layout.
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct NativePoint { public int X, Y; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect { public int Left, Top, Right, Bottom; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PointerInfo
+    {
+        public uint Type, PointerId, FrameId, Flags;
+        public nint SourceDevice, HwndTarget;
+        public NativePoint Pixel, Himetric, PixelRaw, HimetricRaw;
+        public uint Timestamp, HistoryCount;
+        public int InputData;
+        public uint KeyStates;
+        public ulong PerformanceCount;
+        public uint ButtonChangeType;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeTouchInfo
+    {
+        public PointerInfo Info;
+        public uint TouchFlags, TouchMask;
+        public NativeRect Contact, ContactRaw;
+        public uint Orientation, Pressure;
+    }
+
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private delegate bool RegisterWindow(nint hwnd, [MarshalAs(UnmanagedType.Bool)] bool enable);
+
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private delegate bool ReadFrame(uint pointerId, ref uint pointerCount,
+        [Out] NativeTouchInfo[] frame);
+
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+    private delegate nint SubclassProcedure(nint hwnd, uint message, nuint wParam, nint lParam, nuint id, nuint data);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern nint GetModuleHandle(string moduleName);
+
+    [DllImport("kernel32.dll", ExactSpelling = true)]
+    private static extern nint GetProcAddress(nint module, nint ordinal);
+
+    [DllImport("comctl32.dll", ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetWindowSubclass(nint hwnd, SubclassProcedure callback, nuint id, nuint data);
+
+    [DllImport("comctl32.dll", ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool RemoveWindowSubclass(nint hwnd, SubclassProcedure callback, nuint id);
+
+    [DllImport("comctl32.dll", ExactSpelling = true)]
+    private static extern nint DefSubclassProc(nint hwnd, uint message, nuint wParam, nint lParam);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetPointerType(uint pointerId, out uint type);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern nint GetForegroundWindow();
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool ScreenToClient(nint hwnd, ref NativePoint point);
+}
+
+internal sealed class PrecisionPinchRecognizer
+{
+    private TouchpadOverviewMode _target;
+    private bool _paired, _blocked;
+    private uint _lowId, _highId;
+    private double _firstDistance, _distance, _centerX, _centerY, _maxDrift;
+    public bool NeedsTarget => !_paired && !_blocked;
+
+    public void Update(uint id1, uint id2, double x1, double y1, double x2, double y2, TouchpadOverviewMode target)
+    {
+        if (_blocked) return;
+
+        var low = Math.Min(id1, id2);
+        var high = Math.Max(id1, id2);
+        var x = (x1 + x2) / 2;
+        var y = (y1 + y2) / 2;
+        var distance = Magnitude(x1 - x2, y1 - y2);
+        if (!_paired)
+        {
+            if (target == TouchpadOverviewMode.None || low == high || distance < 100)
+            {
+                _blocked = true;
+                return;
+            }
+            _paired = true;
+            _target = target;
+            _lowId = low;
+            _highId = high;
+            _firstDistance = _distance = distance;
+            _centerX = x;
+            _centerY = y;
+            _maxDrift = 0;
+        }
+        else if (_lowId != low || _highId != high)
+        {
+            Cancel();
+        }
+        else
+        {
+            _distance = distance;
+            _maxDrift = Math.Max(_maxDrift, Magnitude(x - _centerX, y - _centerY));
+        }
+    }
+
+    public TouchpadOverviewMode ContactCountChanged(int active)
+    {
+        var result = TouchpadOverviewMode.None;
+        if (active > 2)
+        {
+            Cancel();
+        }
+        else if (_paired)
+        {
+            var ratio = _distance / _firstDistance;
+            // Finger separation must dominate any midpoint drift, rejecting two-finger pan.
+            if (Math.Abs(_distance - _firstDistance) >= _maxDrift * 1.4)
+            {
+                if (_target == TouchpadOverviewMode.Open && ratio <= 0.80) result = _target;
+                if (_target == TouchpadOverviewMode.Close && ratio >= 1.25) result = _target;
+            }
+            Cancel();
+        }
+        if (active == 0) _blocked = false;
+        return result;
+    }
+
+    public void Cancel()
+    {
+        _paired = false;
+        _blocked = true;
+        _target = TouchpadOverviewMode.None;
+    }
+
+    private static double Magnitude(double x, double y) => Math.Sqrt(x * x + y * y);
+}
+

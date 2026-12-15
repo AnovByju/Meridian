@@ -83,7 +83,7 @@ public sealed partial class SettingsWindow : Window
     {
         "General" => "general startup new tab homepage downloads default browser".Contains(query, StringComparison.OrdinalIgnoreCase),
         "Appearance" => "appearance theme light dark glass window buttons animations".Contains(query, StringComparison.OrdinalIgnoreCase),
-        "Tabs" => "tabs link opening ctrl click tab width".Contains(query, StringComparison.OrdinalIgnoreCase),
+        "Tabs" => "tabs link opening ctrl click tab width trackpad touchpad pinch overview gesture".Contains(query, StringComparison.OrdinalIgnoreCase),
         "Search" => "search engine google bing duckduckgo custom url suggestions".Contains(query, StringComparison.OrdinalIgnoreCase),
         "Privacy" => "privacy tracking prevention clear history cookies".Contains(query, StringComparison.OrdinalIgnoreCase),
         "Websites" => "websites zoom popups camera microphone location notifications".Contains(query, StringComparison.OrdinalIgnoreCase),
@@ -210,6 +210,13 @@ public sealed partial class SettingsWindow : Window
         AddComboRow("Open pages in tabs instead of windows:", "tab_creation_policy", "automatically",
             [("automatically", "Automatically"), ("always", "Always"), ("never", "Never")]);
         AddCheckRow("Ctrl-click opens a link in a new tab", "ctrl_click_makes_tabs", true);
+        AddCheckRow("Touchpad pinch for Tab Overview (experimental)", "precision_touchpad_overview", false,
+            _ => _main.RefreshPrecisionTouchpadOverview());
+        PaneContentHost.Children.Add(new TextBlock
+        {
+            Text = "On supported Windows Precision Touchpads, pinch in over the toolbar or tab strip. Pinch out in Tab Overview to close it. Ctrl+scroll still zooms webpages.",
+            TextWrapping = TextWrapping.Wrap
+        });
         AddComboRow("Tab width:", "tab_width_mode", "equal",
             [("compact", "Compact"), ("equal", "Equal"), ("wide", "Wide")]);
     }

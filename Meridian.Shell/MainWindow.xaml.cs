@@ -238,6 +238,7 @@ public sealed partial class MainWindow : Window
         HistoryList.ItemsSource = Store.SearchHistory("");
         UpdateDownloadsIndicator();
         RegisterShortcuts();
+        RefreshPrecisionTouchpadOverview();
 
         _suspendTimer.Tick += async (_, _) => await SuspendIdleTabsAsync();
         _suspendTimer.Start();
@@ -2377,7 +2378,11 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    internal void FocusAddressBarForTest() => AddressBar.Focus(FocusState.Programmatic);
+    internal void FocusAddressBarForTest()
+    {
+        AddressBar.Focus(FocusState.Programmatic);
+        if (!_isAddressEditing) OnAddressBarGotFocus(AddressBar, new RoutedEventArgs());
+    }
 
     internal bool FocusStartPageAddressForTest()
     {
@@ -2453,6 +2458,8 @@ public sealed partial class MainWindow : Window
         AddAccel(VirtualKey.F, VirtualKeyModifiers.Control, () => { FindBar.Visibility = Visibility.Visible; FindBox.Focus(FocusState.Keyboard); });
         AddAccel(VirtualKey.H, VirtualKeyModifiers.Control, () => { HistoryList.ItemsSource = Store.SearchHistory(HistorySearchBox.Text).ToList(); HistoryFlyout.ShowAt(NavPill); });
         AddAccel(VirtualKey.D, VirtualKeyModifiers.Control, () => OnAddBookmarkClick(this, new RoutedEventArgs()));
+        AddAccel((VirtualKey)0xDC, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift,
+            () => OnTabOverviewToolbarClick(this, new RoutedEventArgs())); // VK_OEM_5 (Backslash on US layouts)
         AddAccel(VirtualKey.Tab, VirtualKeyModifiers.Control, () => CycleTab(1));
         AddAccel(VirtualKey.Tab, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => CycleTab(-1));
         AddAccel(VirtualKey.Left, VirtualKeyModifiers.Menu, () => ActiveTab?.Engine.GoBack());

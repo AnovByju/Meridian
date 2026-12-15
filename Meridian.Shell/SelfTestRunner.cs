@@ -59,6 +59,22 @@ internal static class SelfTestRunner
             Record("ToolbarButtonsAvoidAcrylicFill", window.ToolbarButtonsAvoidAcrylicFill);
             Record("TabBrushesAvoidAcrylic", window.TabBrushesAvoidAcrylic);
             Record("DownloadsFlyoutHasCompactPanel", window.DownloadsFlyoutHasCompactPanelForTest);
+            var precision = new PrecisionPinchRecognizer();
+            precision.Update(1, 2, 0, 0, 1200, 0, TouchpadOverviewMode.Open);
+            precision.Update(1, 2, 180, 0, 1020, 0, TouchpadOverviewMode.None);
+            var pinchIn = precision.ContactCountChanged(1);
+            var noRepeat = precision.ContactCountChanged(0);
+            precision.Update(1, 2, 100, 0, 900, 0, TouchpadOverviewMode.Close);
+            precision.Update(1, 2, -90, 0, 1090, 0, TouchpadOverviewMode.None);
+            var pinchOut = precision.ContactCountChanged(0);
+            precision.Update(1, 2, 0, 0, 1200, 0, TouchpadOverviewMode.Open);
+            precision.Update(1, 2, 960, 0, 1860, 0, TouchpadOverviewMode.None);
+            var pan = precision.ContactCountChanged(0);
+            Record("PrecisionTouchpadPinchDirectionAndPanRejection",
+                pinchIn == TouchpadOverviewMode.Open && pinchOut == TouchpadOverviewMode.Close &&
+                noRepeat == TouchpadOverviewMode.None && pan == TouchpadOverviewMode.None);
+            if (Environment.GetCommandLineArgs().Contains("--precision-touchpad-overview", StringComparer.OrdinalIgnoreCase))
+                Record("PrecisionTouchpadWindowRegistration", window.PrecisionTouchpadOverviewAttachedForTest);
             Record("NavigationButtonsUseChevrons", window.NavigationButtonsUseChevrons);
             Record("ChromeUsesBundledInter", window.ChromeUsesBundledTypefaceForTest);
             Record("RoundedFrameAndTrafficLightGeometry", window.WindowChromeMatchesReferenceForTest);
@@ -77,6 +93,7 @@ internal static class SelfTestRunner
             await WaitUntilAsync(() => window.AddressLayoutForTest is (1, > 280), 4000);
             Record("AddressFieldUsableInNarrowWindow", window.AddressLayoutForTest is (1, > 280),
                 $"row={window.AddressLayoutForTest.Row}, width={window.AddressLayoutForTest.Width:F0} DIP");
+            window.ExitAddressEditingForTest();
             Record("AddressTextCenteredInNarrowWindow", window.AddressTextIsCenteredForTest, window.AddressTextAlignmentForTest);
             window.AppWindow.Resize(originalWindowSize);
             await WaitUntilAsync(() => window.AddressLayoutForTest is (0, > 224), 4000);
