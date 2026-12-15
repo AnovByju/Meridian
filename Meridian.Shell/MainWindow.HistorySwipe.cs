@@ -60,8 +60,7 @@ public sealed partial class MainWindow
 
             // No synthetic input or wheel interception: the browser's normal
             // navigation methods still enforce the actual history availability.
-            if (direction == HistorySwipeDirection.Back) tab.Engine.GoBack();
-            else tab.Engine.GoForward();
+            if (!NavigateHistoryWithMotion(tab, direction == HistorySwipeDirection.Forward)) return;
             Diagnostics.Log("INFO", $"Precision touchpad horizontal history swipe: {direction}");
         }
         catch { /* This is optional input feedback; never override native page scroll on failure. */ }

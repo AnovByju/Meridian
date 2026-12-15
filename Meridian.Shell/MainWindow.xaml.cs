@@ -234,7 +234,7 @@ public sealed partial class MainWindow : Window
         InitializeToolbarCustomization();
         InitializeChromeMenuAppearance();
         InitializeTabRecovery();
-        MotionTokens.EnableImplicitOffsetAndScale(TabStripContainer, Store);
+        InitializeBrowserMotion();
         foreach (var button in new Button[]
         {
             SidebarButton, BackButton, ForwardButton, ReloadStopButton, DownloadsButton,
@@ -2113,7 +2113,11 @@ public sealed partial class MainWindow : Window
     private void DismissOnWebpageClick(BrowserTab tab)
     {
         if (!ReferenceEquals(ActiveTab, tab)) return;
-        if (IsSidebarVisible && !_appliedVerticalTabs) SidebarPanel.Visibility = Visibility.Collapsed;
+        if (IsSidebarVisible && !_appliedVerticalTabs)
+        {
+            RefreshBrowserMotion();
+            SidebarPanel.Visibility = Visibility.Collapsed;
+        }
         if (IsTabOverviewOpen) SetTabOverviewOpen(false);
     }
 
@@ -2121,12 +2125,16 @@ public sealed partial class MainWindow : Window
 
     internal void ToggleSidebar()
     {
+        RefreshBrowserMotion();
         SidebarPanel.Visibility = IsSidebarVisible ? Visibility.Collapsed : Visibility.Visible;
         RefreshOpticalSidebar();
     }
 
-    private void OnSidebarCloseClick(object sender, RoutedEventArgs e) =>
+    private void OnSidebarCloseClick(object sender, RoutedEventArgs e)
+    {
+        RefreshBrowserMotion();
         SidebarPanel.Visibility = Visibility.Collapsed;
+    }
 
     private async void OnSidebarStartPageClick(object sender, RoutedEventArgs e)
     {
@@ -2269,7 +2277,7 @@ public sealed partial class MainWindow : Window
         DownloadsEmptyText.Visibility = hasDownloads ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private void OnNewTabClick(object sender, RoutedEventArgs e) => _ = OpenProfileNewTabAsync();
+    private void OnNewTabClick(object sender, RoutedEventArgs e) => _ = OpenProfileNewTabWithMotionAsync();
     private void OnCloseTabClick(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { Tag: BrowserTab tab })
@@ -2278,12 +2286,12 @@ public sealed partial class MainWindow : Window
 
     private void OnBackClick(object sender, RoutedEventArgs e)
     {
-        if (!SkipNavigationClickAfterHold(BackButton)) ActiveTab?.Engine.GoBack();
+        if (!SkipNavigationClickAfterHold(BackButton)) NavigateHistoryWithMotion(ActiveTab, forward: false);
     }
 
     private void OnForwardClick(object sender, RoutedEventArgs e)
     {
-        if (!SkipNavigationClickAfterHold(ForwardButton)) ActiveTab?.Engine.GoForward();
+        if (!SkipNavigationClickAfterHold(ForwardButton)) NavigateHistoryWithMotion(ActiveTab, forward: true);
     }
     private void OnReloadStopClick(object sender, RoutedEventArgs e)
     {

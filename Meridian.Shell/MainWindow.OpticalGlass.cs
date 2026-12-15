@@ -45,6 +45,7 @@ public sealed partial class MainWindow
             if (popup.Child is not Border panel) return;
             ApplyAddressMenuMaterial(panel);
             QueueAddressMenuPosition();
+            RevealAddressResults(panel);
             var ticket = ++revision;
             _ = SetOpticalGlassAsync(panel, () => popup.IsOpen && ticket == revision, addressMenu: true);
         }
@@ -59,7 +60,11 @@ public sealed partial class MainWindow
             ++revision;
             ++_addressPopupPlacementRevision;
             _addressPopupOffset.X = _addressPopupOffset.Y = 0;
-            if (popup.Child is Border panel) ApplyAddressMenuMaterial(panel);
+            if (popup.Child is Border panel)
+            {
+                ResetAddressResultsMotion(panel);
+                ApplyAddressMenuMaterial(panel);
+            }
         };
         if (popup.IsOpen) Open();
     }

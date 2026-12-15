@@ -63,7 +63,7 @@ internal static class MotionTokens
         {
             if (pressedPointer != e.Pointer.PointerId) return;
             pressedPointer = null;
-            AnimateCenteredScale(button, hovered ? hoveredScale : 1, Normal, store, settle: true);
+            AnimateCenteredScale(button, hovered ? hoveredScale : 1, Fast, store);
         }), true);
         button.PointerCanceled += (_, e) => ResetPress(e);
         button.PointerCaptureLost += (_, e) => ResetPress(e);
@@ -84,7 +84,7 @@ internal static class MotionTokens
     }
 
     private static void AnimateCenteredScale(
-        FrameworkElement element, float target, TimeSpan duration, LocalDataStore? store, bool settle = false)
+        FrameworkElement element, float target, TimeSpan duration, LocalDataStore? store)
     {
         try
         {
@@ -100,8 +100,6 @@ internal static class MotionTokens
             var comp = visual.Compositor;
             var animation = comp.CreateVector3KeyFrameAnimation();
             var ease = comp.CreateCubicBezierEasingFunction(new Vector2(0.22f, 1), new Vector2(0.36f, 1));
-            if (settle)
-                animation.InsertKeyFrame(0.68f, new Vector3(target + 0.007f, target + 0.007f, 1), ease);
             animation.InsertKeyFrame(1, new Vector3(target, target, 1), ease);
             animation.Duration = duration;
             visual.StartAnimation("Scale", animation);
