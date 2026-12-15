@@ -840,6 +840,14 @@ internal static class SelfTestRunner
             }
             finally { window.AppWindow.Resize(opticsWindowSize); }
 
+            var toolbar = window.VerifyToolbarCustomizationForTest();
+            Record("ToolbarCustomizationNormalizesLayout", toolbar.Model);
+            Record("ToolbarCustomizationAppliesWithoutHidingCoreControls", toolbar.Applied);
+            Record("ToolbarCustomizationResetRestoresDefaults", toolbar.Reset);
+            Record("ToolbarCustomizationPersistsInProfile", toolbar.Persisted);
+            Record("PictureInPictureEntersAndExitsWithLocalVideo",
+                await window.VerifyPictureInPictureWithLocalVideoAsync());
+
         }
         catch (Exception ex)
         {

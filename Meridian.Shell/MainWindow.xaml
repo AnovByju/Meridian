@@ -50,7 +50,7 @@
                 </StackPanel>
             </Grid>
 
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="6,7,4,7" VerticalAlignment="Center">
+            <StackPanel x:Name="LeftToolbarItems" Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="6,7,4,7" VerticalAlignment="Center">
                 <Border x:Name="SidebarPill" CornerRadius="19" Height="38" Padding="2" Background="Transparent" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" BorderThickness="1">
                     <Button x:Name="SidebarButton" Click="OnSidebarToggleClick" Width="34" Height="34" Padding="0" Background="Transparent" BorderThickness="0" CornerRadius="17" AutomationProperties.Name="Toggle Sidebar" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
                         <FontIcon Glyph="&#xE8A0;" FontSize="14" />
@@ -210,7 +210,7 @@
             <Border x:Name="DragRegionRight" Grid.Column="4" Background="Transparent" />
 
     <Border x:Name="RightActionsPill" Grid.Column="5" CornerRadius="19" Height="38" Padding="4,0" Margin="4,7,10,7" VerticalAlignment="Center" Background="Transparent" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" BorderThickness="1">
-        <StackPanel Orientation="Horizontal" Spacing="2">
+        <StackPanel x:Name="RightToolbarItems" Orientation="Horizontal" Spacing="2">
             <Button x:Name="DownloadsButton" Width="34" Height="34" Padding="0" Background="Transparent" BorderThickness="0" CornerRadius="17" Visibility="Collapsed" AutomationProperties.Name="Downloads" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
                 <Grid>
                     <ProgressRing x:Name="DownloadsProgressRing" Width="26" Height="26" IsActive="False" Visibility="Collapsed" />
@@ -291,6 +291,9 @@
             </Button>
             <Button x:Name="TabOverviewButton" Click="OnTabOverviewToolbarClick" Width="34" Height="34" Padding="0" Background="Transparent" BorderThickness="0" CornerRadius="17" AutomationProperties.Name="Tab Overview (Ctrl+Shift+Backslash)" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
                 <FontIcon Glyph="&#xE71D;" FontSize="14" />
+            </Button>
+            <Button x:Name="PictureInPictureButton" Click="OnPictureInPictureClick" Width="34" Height="34" Padding="0" Background="Transparent" BorderThickness="0" CornerRadius="17" Visibility="Collapsed" AutomationProperties.Name="Picture-in-Picture" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
+                <FontIcon Glyph="&#xE8A7;" FontSize="14" />
             </Button>
         </StackPanel>
     </Border>
@@ -398,6 +401,7 @@
                                 <MenuFlyoutItem Text="Duplicate" Click="OnTabDuplicateClick" Tag="{Binding}" />
                                 <MenuFlyoutItem Text="{Binding PinMenuText}" Click="OnTabPinClick" Tag="{Binding}" />
                                 <MenuFlyoutItem Text="{Binding MuteMenuText}" Click="OnTabMuteClick" Tag="{Binding}" />
+                                <MenuFlyoutItem Text="Picture-in-Picture" Click="OnPictureInPictureClick" Tag="{Binding}" />
                                 <MenuFlyoutSeparator />
                                 <MenuFlyoutItem Text="Close Other Tabs" Click="OnTabCloseOthersClick" Tag="{Binding}" />
                                 <MenuFlyoutItem Text="Move to New Window" Click="OnTabMoveToNewWindowClick" Tag="{Binding}" />

@@ -332,7 +332,7 @@ public sealed partial class WebView2TabEngine : IBrowserTabEngine
     public async Task<bool> TrySuspendAsync(CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        if (_core is null) return false;
+        if (_core is null || await HasActivePictureInPictureAsync()) return false;
         try
         {
             return await _core.TrySuspendAsync();
@@ -348,7 +348,7 @@ public sealed partial class WebView2TabEngine : IBrowserTabEngine
     public void SetBackgroundMemoryMode(bool low)
     {
         if (_core is null) return;
-        _core.MemoryUsageTargetLevel = low
+        _core.MemoryUsageTargetLevel = low && !_nativePictureInPictureCandidate
             ? CoreWebView2MemoryUsageTargetLevel.Low
             : CoreWebView2MemoryUsageTargetLevel.Normal;
     }

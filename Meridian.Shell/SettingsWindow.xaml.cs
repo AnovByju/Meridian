@@ -258,6 +258,13 @@ public sealed partial class SettingsWindow : Window
     private void BuildAppearancePane()
     {
         AddHeading("Appearance");
+        var toolbar = new Button { Content = "Customize Toolbar…" };
+        toolbar.Click += (_, _) =>
+        {
+            _main.Activate();
+            _main.ShowToolbarCustomization();
+        };
+        PaneContentHost.Children.Add(toolbar);
         AddComboRow("Theme:", "theme", "system",
             [("system", "System"), ("light", "Light"), ("dark", "Dark")],
             val =>
