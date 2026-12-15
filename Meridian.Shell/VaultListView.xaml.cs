@@ -163,6 +163,7 @@ public sealed class VaultListRow
 {
     internal VaultListRow(VaultDownloadEntry item)
     {
+        Entry = item;
         FullPath = item.FullPath;
         Name = Path.GetFileName(item.FullPath);
         SourcePage = item.SourcePageUri;
@@ -173,6 +174,7 @@ public sealed class VaultListRow
             Website.Length > 0 ? Website : "Source unavailable", item.DownloadedUtc.ToLocalTime().ToString("g") });
     }
 
+    internal VaultDownloadEntry Entry { get; }
     internal string FullPath { get; }
     internal Uri? SourcePage { get; }
     internal string Project { get; }

@@ -703,6 +703,52 @@ internal static class SelfTestRunner
             window.CloseVaultListForTest();
 
 
+
+            Record("VaultMotionReversesAndKeepsHitTargetsStable", await window.VerifyVaultMotionForTestAsync());
+            bool blocksBusyRecycle;
+            using (VaultFolderLease.StartWrite(projectFolder))
+                blocksBusyRecycle = VaultFolderLease.TryStartRecycle(projectFolder) is null;
+            var blocksNewWriteDuringRecycle = false;
+            using (var recycleLease = VaultFolderLease.TryStartRecycle(projectFolder))
+            {
+                if (recycleLease is not null)
+                {
+                    try { using var blockedWrite = VaultFolderLease.StartWrite(projectFolder); }
+                    catch (IOException) { blocksNewWriteDuringRecycle = true; }
+                }
+            }
+            Record("VaultRecycleCannotRaceAnActiveDownload", blocksBusyRecycle && blocksNewWriteDuringRecycle);
+
+            var capturePackage = new Windows.ApplicationModel.DataTransfer.DataPackage();
+            capturePackage.SetStorageItems(new[] { sourceImage }, readOnly: true);
+            var captureBefore = new FileInfo(fixtureImage).Length;
+            var captured = await window.SaveVaultImageForTestAsync(capturePackage.GetView(), project.Name);
+            var imageRecord = deskCatalog.ReadDeskProject(project.Name).FirstOrDefault(row =>
+                Path.GetFileName(row.FullPath) == "desk-image (1).png" && row.FileType == Meridian.Core.Data.VaultFileType.Image);
+            Record("VaultImageDropCopiesIntoSelectedProject", captured.Succeeded && imageRecord is not null &&
+                Path.GetDirectoryName(imageRecord.FullPath) == projectFolder && File.Exists(imageRecord.FullPath) &&
+                new FileInfo(fixtureImage).Length == captureBefore, captured.Message ?? "");
+
+            var imagePage = server.Url("/vault-image-page");
+            await NavigateAndWaitAsync(downloadTab, imagePage);
+            for (var attempt = 0; attempt < 30; attempt++)
+            {
+                if (await downloadTab.Engine.ExecuteScriptAsync("document.querySelector('img')?.naturalWidth > 0") == "true") break;
+                await Task.Delay(60);
+            }
+            var imageLink = new Windows.ApplicationModel.DataTransfer.DataPackage();
+            imageLink.SetWebLink(server.Url("/vault-test-pixel"));
+            var renderedCapture = await window.SaveVaultImageForTestAsync(imageLink.GetView(), project.Name);
+            Record("VaultImageDropAcceptsAnAlreadyRenderedPageImage", renderedCapture.Succeeded &&
+                deskCatalog.ReadDeskProject(project.Name).Any(row =>
+                    Path.GetFileName(row.FullPath) == "vault-test-pixel.png" && row.SourcePageUri == imagePage),
+                renderedCapture.Message ?? "");
+            var linkOnly = new Windows.ApplicationModel.DataTransfer.DataPackage();
+            linkOnly.SetWebLink(server.Url("/not-an-image"));
+            var linkAttempt = await window.SaveVaultImageForTestAsync(linkOnly.GetView(), project.Name);
+            Record("VaultImageDropDoesNotFetchAPlainLink", !linkAttempt.Succeeded);
+
+
             var tempStore = new LocalDataStore(Path.Combine(Path.GetTempPath(), "meridian-selftest-store"));
             tempStore.ClearHistory();
             tempStore.RecordVisit("Test Page", "https://example.com/test");
@@ -1258,6 +1304,17 @@ internal static class SelfTestRunner
                     {
                         var ctx = await _listener.GetContextAsync();
                         var path = ctx.Request.Url?.AbsolutePath;
+
+                        if (path == "/vault-test-pixel")
+                        {
+                            var imageBytes = await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "Assets", "Logo", "logo-1024.png"));
+                            ctx.Response.ContentType = "image/png";
+                            ctx.Response.ContentLength64 = imageBytes.Length;
+                            await ctx.Response.OutputStream.WriteAsync(imageBytes);
+                            ctx.Response.Close();
+                            continue;
+                        }
+
                         if (path == "/download")
                         {
                             if (ctx.Request.QueryString["project"] == "1")
@@ -1304,6 +1361,7 @@ internal static class SelfTestRunner
                                 </script>
                                 """,
 
+                            "/vault-image-page" => "<!doctype html><title>Vault image test</title><img src=\"/vault-test-pixel\">",
                             "/pageA" => "<html><head><title>Page A</title></head><body><h1>Page A</h1><p>Alpha beta gamma</p></body></html>",
                             "/pageB" => "<html><head><title>Page B</title></head><body><h1>Page B</h1><p>Delta epsilon</p></body></html>",
                             "/chrome-color" => "<html><head><meta name=\"theme-color\" content=\"#2468AC\"><title>Chrome Color</title></head><body style=\"background:#123456\"></body></html>",

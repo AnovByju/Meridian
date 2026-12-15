@@ -50,13 +50,30 @@ public sealed partial class MainWindow
                 throw new IOException("Vault project has an invalid folder.");
             var destination = Path.Combine(root, folder);
             Directory.CreateDirectory(stagingDirectory);
-            Directory.CreateDirectory(destination);
             // Chromium owns a fresh staging path. Only a completed transfer
             // can claim its final name, with a move that cannot overwrite.
             var stagingPath = Path.Combine(stagingDirectory, Guid.NewGuid().ToString("N") + Path.GetExtension(fileName));
+            IDisposable? pending = VaultFolderLease.StartWrite(destination);
+            try { Directory.CreateDirectory(destination); }
+            catch { pending.Dispose(); throw; }
+
             var sourcePage = request.SourcePageUri;
             request.ResultPath = stagingPath;
-            request.OnCompleted = () => _ = FinishVaultDownloadAsync(catalog, sourcePage, stagingPath, destination, fileName, organization);
+            request.OnInterrupted = () => Interlocked.Exchange(ref pending, null)?.Dispose();
+            request.OnResuming = () =>
+            {
+                if (pending is not null) return true;
+                try
+                {
+                    var lease = VaultFolderLease.StartWrite(destination);
+                    if (!Directory.Exists(destination)) { lease.Dispose(); return false; }
+                    if (Interlocked.CompareExchange(ref pending, lease, null) is not null) lease.Dispose();
+                    return true;
+                }
+                catch (IOException) { return false; }
+            };
+            request.OnCompleted = () => _ = FinishVaultDownloadAsync(catalog, sourcePage, stagingPath, destination, fileName,
+                organization, Interlocked.Exchange(ref pending, null));
             if (_isSelfTest) _lastStartedVaultProjectForTest = organization;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or Microsoft.Data.Sqlite.SqliteException)
@@ -69,8 +86,9 @@ public sealed partial class MainWindow
     }
 
     private async Task FinishVaultDownloadAsync(VaultDownloadCatalog catalog, Uri? sourcePage,
-        string stagingPath, string destination, string fileName, string organization)
+        string stagingPath, string destination, string fileName, string organization, IDisposable? transfer = null)
     {
+        using var activeWrite = transfer;
         var completedUtc = DateTimeOffset.UtcNow;
         var outcome = await Task.Run(() =>
         {

@@ -7,7 +7,10 @@ public sealed partial class MainWindow
 {
     private VaultListView? _vaultList;
     private VaultDeskView? _vaultDesk;
-    private bool IsVaultListOpen => VaultHost?.Visibility == Visibility.Visible;
+    private bool _vaultShown;
+    private VaultHostMotion? _vaultMotion;
+    private VaultHostMotion VaultMotion => _vaultMotion ??= new(VaultHost);
+    private bool IsVaultListOpen => _vaultShown;
 
     private async void OnOpenVaultClick(object sender, RoutedEventArgs args) =>
         await ShowVaultListAsync(useDesk: true);
@@ -15,12 +18,13 @@ public sealed partial class MainWindow
     private async Task ShowVaultListAsync(bool focusSearch = true, bool useDesk = false)
     {
         DownloadsFlyout.Hide();
-        if (!IsVaultListOpen)
+        var wasOpen = IsVaultListOpen;
+        var animate = focusSearch && AllowsBrowserMotion();
+        if (!wasOpen)
         {
             if (IsSidebarVisible) SetSidebarOpenWithMotion(false, animate: false);
             CloseReaderView();
             if (IsTabOverviewOpen) SetTabOverviewOpen(false);
-            VaultHost.Visibility = Visibility.Visible;
         }
 
         if (useDesk)
@@ -34,8 +38,12 @@ public sealed partial class MainWindow
                 _vaultDesk.SourceRequested += uri => _ = OpenVaultSourceAsync(uri);
                 _vaultDesk.FileDragStarted += ExposePageForVaultFileDrag;
                 _vaultDesk.FileDragFinished += RestoreAfterVaultFileDrag;
+                _vaultDesk.DeleteFileRequested += DeleteVaultFileAsync;
+                _vaultDesk.DeleteProjectRequested += DeleteVaultProjectAsync;
+                _vaultDesk.SaveImageRequested += SaveVaultImageAsync;
+                _vaultDesk.MotionAllowed = AllowsBrowserMotion;
             }
-            VaultHost.Child = _vaultDesk;
+            ShowVaultContent(_vaultDesk, wasOpen, animate);
             if (focusSearch) DispatcherQueue.TryEnqueue(() =>
             {
                 if (IsVaultListOpen && ReferenceEquals(VaultHost.Child, _vaultDesk)) _vaultDesk.FocusDesk();
@@ -51,8 +59,9 @@ public sealed partial class MainWindow
                 _vaultList.CloseRequested += () => CloseVaultList(focusSource: true);
                 _vaultList.SourceRequested += uri => _ = OpenVaultSourceAsync(uri);
                 _vaultList.DeskRequested += () => _ = ShowVaultListAsync(useDesk: true);
+                _vaultList.DeleteFileRequested += DeleteVaultFileAsync;
             }
-            VaultHost.Child = _vaultList;
+            ShowVaultContent(_vaultList, wasOpen, animate);
             if (focusSearch) DispatcherQueue.TryEnqueue(() =>
             {
                 if (IsVaultListOpen && ReferenceEquals(VaultHost.Child, _vaultList)) _vaultList.FocusSearch();
@@ -61,12 +70,22 @@ public sealed partial class MainWindow
         }
     }
 
+    private void ShowVaultContent(FrameworkElement view, bool wasOpen, bool animate)
+    {
+        var changed = !ReferenceEquals(VaultHost.Child, view);
+        if (changed) VaultHost.Child = view;
+        _vaultShown = true;
+        if (!wasOpen) VaultMotion.Show(animate);
+        else if (changed && animate) MotionTokens.RevealChromeOpacity(view, .90f, TimeSpan.FromMilliseconds(125));
+    }
+
     private bool CloseVaultList(bool focusSource = false)
     {
         if (!IsVaultListOpen) return false;
+        _vaultShown = false;
         _vaultList?.Hide();
         _vaultDesk?.Hide();
-        VaultHost.Visibility = Visibility.Collapsed;
+        VaultMotion.Hide(focusSource && AllowsBrowserMotion());
         if (focusSource && (ActiveTab?.Engine.Surface is not Control browser || !browser.Focus(FocusState.Programmatic)))
             NewTabButton.Focus(FocusState.Programmatic);
         return true;
@@ -99,6 +118,21 @@ public sealed partial class MainWindow
     {
         await ShowVaultListAsync(focusSearch: false, useDesk: true);
         return _vaultDesk!;
+    }
+
+    internal async Task<bool> VerifyVaultMotionForTestAsync()
+    {
+        CloseVaultList();
+        VaultMotion.Show(animate: true);
+        var interactive = VaultHost.Visibility == Visibility.Visible && VaultHost.IsHitTestVisible;
+        VaultMotion.Hide(animate: true);
+        var released = !VaultHost.IsHitTestVisible;
+        await Task.Delay(28);
+        VaultMotion.Show(animate: true);
+        await Task.Delay(275);
+        var recovered = VaultHost.Visibility == Visibility.Visible && VaultHost.IsHitTestVisible && VaultHost.Opacity > .99;
+        VaultMotion.Hide(animate: false);
+        return interactive && released && recovered && VaultHost.Visibility == Visibility.Collapsed && !VaultHost.IsHitTestVisible;
     }
 
     internal bool VaultListIsOpenForTest => IsVaultListOpen;

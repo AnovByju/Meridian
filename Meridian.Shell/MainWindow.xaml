@@ -250,7 +250,7 @@
                             </Grid>
                             <Border Height="1" Margin="2,0" Background="{ThemeResource CardStrokeColorDefaultBrush}" />
                             <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                                    Padding="9,5" CornerRadius="9" AutomationProperties.Name="Choose Vault project">
+                                    Padding="9,5" CornerRadius="8" Background="{ThemeResource ControlFillColorSecondaryBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" AutomationProperties.Name="Choose Vault project">
                                 <TextBlock x:Name="VaultProjectCaption" Text="Vault project: Unsorted"
                                            MaxWidth="284" TextTrimming="CharacterEllipsis" />
                                 <Button.Flyout>
@@ -636,7 +636,7 @@
                                 <TextBlock Text="History" FontSize="14" />
                             </StackPanel>
                         </Button>
-                        <Button x:Name="SidebarDownloadsButton" Click="OnSidebarDownloadsClick" Height="30" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="8,0" Background="Transparent" BorderThickness="0" CornerRadius="8" AutomationProperties.Name="Downloads" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
+                        <Button x:Name="SidebarDownloadsButton" Click="OnSidebarDownloadsClick" AllowDrop="True" DragOver="OnSidebarVaultImageDragOver" Drop="OnSidebarVaultImageDrop" Height="30" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="8,0" Background="Transparent" BorderThickness="0" CornerRadius="8" AutomationProperties.Name="Downloads" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
                             <StackPanel Orientation="Horizontal" Spacing="10">
                                 <FontIcon Glyph="&#xE896;" FontSize="15" />
                                 <TextBlock Text="Downloads" FontSize="14" />

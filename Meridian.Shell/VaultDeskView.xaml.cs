@@ -31,6 +31,7 @@ public sealed partial class VaultDeskView : UserControl
     internal event Action? CloseRequested;
     internal event Action? ListRequested;
     internal event Action<Uri>? SourceRequested;
+    internal Func<bool>? MotionAllowed { get; set; }
     internal event Func<bool>? FileDragStarted;
     internal event Action<DataPackageOperation>? FileDragFinished;
 
@@ -119,9 +120,14 @@ public sealed partial class VaultDeskView : UserControl
         }
 
         var showingProjects = project is null;
+        var switchSurface = ProjectGrid.Visibility == Visibility.Visible != showingProjects;
         ProjectGrid.Visibility = showingProjects ? Visibility.Visible : Visibility.Collapsed;
         FileGrid.Visibility = showingProjects ? Visibility.Collapsed : Visibility.Visible;
         ProjectsButton.Visibility = showingProjects ? Visibility.Collapsed : Visibility.Visible;
+        ProjectActions.Visibility = _projects.Any(card => card.Name == project && card.IsNamedProject)
+            ? Visibility.Visible : Visibility.Collapsed;
+        if (switchSurface && MotionAllowed?.Invoke() == true)
+            MotionTokens.RevealChromeOpacity(showingProjects ? ProjectGrid : FileGrid, .88f, TimeSpan.FromMilliseconds(138));
         Section.Text = project ?? "Projects";
         MoreButton.IsEnabled = false;
         Status.Text = showingProjects ? "Choose a project to see its files." : "Loading project...";
@@ -141,7 +147,7 @@ public sealed partial class VaultDeskView : UserControl
                 var existing = new HashSet<string>(_files.Select(tile => tile.Item.FullPath), StringComparer.OrdinalIgnoreCase);
                 foreach (var item in results.Take(PageSize))
                     if (existing.Add(item.FullPath)) _files.Add(new VaultDeskTileModel(item, _media, Reveal, OpenSource,
-                        BeginFileDrag, EndFileDrag, ShowFileDragUnavailable));
+                        BeginFileDrag, EndFileDrag, ShowFileDragUnavailable, RunTileDeleteAsync));
                 _offset = offset + Math.Min(results.Count, PageSize);
                 var more = results.Count > PageSize;
                 MoreButton.Visibility = more ? Visibility.Visible : Visibility.Collapsed;
@@ -180,7 +186,7 @@ public sealed partial class VaultDeskView : UserControl
             new("Unsorted", counts.GetValueOrDefault("Unsorted"), active is null)
         };
         foreach (var project in catalog.ReadProjects())
-            cards.Add(new VaultDeskProjectCard(project.Name, counts.GetValueOrDefault(project.Name), active?.Id == project.Id));
+            cards.Add(new VaultDeskProjectCard(project.Name, counts.GetValueOrDefault(project.Name), active?.Id == project.Id, IsNamedProject: true));
 
         // If an earlier version recorded a project label without a project row,
         // its files remain reachable without guessing or changing their paths.
@@ -222,11 +228,11 @@ public sealed partial class VaultDeskView : UserControl
     }
 }
 
-public sealed record VaultDeskProjectCard(string Name, int Count, bool IsActive)
+public sealed record VaultDeskProjectCard(string Name, int Count, bool IsActive, bool IsNamedProject = false)
 {
     public string Details => $"{Count} {(Count == 1 ? "file" : "files")}{(IsActive ? "  ·  Active" : "")}";
 }
 
 internal sealed record VaultDeskTileModel(VaultDownloadEntry Item, VaultDeskMediaPreview Media,
     Action<string> Reveal, Action<Uri> OpenSource, Func<bool> BeginFileDrag,
-    Action<DataPackageOperation> EndFileDrag, Action FileDragUnavailable);
+    Action<DataPackageOperation> EndFileDrag, Action FileDragUnavailable, Func<VaultDownloadEntry, Task> Delete);

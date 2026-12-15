@@ -12,6 +12,7 @@ public sealed partial class MainWindow
     private bool ExposePageForVaultFileDrag()
     {
         if (!IsVaultListOpen || !ReferenceEquals(VaultHost.Child, _vaultDesk)) return false;
+        VaultMotion.Cancel();
         _vaultDragExposesPage = true;
         // Do not collapse or reparent the source tile during the native OLE drag.
         // The desk disappears visually and from hit testing, while its source stays loaded.

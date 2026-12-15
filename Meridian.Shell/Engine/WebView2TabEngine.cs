@@ -252,10 +252,19 @@ public sealed partial class WebView2TabEngine : IBrowserTabEngine
             download.StateChanged += OnDownloadStateChanged;
             void OnDownloadStateChanged(CoreWebView2DownloadOperation sender, object _)
             {
-                // Interrupted downloads can resume; only finalize on completion.
-                if (sender.State != CoreWebView2DownloadState.Completed) return;
-                sender.StateChanged -= OnDownloadStateChanged;
-                completed();
+                switch (sender.State)
+                {
+                    case CoreWebView2DownloadState.Completed:
+                        sender.StateChanged -= OnDownloadStateChanged;
+                        completed();
+                        break;
+                    case CoreWebView2DownloadState.Interrupted:
+                        args.OnInterrupted?.Invoke();
+                        break;
+                    case CoreWebView2DownloadState.InProgress when args.OnResuming is { } resume && !resume():
+                        sender.Cancel();
+                        break;
+                }
             }
         };
 
