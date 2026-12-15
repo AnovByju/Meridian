@@ -54,6 +54,18 @@ internal static class SelfTestRunner
             Record("StartPageChromeTransparency", window.StartPageChromeOverlaysPage);
             Record("ToolbarTargetsEnlarged", window.ToolbarControlsUseLargerTargets);
             Record("SidebarUsesLiquidGlass", window.SidebarUsesLiquidGlass);
+            var opticalPage = new byte[80 * 80 * 4];
+            for (var y = 0; y < 80; y++)
+                for (var x = 9; x < 15; x++)
+                    opticalPage[(y * 80 + x) * 4 + 2] = 255;
+            byte[] Lens(byte[] backdrop) => MainWindow.DrawOpticalRim(backdrop, 80, 80, 80, 80,
+                80, 80, 0, 0, 80, 80, 18, true);
+            var optical = Lens(opticalPage);
+            var blankLens = Lens(new byte[opticalPage.Length]);
+            int RedAt(int x, byte[] buffer) => buffer[(40 * 80 + x) * 4 + 2];
+            Record("LiquidGlassRimRefractsPagePixels",
+                Enumerable.Range(0, 9).Any(x => RedAt(x, optical) - RedAt(x, blankLens) > 10) &&
+                RedAt(40, optical) == RedAt(40, blankLens));
             Record("NavigationPillUsesLiquidGlass", window.NavigationPillUsesLiquidGlass);
             Record("ChromeSurfacesUseLiquidGlass", window.ChromeSurfacesUseLiquidGlass);
             Record("ToolbarButtonsAvoidAcrylicFill", window.ToolbarButtonsAvoidAcrylicFill);
@@ -743,6 +755,7 @@ internal static class SelfTestRunner
             window.ToggleSidebar();
             Record("SidebarUsesExistingFeatures", sidebarContentsPresent && sidebarInitiallyClosed && sidebarOpened && !window.IsSidebarVisible);
 
+
             // Tab strip width math (1, 3, 40 tabs), pinned order, close-neighbor selection
             window.UpdateTabWidths();
             var w1 = window.Tabs[0].TabWidth;
@@ -780,6 +793,13 @@ internal static class SelfTestRunner
                 await Task.Delay(250);
                 Record("Html5RequestFullscreen", enteredHtml5Fs && !window.IsFullScreen);
             }
+            await NavigateAndWaitAsync(window.ActiveTab!, server.Url("/chrome-color"));
+            await Task.Delay(350);
+            var surfaces = await window.CheckOpticalSurfacesAsync();
+            Record("LiquidGlassSurfacesUsePageFrame",
+                surfaces.Sidebar && surfaces.Dropdown || surfaces.Fallback,
+                $"sidebar={surfaces.Sidebar}, dropdown={surfaces.Dropdown}, system fallback={surfaces.Fallback}");
+
         }
         catch (Exception ex)
         {

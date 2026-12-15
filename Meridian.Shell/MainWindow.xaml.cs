@@ -91,7 +91,7 @@ public sealed partial class MainWindow : Window
         TabStripContainer.Height >= 38;
     internal bool SidebarUsesLiquidGlass =>
         SidebarPanel.Background is AcrylicBrush brush &&
-        brush.TintOpacity >= 0.5;
+        brush.TintOpacity >= 0.5 || SidebarPanel.Background is ImageBrush;
     internal bool NavigationPillUsesLiquidGlass =>
         NavPill.Background is LinearGradientBrush &&
         NavPill.BorderThickness.Top > 0;
@@ -1633,6 +1633,7 @@ public sealed partial class MainWindow : Window
     private void ResetToolbarTint()
     {
         _toolbarTintVersion++;
+        DiscardOpticalBackdrop();
         ToolbarPageBackdrop.Background = null;
         GlassSurface.SetAdaptiveTint(ToolbarGlassSurface, null);
         ApplyChromePalette(null);
@@ -1725,6 +1726,7 @@ public sealed partial class MainWindow : Window
                 ToolbarPageBackdrop.Background = new SolidColorBrush(KeepChromeReadable(fallback, PickChromeTheme(fallback)));
             GlassSurface.SetAdaptiveTint(ToolbarGlassSurface, tint);
             ApplyChromePalette(tint);
+            RefreshOpticalSidebar();
         }
         catch (Exception ex)
         {
@@ -2011,8 +2013,11 @@ public sealed partial class MainWindow : Window
 
     private void OnSidebarToggleClick(object sender, RoutedEventArgs e) => ToggleSidebar();
 
-    internal void ToggleSidebar() =>
+    internal void ToggleSidebar()
+    {
         SidebarPanel.Visibility = IsSidebarVisible ? Visibility.Collapsed : Visibility.Visible;
+        RefreshOpticalSidebar();
+    }
 
     private void OnSidebarCloseClick(object sender, RoutedEventArgs e) =>
         SidebarPanel.Visibility = Visibility.Collapsed;
@@ -2260,7 +2265,10 @@ public sealed partial class MainWindow : Window
     private void OnAddressBarTextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
     {
         if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput)
+        {
             RefreshSmartAddressSuggestions(sender);
+            RootGrid.DispatcherQueue.TryEnqueue(ObserveOpticalPopup);
+        }
     }
 
     private void OnAddressBarQuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args) =>
