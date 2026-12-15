@@ -7,7 +7,7 @@ namespace Meridian.Shell;
 
 public sealed partial class MainWindow
 {
-    private const double VerticalTabRailWidth = 238;
+    private const double VerticalTabRailWidth = 258;
     private const string VerticalTabSetting = "vertical_tabs";
     private bool _tabOrganizationInitialized;
     private bool _appliedVerticalTabs;
@@ -114,6 +114,7 @@ public sealed partial class MainWindow
         TabStripContainer.Margin = vertical ? new Thickness(0) : new Thickness(12, 2, 12, 4);
         TabStripContainer.Padding = vertical ? new Thickness(1, 2, 1, 2) : new Thickness(3, 2, 3, 2);
         TabStrip.Height = vertical ? double.NaN : 34;
+        RefreshTabPalette();
         UpdateSidebarTabHeight();
         ScrollViewer.SetHorizontalScrollMode(TabStrip, vertical ? ScrollMode.Disabled : ScrollMode.Auto);
         ScrollViewer.SetHorizontalScrollBarVisibility(TabStrip,

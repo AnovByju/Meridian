@@ -983,7 +983,7 @@ public sealed partial class MainWindow : Window
             actualTheme == ElementTheme.Dark ? Color.FromArgb(255, 116, 126, 141) : Color.FromArgb(255, 200, 207, 216));
         foreach (var tab in Tabs)
         {
-            tab.SetTheme(actualTheme);
+            tab.SetTheme(actualTheme, highContrast: _isHighContrast);
             ApplyWebColorScheme(tab.Engine, theme);
         }
 
@@ -1171,7 +1171,7 @@ public sealed partial class MainWindow : Window
 
         var engine = await factory.CreateAsync(options);
         var tab = new BrowserTab(engine) { IsPinned = isPinned };
-        tab.SetTheme(_chromeTheme == ElementTheme.Default ? CurrentTheme : _chromeTheme, _chromePageTint);
+        ApplyTabPalette(tab);
         ApplyWebColorScheme(engine, RootGrid.RequestedTheme);
         engine.WebMessageReceived += (_, message) =>
             DispatcherQueue.TryEnqueue(() => _ = HandleStartPageMessageAsync(message, tab));
@@ -1815,10 +1815,20 @@ public sealed partial class MainWindow : Window
         _chromeTheme = theme;
         _chromePageTint = tint;
         TitleBarGrid.RequestedTheme = theme;
-        TabStripContainer.RequestedTheme = theme;
-        var effective = theme == ElementTheme.Default ? CurrentTheme : theme;
-        foreach (var tab in Tabs)
-            tab.SetTheme(effective, tint);
+        RefreshTabPalette();
+    }
+
+    private void RefreshTabPalette()
+    {
+        TabStripContainer.RequestedTheme = _appliedVerticalTabs ? ElementTheme.Default : _chromeTheme;
+        foreach (var tab in Tabs) ApplyTabPalette(tab);
+    }
+
+    private void ApplyTabPalette(BrowserTab tab)
+    {
+        var theme = _appliedVerticalTabs ? AddressMenuTheme :
+            _chromeTheme == ElementTheme.Default ? CurrentTheme : _chromeTheme;
+        tab.SetTheme(theme, _appliedVerticalTabs ? null : _chromePageTint, _isHighContrast);
     }
 
     private static ElementTheme PickChromeTheme(Color color) =>
@@ -2685,6 +2695,7 @@ internal sealed partial class BrowserTab : INotifyPropertyChanged
     public Visibility CloseVisibility => !IsPinned && IsHovered ? Visibility.Visible : Visibility.Collapsed;
     public Visibility SelectedVisibility => IsSelected ? Visibility.Visible : Visibility.Collapsed;
     public Brush SelectedBrush => _selectedBrush;
+    public Brush SelectedOutlineBrush { get; private set; } = new SolidColorBrush(Color.FromArgb(255, 86, 108, 140));
     public Brush UnselectedBrush => _unselectedBrush;
     public Brush TextBrush => _textBrush;
     public Visibility AudioVisibility => (IsAudioPlaying || IsMuted) && !IsPinned ? Visibility.Visible : Visibility.Collapsed;
@@ -2723,7 +2734,7 @@ internal sealed partial class BrowserTab : INotifyPropertyChanged
 
     public BrowserTab(IBrowserTabEngine engine) => Engine = engine;
 
-    internal void SetTheme(ElementTheme theme, Color? pageColor = null)
+    internal void SetTheme(ElementTheme theme, Color? pageColor = null, bool highContrast = false)
     {
         var dark = theme == ElementTheme.Dark;
         var selected = dark
@@ -2739,6 +2750,10 @@ internal sealed partial class BrowserTab : INotifyPropertyChanged
         _textBrush = theme == ElementTheme.Dark
             ? new SolidColorBrush(Windows.UI.Color.FromArgb(255, 243, 245, 248))
             : new SolidColorBrush(Windows.UI.Color.FromArgb(255, 29, 38, 53));
+        SelectedOutlineBrush = new SolidColorBrush(highContrast
+            ? new Windows.UI.ViewManagement.UISettings().GetColorValue(Windows.UI.ViewManagement.UIColorType.Foreground)
+            : dark ? Color.FromArgb(255, 156, 176, 205) : Color.FromArgb(255, 86, 108, 140));
+        Changed(nameof(SelectedOutlineBrush));
         Changed(nameof(SelectedBrush));
         Changed(nameof(UnselectedBrush));
         Changed(nameof(TextBrush));

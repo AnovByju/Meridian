@@ -224,7 +224,7 @@ public sealed partial class MainWindow
             var slope = 1 - Math.Sin(height * Math.PI / 2);
             var reflect = Math.Pow(1 - height, 3) * (0.09 - 0.045 * ny - 0.02 * nx);
             var ring = Math.Clamp(1 - Math.Abs(depth - 1) / 1.6, 0, 1) * 0.20 * (0.65 - 0.29 * ny - 0.14 * nx);
-            var weight = addressMenu ? (dark ? 0.69 : 0.67) : dark ? 0.82 : 0.74;
+            var weight = addressMenu ? (dark ? 0.77 : 0.75) : dark ? 0.86 : 0.82;
             var i = (row * w + col) * 4;
             for (var c = 0; c < 3; c++)
             {
@@ -233,7 +233,7 @@ public sealed partial class MainWindow
                                     (top + hh + y - ny * shift) * sh / vh, c);
                 var shade = sample * (1 - weight) + tint[c] * weight;
                 var lit = shade + (255 - shade) * (reflect + ring);
-                bgra[i + c] = (byte)Math.Clamp(lit, addressMenu && !dark ? 155 : 0, addressMenu && dark ? 116 : 255);
+                bgra[i + c] = (byte)Math.Clamp(lit, dark ? 0 : 200, dark ? 96 : 255);
             }
             bgra[i + 3] = 255;
         }

@@ -160,14 +160,14 @@
                         </AutoSuggestBox.ItemContainerStyle>
                         <AutoSuggestBox.ItemTemplate>
                             <DataTemplate>
-                                <Grid Padding="8,2,8,3" MaxWidth="543" AutomationProperties.Name="{Binding AccessibleLabel}">
+                                <Grid Padding="8,2,8,3" MaxWidth="603" AutomationProperties.Name="{Binding AccessibleLabel}">
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
                                     </Grid.RowDefinitions>
                                     <TextBlock Margin="2,6,0,3" Text="{Binding SectionHeading}"
-                                               Visibility="{Binding HeadingVisibility}" FontSize="11" FontWeight="SemiBold"
-                                               Opacity="0.80" AutomationProperties.AccessibilityView="Raw" />
+                                               Visibility="{Binding HeadingVisibility}" FontSize="12" FontWeight="SemiBold"
+                                               AutomationProperties.AccessibilityView="Raw" />
                                     <Grid Grid.Row="1" MinHeight="34" ColumnSpacing="9">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto" />
@@ -183,9 +183,9 @@
                                             </Grid>
                                         </Border>
                                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-                                            <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold"
+                                            <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold"
                                                        TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Text="{Binding Detail}" FontSize="11" Opacity="0.78"
+                                            <TextBlock Text="{Binding Detail}" FontSize="12"
                                                        TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
                                     </Grid>
@@ -432,7 +432,9 @@
                                 Grid.ColumnSpan="3"
                                 CornerRadius="15"
                                 Background="{Binding SelectedBrush}" Opacity="0.84" IsHitTestVisible="False"
-                                Visibility="{Binding SelectedVisibility}" BorderThickness="1" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" />
+                                Visibility="{Binding SelectedVisibility}" />
+                            <Border Grid.ColumnSpan="3" CornerRadius="15" IsHitTestVisible="False"
+                                    Visibility="{Binding SelectedVisibility}" BorderThickness="1.5" BorderBrush="{Binding SelectedOutlineBrush}" />
                             <Button Grid.Column="0" Click="OnCloseTabClick" Tag="{Binding}" Visibility="{Binding CloseVisibility}" Width="24" Height="24" Padding="0" Background="Transparent" BorderThickness="0" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
                                 <FontIcon Glyph="&#xE711;" FontSize="10" />
                             </Button>
@@ -531,7 +533,7 @@
     </Grid>
             </Grid>
         </Border>
-        <Border x:Name="SidebarPanel" Grid.Row="1" Grid.RowSpan="4" Width="250" HorizontalAlignment="Left" VerticalAlignment="Stretch" Margin="12,7,0,12" CornerRadius="24" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" Visibility="Collapsed">
+        <Border x:Name="SidebarPanel" Grid.Row="1" Grid.RowSpan="4" Width="270" HorizontalAlignment="Left" VerticalAlignment="Stretch" Margin="12,7,0,12" CornerRadius="24" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" Visibility="Collapsed">
             <Grid Padding="10,9">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -565,37 +567,37 @@
                             BorderThickness="0" AutomationProperties.Name="Show Vertical Tabs">
                         <StackPanel Orientation="Horizontal" Spacing="10">
                             <FontIcon Glyph="&#xE71D;" FontSize="14" />
-                            <TextBlock x:Name="SidebarVerticalTabsLabel" Text="Show Vertical Tabs" FontSize="13" />
+                            <TextBlock x:Name="SidebarVerticalTabsLabel" Text="Show Vertical Tabs" FontSize="14" />
                         </StackPanel>
                     </Button>
                     <StackPanel x:Name="SidebarTabsSection" Visibility="Collapsed">
-                    <TextBlock Text="Tabs" FontWeight="SemiBold" FontSize="12" Margin="8,3,0,3"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBlock Text="Tabs" FontWeight="SemiBold" FontSize="13" Margin="8,3,0,3"
+                               Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
                     <Border x:Name="SidebarTabsHost" AutomationProperties.Name="Vertical tabs" />
                     </StackPanel>
                 </StackPanel>
                 <ScrollViewer Grid.Row="2" Margin="0,8,0,0" IsTabStop="True" AutomationProperties.Name="Sidebar library and bookmarks" VerticalScrollMode="Enabled" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Spacing="2" Margin="0,0,6,4">
-                        <TextBlock Text="Library" FontWeight="SemiBold" FontSize="12" Margin="8,3,0,3" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Text="Library" FontWeight="SemiBold" FontSize="13" Margin="8,3,0,3" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
                         <Button x:Name="SidebarStartPageButton" Click="OnSidebarStartPageClick" Height="30" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="8,0" Background="Transparent" BorderThickness="0" CornerRadius="8" AutomationProperties.Name="Open Start Page" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
                             <StackPanel Orientation="Horizontal" Spacing="10">
                                 <FontIcon Glyph="&#xE80F;" FontSize="15" />
-                                <TextBlock Text="Start Page" FontSize="13" />
+                                <TextBlock Text="Start Page" FontSize="14" />
                             </StackPanel>
                         </Button>
                         <Button x:Name="SidebarHistoryButton" Click="OnSidebarHistoryClick" Height="30" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="8,0" Background="Transparent" BorderThickness="0" CornerRadius="8" AutomationProperties.Name="History" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
                             <StackPanel Orientation="Horizontal" Spacing="10">
                                 <FontIcon Glyph="&#xE81C;" FontSize="15" />
-                                <TextBlock Text="History" FontSize="13" />
+                                <TextBlock Text="History" FontSize="14" />
                             </StackPanel>
                         </Button>
                         <Button x:Name="SidebarDownloadsButton" Click="OnSidebarDownloadsClick" Height="30" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="8,0" Background="Transparent" BorderThickness="0" CornerRadius="8" AutomationProperties.Name="Downloads" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
                             <StackPanel Orientation="Horizontal" Spacing="10">
                                 <FontIcon Glyph="&#xE896;" FontSize="15" />
-                                <TextBlock Text="Downloads" FontSize="13" />
+                                <TextBlock Text="Downloads" FontSize="14" />
                             </StackPanel>
                         </Button>
-                        <TextBlock Text="Bookmarks" FontWeight="SemiBold" FontSize="12" Margin="8,10,0,3" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Text="Bookmarks" FontWeight="SemiBold" FontSize="13" Margin="8,10,0,3" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
                         <ItemsControl x:Name="FavoritesBar">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
@@ -604,7 +606,7 @@
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Button Content="{Binding Title}" Tag="{Binding}" Click="OnBookmarkClick" PointerPressed="OnBookmarkPointerPressed" FontSize="13" Padding="8,0" Height="30" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" CornerRadius="8" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
+                                    <Button Content="{Binding Title}" Tag="{Binding}" Click="OnBookmarkClick" PointerPressed="OnBookmarkPointerPressed" FontSize="14" Padding="8,0" Height="30" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" CornerRadius="8" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
                                         <Button.ContextFlyout>
                                             <MenuFlyout>
                                                 <MenuFlyoutItem Text="Rename" Click="OnRenameBookmarkClick" Tag="{Binding}" />
@@ -657,7 +659,7 @@
                     <Button x:Name="SettingsButton" Click="OnSettingsButtonClick" Height="32" Padding="8,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" CornerRadius="8" AutomationProperties.Name="Settings" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
                         <StackPanel Orientation="Horizontal" Spacing="10">
                             <Image x:Name="TitleBarLogo" Width="20" Height="20" Stretch="Uniform" AutomationProperties.Name="Meridian" />
-                            <TextBlock Text="Settings" FontSize="13" VerticalAlignment="Center" />
+                            <TextBlock Text="Settings" FontSize="14" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
                 </StackPanel>

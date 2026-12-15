@@ -107,7 +107,7 @@ internal static class SidebarGlass
                 panel.Background = new AcrylicBrush
                 {
                     TintColor = tint,
-                    TintOpacity = dark ? 0.50 : 0.54,
+                    TintOpacity = 0.70,
                     TintLuminosityOpacity = dark ? 0.61 : 0.67,
                     FallbackColor = fallback
                 };

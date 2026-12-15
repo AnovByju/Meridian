@@ -342,6 +342,10 @@ internal static class SelfTestRunner
             await WaitUntilAsync(() => window.ChromePaletteForTest.Toolbar == Microsoft.UI.Xaml.ElementTheme.Light &&
                 window.ToolbarTintColorForTest == Microsoft.UI.Colors.White, 5000);
             var brightChrome = window.ChromePaletteForTest;
+            var activeOutline = Luminance(tab1.SelectedOutlineBrush);
+            Record("ActiveTabOutlineOnWhitePage", Contrast(1, activeOutline) >= 3 &&
+                Contrast(Luminance(tab1.SelectedBrush), activeOutline) >= 3 &&
+                Contrast(Luminance(tab1.UnselectedBrush), activeOutline) >= 3);
             var googleTab = MainWindow.CreatePageTabPalette(Microsoft.UI.ColorHelper.FromArgb(255, 32, 33, 36), Microsoft.UI.Xaml.ElementTheme.Dark);
             Record("SelectedTabUsesPageHue", googleTab.Selected.B - googleTab.Selected.R <= 5 &&
                 Contrast(Luminance(new Microsoft.UI.Xaml.Media.SolidColorBrush(googleTab.Selected)),
@@ -815,12 +819,31 @@ internal static class SelfTestRunner
             Record("LiquidGlassSurfacesUsePageFrame",
                 surfaces.Sidebar && surfaces.Dropdown || surfaces.Fallback,
                 $"sidebar={surfaces.Sidebar}, dropdown={surfaces.Dropdown}, system fallback={surfaces.Fallback}");
+            bool OpticalTextIsReadable(bool dark, bool menu)
+            {
+                // Use the worst-case page tone and scan the rim as well as the center.
+                var backdrop = Enumerable.Repeat(dark ? (byte)255 : (byte)0, 80 * 80 * 4).ToArray();
+                var frame = MainWindow.DrawOpticalRim(backdrop, 80, 80, 80, 80,
+                    80, 80, 0, 0, 80, 80, 16, dark, menu);
+                var label = dark ? 243 : 29;
+                var bound = Enumerable.Range(0, frame.Length).Where(i => i % 4 != 3)
+                    .Select(i => (int)frame[i]).Aggregate(dark ? 0 : 255,
+                        (result, channel) => dark ? Math.Max(result, channel) : Math.Min(result, channel));
+                return Contrast(GrayLum(label), GrayLum(bound)) >= 4.5;
+                static double GrayLum(int gray)
+                {
+                    var s = gray / 255.0;
+                    return s <= 0.04045 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4);
+                }
+            }
+            Record("SidebarAndDropdownGlassKeepTextReadable",
+                new[] { false, true }.All(dark => OpticalTextIsReadable(dark, false) && OpticalTextIsReadable(dark, true)));
             var addressGlass = await window.VerifyAddressGlassForTestAsync();
             Record("AddressDropdownFollowsLightAppearance", addressGlass.Light);
             Record("AddressDropdownFollowsDarkAppearance", addressGlass.Dark);
             Record("AddressDropdownGlassStaysBelowAddressField", addressGlass.Position);
-            Record("AddressDropdownWidensWithoutOverflowing", MainWindow.AddressMenuWidth(430, 1200) == 464 &&
-                MainWindow.AddressMenuWidth(760, 1200) == 565 && MainWindow.AddressMenuWidth(410, 430) == 414);
+            Record("AddressDropdownWidensWithoutOverflowing", MainWindow.AddressMenuWidth(430, 1200) == 492 &&
+                MainWindow.AddressMenuWidth(760, 1200) == 625 && MainWindow.AddressMenuWidth(410, 430) == 414);
 
             Record("ToolbarRightClickOffersCustomization", window.ToolbarRightClickOffersCustomizationForTest);
             var toolbar = window.VerifyToolbarCustomizationForTest();

@@ -77,7 +77,7 @@ public sealed partial class MainWindow
         panel.Background = new AcrylicBrush
         {
             TintColor = tone,
-            TintOpacity = dark ? 0.48 : 0.46,
+            TintOpacity = dark ? 0.70 : 0.68,
             TintLuminosityOpacity = dark ? 0.67 : 0.76,
             FallbackColor = tone
         };
@@ -98,7 +98,7 @@ public sealed partial class MainWindow
     }
 
     internal static double AddressMenuWidth(double addressWidth, double windowWidth) =>
-        Math.Min(Math.Max(1, windowWidth - 16), Math.Clamp(addressWidth + 34, 236, 565));
+        Math.Min(Math.Max(1, windowWidth - 16), Math.Clamp(addressWidth + 62, 236, 625));
 
     private (double X, double Y, double Width, double Height) GetAddressMenuBounds()
     {
