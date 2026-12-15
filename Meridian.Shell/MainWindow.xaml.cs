@@ -2240,7 +2240,10 @@ public sealed partial class MainWindow : Window
         SetAddressHoverActions(true);
         if (ActiveTab?.Engine.State.Uri is { } uri && uri.Scheme != "data" && !IsStartPageUri(uri))
             AddressBar.Text = uri.AbsoluteUri;
-        AddressBar.ItemsSource = Store.SearchHistory(AddressBar.Text).Select(h => h.Url).Distinct().Take(8).ToList();
+        FindAddressEditor(AddressBar)?.SelectAll();
+        AddressBar.ItemsSource = GetAddressSuggestions("");
+        if (AddressBar.FocusState is FocusState.Keyboard or FocusState.Pointer)
+            AddressBar.IsSuggestionListOpen = true;
     }
 
     private void OnAddressBarLostFocus(object sender, RoutedEventArgs e)
@@ -2257,16 +2260,11 @@ public sealed partial class MainWindow : Window
     private void OnAddressBarTextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
     {
         if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput)
-            sender.ItemsSource = Store.SearchHistory(sender.Text).Select(h => h.Url).Distinct().Take(8).ToList();
+            RefreshSmartAddressSuggestions(sender);
     }
 
-    private void OnAddressBarQuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
-    {
-        if (ActiveTab is null) return;
-        var text = (args.ChosenSuggestion as string ?? args.QueryText).Trim();
-        if (string.IsNullOrEmpty(text)) return;
-        _ = ActiveTab.Engine.NavigateAsync(AddressBarParser.Resolve(text));
-    }
+    private void OnAddressBarQuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args) =>
+        _ = SubmitSmartAddressAsync(args.QueryText, args.ChosenSuggestion as AddressSuggestion);
 
     internal async Task<int> FindInPageAsync(string query)
     {

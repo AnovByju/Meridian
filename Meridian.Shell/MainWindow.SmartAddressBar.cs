@@ -1,0 +1,177 @@
+using System.Globalization;
+using Meridian.Core.Engine;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Windows.ApplicationModel.DataTransfer;
+
+namespace Meridian.Shell;
+
+public sealed partial class MainWindow
+{
+    private enum AddressKind { OpenTab, Favorite, History, RecentSearch, SiteShortcut, Calculator }
+
+    private sealed record AddressSuggestion(AddressKind Kind, string Title, string Detail, string Label, string Glyph,
+        string Value, BrowserTab? Tab = null)
+    {
+        public string AccessibleLabel => string.IsNullOrWhiteSpace(Detail) ? $"{Label}: {Title}" : $"{Label}: {Title}, {Detail}";
+    }
+
+    private List<AddressSuggestion> GetAddressSuggestions(string input)
+    {
+        var query = input.Trim();
+        var results = new List<AddressSuggestion>();
+        var destinations = new HashSet<string>(StringComparer.Ordinal);
+        var searchable = query.Length <= 500;
+        if (!searchable) return results;
+
+        if (AddressBarParser.TryCalculate(query, out var calculated))
+        {
+            var value = calculated.ToString(CultureInfo.InvariantCulture);
+            results.Add(new(AddressKind.Calculator, $"= {value}", "Copy result", "Calculator", "\uE8EF", value));
+        }
+        if (AddressBarParser.TrySiteShortcut(query, out var shortcut))
+            results.Add(new(AddressKind.SiteShortcut, $"Search {shortcut.Host}", SiteLabel(shortcut), "Site shortcut", "\uE774", shortcut.AbsoluteUri));
+
+        bool Matches(string title, string? url) =>
+            title.Contains(query, StringComparison.OrdinalIgnoreCase) || (url?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false);
+
+        foreach (var tab in Tabs.Where(tab => !ReferenceEquals(tab, ActiveTab) && Matches(tab.Title, tab.Engine.State.Uri?.AbsoluteUri)).Take(3))
+        {
+            var uri = tab.Engine.State.Uri;
+            var detail = uri is { IsAbsoluteUri: true } && uri.Scheme is ("http" or "https") && uri.UserInfo.Length == 0
+                ? SiteLabel(uri) : "Switch to this tab";
+            if (uri is { IsAbsoluteUri: true }) destinations.Add(uri.AbsoluteUri);
+            results.Add(new(AddressKind.OpenTab, ShortText(tab.Title), detail, "Open tab", "\uE7F4", "", tab));
+        }
+
+        var favorites = 0;
+        foreach (var bookmark in Store.Bookmarks.Where(item => Matches(item.Title, item.Url)))
+        {
+            if (!IsSafeSuggestionUrl(bookmark.Url, out var uri) || !destinations.Add(uri.AbsoluteUri)) continue;
+            results.Add(new(AddressKind.Favorite, ShortText(bookmark.Title), SiteLabel(uri), "Favorite", "\uE734", uri.AbsoluteUri));
+            if (++favorites == 2) break;
+        }
+
+        foreach (var recent in Store.RecentSearches.Match(query).Take(2))
+            results.Add(new(AddressKind.RecentSearch, recent, "Search again", "Recent search", "\uE721", recent));
+
+        var fromHistory = 0;
+        foreach (var item in Store.SearchHistory(query))
+        {
+            if (!IsSafeSuggestionUrl(item.Url, out var uri) || !destinations.Add(uri.AbsoluteUri)) continue;
+            results.Add(new(AddressKind.History, ShortText(item.Title), SiteLabel(uri), "History", "\uE81C", uri.AbsoluteUri));
+            if (++fromHistory == 2) break;
+        }
+        return results;
+    }
+
+    private static bool IsSafeSuggestionUrl(string? value, out Uri uri)
+    {
+        if (Uri.TryCreate(value, UriKind.Absolute, out var candidate) && candidate.Scheme is ("https" or "http") &&
+            candidate.Host.Length > 0 && candidate.UserInfo.Length == 0)
+        {
+            uri = candidate;
+            return true;
+        }
+        uri = null!;
+        return false;
+    }
+
+    private static string SiteLabel(Uri uri) => ShortText(uri.GetComponents(UriComponents.Host | UriComponents.Port |
+        UriComponents.Path, UriFormat.SafeUnescaped).TrimEnd('/'));
+
+    private static string ShortText(string text) => text.Length <= 220 ? text : text[..219] + "…";
+
+    private void RefreshSmartAddressSuggestions(AutoSuggestBox source) =>
+        source.ItemsSource = GetAddressSuggestions(source.Text);
+
+    private async Task SubmitSmartAddressAsync(string input, AddressSuggestion? suggestion, Action<string>? copyForTest = null)
+    {
+        AddressBar.IsSuggestionListOpen = false;
+        try
+        {
+            if (suggestion is { Kind: AddressKind.OpenTab })
+            {
+                if (suggestion.Tab is { } tab && Tabs.Contains(tab))
+                {
+                    SelectTab(tab);
+                    if (tab.Engine.Surface is not Control browser || !browser.Focus(FocusState.Programmatic))
+                        NewTabButton.Focus(FocusState.Programmatic);
+                }
+                return;
+            }
+
+            if (suggestion is { Kind: AddressKind.Calculator } ||
+                (suggestion is null && AddressBarParser.TryCalculate(input, out _)))
+            {
+                string value;
+                if (suggestion is not null) value = suggestion.Value;
+                else if (AddressBarParser.TryCalculate(input, out var result))
+                    value = result.ToString(CultureInfo.InvariantCulture);
+                else return;
+                AddressBar.Text = value;
+                if (copyForTest is not null) copyForTest(value);
+                else
+                {
+                    var content = new DataPackage();
+                    content.SetText(value);
+                    Clipboard.SetContent(content);
+                }
+                return;
+            }
+
+            if (ActiveTab is not { } current) return;
+            var text = (suggestion?.Value ?? input).Trim();
+            if (text.Length == 0) return;
+            if (suggestion?.Kind is AddressKind.Favorite or AddressKind.History or AddressKind.SiteShortcut)
+            {
+                if (IsSafeSuggestionUrl(text, out var saved))
+                    await current.Engine.NavigateAsync(saved);
+                return;
+            }
+
+            var shortcut = AddressBarParser.TrySiteShortcut(text, out var site);
+            var target = shortcut ? site! : AddressBarParser.Resolve(text, Store.GetSetting("search_engine", "google"),
+                Store.GetSetting("search_custom_url"));
+            var search = !shortcut && !AddressBarParser.IsUrl(text);
+            await current.Engine.NavigateAsync(target);
+            if (search) Store.RecentSearches.Record(text);
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log("WARN", $"Address action could not complete: {ex.GetType().Name}");
+        }
+    }
+
+    internal async Task<(bool Categories, bool SwitchTab, bool Calculate, bool ProfileOnly)> VerifySmartAddressBarAsync(BrowserTab other)
+    {
+        var original = ActiveTab;
+        var urlBefore = other.Engine.State.Uri;
+        var switchSuggestion = GetAddressSuggestions(other.Title).FirstOrDefault(row => ReferenceEquals(row.Tab, other));
+        if (switchSuggestion is not null) await SubmitSmartAddressAsync(other.Title, switchSuggestion);
+        var switched = switchSuggestion is not null && ReferenceEquals(ActiveTab, other) && other.Engine.State.Uri == urlBefore;
+        if (original is not null) SelectTab(original);
+
+        const string fixture = "Address fixture";
+        Store.RecordVisit(fixture + " history", "https://example.com/address-fixture-history");
+        Store.AddBookmark(fixture + " favorite", "https://example.com/address-fixture-favorite");
+        Store.RecentSearches.Record(fixture + " recent");
+        var matches = GetAddressSuggestions(fixture);
+        var categories = new[] { AddressKind.Favorite, AddressKind.History, AddressKind.RecentSearch }
+            .All(kind => matches.Any(item => item.Kind == kind))
+            && GetAddressSuggestions("yt bread").Any(item => item.Kind == AddressKind.SiteShortcut);
+
+        var preview = GetAddressSuggestions("(12 + 3) / 5").FirstOrDefault(item => item.Kind == AddressKind.Calculator);
+        string? copied = null;
+        var page = ActiveTab?.Engine.State.Uri;
+        await SubmitSmartAddressAsync("(12 + 3) / 5", preview, value => copied = value);
+        var calculate = preview?.Value == "3" && copied == "3" && ActiveTab?.Engine.State.Uri == page;
+        if (ActiveTab is { } current) SyncToolbarToTab(current);
+
+        var persisted = new AddressSearchHistory(Store.RootDir, safeMode: false);
+        var isolated = new AddressSearchHistory(Path.Combine(Store.RootDir, "omnibox-test-another-profile"), safeMode: false);
+        var profileOnly = persisted.Match(fixture).Count == 1 && isolated.Match(fixture).Count == 0;
+        persisted.Clear(TimeSpan.FromMinutes(1));
+        return (categories, switched, calculate, profileOnly && new AddressSearchHistory(Store.RootDir, false).Match(fixture).Count == 0);
+    }
+}

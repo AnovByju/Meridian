@@ -101,6 +101,8 @@
                         FontSize="14"
                         PlaceholderText="Search or enter website name"
                         AutomationProperties.Name="Address and search"
+                        UpdateTextOnSelect="False"
+                        MaxSuggestionListHeight="420"
                         TextChanged="OnAddressBarTextChanged"
                         QuerySubmitted="OnAddressBarQuerySubmitted"
                         GotFocus="OnAddressBarGotFocus"
@@ -110,6 +112,29 @@
                             <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
                             <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
                         </AutoSuggestBox.Resources>
+                        <AutoSuggestBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Padding="2,4" ColumnSpacing="8" MaxWidth="470"
+                                      AutomationProperties.Name="{Binding AccessibleLabel}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Width="26" Height="26" CornerRadius="8" VerticalAlignment="Center"
+                                            Background="{ThemeResource ControlFillColorSecondaryBrush}">
+                                        <FontIcon Glyph="{Binding Glyph}" FontSize="13" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1" MinWidth="0">
+                                        <TextBlock Text="{Binding Title}" FontSize="13" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding Detail}" FontSize="11" TextTrimming="CharacterEllipsis"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="2" Text="{Binding Label}" FontSize="10" VerticalAlignment="Center"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </Grid>
+                            </DataTemplate>
+                        </AutoSuggestBox.ItemTemplate>
                     </AutoSuggestBox>
                     <TextBlock x:Name="AddressReadout" VerticalAlignment="Center" TextAlignment="Center"
                                FontSize="14" TextTrimming="CharacterEllipsis" IsHitTestVisible="False"

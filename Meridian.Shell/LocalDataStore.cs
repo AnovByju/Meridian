@@ -51,6 +51,8 @@ internal sealed class LocalDataStore
     private readonly string _sessionPath;
     private readonly string _settingsPath;
     private Dictionary<string, string> _settings = new();
+    private AddressSearchHistory? _recentSearches;
+    internal AddressSearchHistory RecentSearches => _recentSearches ??= new(_root, SafeMode);
 
     public List<HistoryEntry> History { get; private set; } = [];
     public ObservableCollection<BookmarkEntry> Bookmarks { get; } = [];
@@ -71,6 +73,7 @@ internal sealed class LocalDataStore
 
     public void ClearHistory(TimeSpan? maxAge = null)
     {
+        RecentSearches.Clear(maxAge);
         if (maxAge is null)
             History.Clear();
         else

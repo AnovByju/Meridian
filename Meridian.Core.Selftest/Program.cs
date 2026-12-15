@@ -45,5 +45,27 @@ var safeManifest = Meridian.Core.Extensions.ExtensionManifestParser.ParseJson(
     "{\"manifest_version\":3,\"name\":\"Safe\",\"version\":\"1.0\",\"permissions\":[\"storage\"]}");
 Check(!safeManifest.HasBroadHostAccess && safeManifest.Permissions.Count == 1, "Extension manifest parses non-broad permissions");
 
+// Smart address bar
+Check(AddressBarParser.Resolve("camera review").Host == "www.google.com", "Address search remains Google by default");
+Check(AddressBarParser.Resolve("camera review", "bing", null).Query == "?q=camera%20review", "Bing uses escaped typed query");
+Check(AddressBarParser.Resolve("lens", "duckduckgo", null).Host == "duckduckgo.com", "DuckDuckGo selection is recognized");
+Check(AddressBarParser.Resolve("lens", "https://search.example.com/?q={0}").Host == "search.example.com", "Existing positional search template still works");
+var custom = AddressBarParser.Resolve("a b&c#", "custom", "https://search.example.com/find?q={query}");
+Check(custom.Host == "search.example.com" && custom.Query == "?q=a%20b%26c%23", "Custom template escapes typed query");
+foreach (var unsafeTemplate in new[] { "javascript:{query}", "file:///{query}", "https://{query}.example.com/", "https://user@example.com/?q={query}", "https://example.com/?q={1}" })
+    Check(AddressBarParser.Resolve("test", "custom", unsafeTemplate).Host == "www.google.com", $"Unsafe custom template falls back: {unsafeTemplate}");
+Check(AddressBarParser.Resolve("youtube.com", "bing", null).Host == "youtube.com", "Direct domains bypass engine selection");
+Check(AddressBarParser.Resolve("localhost:8080").AbsoluteUri == "https://localhost:8080/", "Localhost port gets a real HTTPS URI");
+Check(AddressBarParser.TrySiteShortcut("yt camera review", out var site) && site.Host == "www.youtube.com" && site.Query == "?search_query=camera%20review", "YouTube shortcut encodes query");
+Check(AddressBarParser.Resolve("wiki Alan Turing").Query == "?search=Alan%20Turing", "Wikipedia shortcut searches directly");
+Check(AddressBarParser.Resolve("amazon").Host == "www.amazon.in" && !AddressBarParser.TrySiteShortcut("wiki.org", out _), "Amazon shortcut opens directly; domains are not aliases");
+
+Check(AddressBarParser.TryCalculate("=2+2", out var result) && result == 4m, "Explicit local calculation accepts =");
+Check(AddressBarParser.TryCalculate("2 + 3 * (7 - 3)", out result) && result == 14m, "Calculator respects parentheses and precedence");
+Check(AddressBarParser.TryCalculate("-2^2 + 2^3^2", out result) && result == 508m, "Calculator handles signed values and right-associative power");
+Check(AddressBarParser.TryCalculate("3.75 % 2", out result) && result == 1.75m, "Calculator handles decimal remainder");
+foreach (var invalid in new[] { "1.2", "1/0", "2^13", "2^(1/2)", "alert(1)", "(2+2", "1..2+1", new string('1', 129), new string('(', 18) + "2+2" + new string(')', 18) })
+    Check(!AddressBarParser.TryCalculate(invalid, out _), "Calculator rejects unsafe, non-expression or out-of-range input");
+
 Console.WriteLine(fails == 0 ? "ALL OK" : $"{fails} FAILED");
 return fails;

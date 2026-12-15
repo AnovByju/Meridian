@@ -381,6 +381,11 @@ internal static class SelfTestRunner
             await WaitUntilAsync(() => tab2.Engine.State.Title == "Page A", 5000);
             Record("OpenTab", window.Tabs.Count == 2 && ReferenceEquals(window.ActiveTab, tab2));
             Record("TabStripShownWithTwoTabs", window.IsTabStripVisible);
+            var smartAddress = await window.VerifySmartAddressBarAsync(tab1);
+            Record("SmartAddressLocalCategories", smartAddress.Categories);
+            Record("SmartAddressSwitchesWithoutNavigation", smartAddress.SwitchTab);
+            Record("SmartAddressCalculatorCopiesWithoutNavigation", smartAddress.Calculate);
+            Record("SmartAddressQueriesStayInProfileAndClear", smartAddress.ProfileOnly);
             var overview = await window.VerifyTabOverviewMotionAsync();
             Record("TabOverviewRapidReverse", overview.Reverse);
             Record("TabOverviewEscapeAndInput", overview.Escape);
