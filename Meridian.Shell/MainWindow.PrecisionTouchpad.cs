@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.UI.Xaml;
+using Meridian.Shell.Engine;
 using Microsoft.Win32;
 using Windows.Foundation;
 
@@ -23,6 +24,7 @@ public sealed partial class MainWindow
         if (!enabled)
         {
             _precisionBridgeTimer?.Stop();
+            UpdateWebViewPinchZoom(enabled: true);
             if (_precisionOverview?.Detach() == true)
                 _precisionOverview = null;
             return;
@@ -30,6 +32,7 @@ public sealed partial class MainWindow
 
         _precisionOverview ??= PrecisionTouchpadOverview.TryAttach(
             WinRT.Interop.WindowNative.GetWindowHandle(this), TouchpadOverviewTarget, QueueTouchpadOverview);
+        UpdateWebViewPinchZoom(enabled: _precisionOverview?.IsEnabled != true);
         if (_precisionOverview is null)
             return;
 
@@ -43,6 +46,9 @@ public sealed partial class MainWindow
                     _precisionBridgeTimer.Stop();
             };
             RootGrid.Loaded += (_, _) => RefreshPrecisionInputBridges();
+            RootGrid.AddHandler(UIElement.PointerWheelChangedEvent,
+                new Microsoft.UI.Xaml.Input.PointerEventHandler(OnOverviewPointerWheel), handledEventsToo: true);
+            Tabs.CollectionChanged += (_, _) => RefreshPrecisionInputBridges();
             Activated += (_, e) =>
             {
                 if (e.WindowActivationState != WindowActivationState.Deactivated)
@@ -72,6 +78,15 @@ public sealed partial class MainWindow
             _precisionBridgeTimer.Start();
     }
 
+    private void UpdateWebViewPinchZoom(bool enabled)
+    {
+        if (_registry.Get(WebView2EngineFactory.Id) is WebView2EngineFactory factory)
+            factory.PagePinchZoomEnabled = enabled;
+        foreach (var tab in Tabs)
+            if (tab.Engine is WebView2TabEngine webView)
+                webView.PagePinchZoomEnabled = enabled;
+    }
+
     private TouchpadOverviewMode TouchpadOverviewTarget(int screenX, int screenY)
     {
         var point = new PrecisionTouchpadOverview.NativePoint { X = screenX, Y = screenY };
@@ -81,18 +96,20 @@ public sealed partial class MainWindow
             return TouchpadOverviewMode.None;
 
         var position = new Point(point.X / root.RasterizationScale, point.Y / root.RasterizationScale);
-        bool Hit(FrameworkElement control) =>
-            control.Visibility == Visibility.Visible &&
-            control.TransformToVisual(RootGrid).TransformBounds(new Rect(0, 0, control.ActualWidth, control.ActualHeight))
-                .Contains(position);
+        if (!new Rect(0, 0, RootGrid.ActualWidth, RootGrid.ActualHeight).Contains(position))
+            return TouchpadOverviewMode.None;
+        if (IsTabOverviewOpen) return TouchpadOverviewMode.Close;
+        return Tabs.Count > 0 ? TouchpadOverviewMode.Open : TouchpadOverviewMode.None;
+    }
 
-        if (TabOverviewOverlay.Visibility == Visibility.Visible)
-            return Hit(TabOverviewOverlay) || Hit(TitleBarGrid) || Hit(TabStripContainer)
-            ? TouchpadOverviewMode.Close : TouchpadOverviewMode.None;
-
-        return Tabs.Count > 0 && (Hit(TitleBarGrid) || Hit(TabStripContainer))
-            ? TouchpadOverviewMode.Open
-            : TouchpadOverviewMode.None;
+    private void RouteWebViewPinch(BrowserTab tab, bool inward)
+    {
+        if (!ReferenceEquals(ActiveTab, tab) || _precisionOverview?.CanUseWebViewPinch != true)
+            return;
+        Diagnostics.Log("INFO", inward
+            ? "Precision touchpad routed webpage pinch in to overview"
+            : "Precision touchpad routed webpage pinch out to overview");
+        QueueTouchpadOverview(inward ? TouchpadOverviewMode.Open : TouchpadOverviewMode.Close);
     }
 
     private void QueueTouchpadOverview(TouchpadOverviewMode mode)
@@ -100,14 +117,14 @@ public sealed partial class MainWindow
         DispatcherQueue.TryEnqueue(() =>
         {
             if (mode == TouchpadOverviewMode.Open && Tabs.Count > 0 &&
-                TabOverviewOverlay.Visibility != Visibility.Visible)
+                !IsTabOverviewOpen)
             {
-                OnTabOverviewToolbarClick(this, new RoutedEventArgs());
+                SetTabOverviewOpen(true, select: null, preservePageInput: true);
                 Diagnostics.Log("INFO", "Precision touchpad opened tab overview");
             }
-            else if (mode == TouchpadOverviewMode.Close && TabOverviewOverlay.Visibility == Visibility.Visible)
+            else if (mode == TouchpadOverviewMode.Close && IsTabOverviewOpen)
             {
-                TabOverviewOverlay.Visibility = Visibility.Collapsed;
+                SetTabOverviewOpen(false);
                 Diagnostics.Log("INFO", "Precision touchpad closed tab overview");
             }
         });
@@ -117,10 +134,12 @@ public sealed partial class MainWindow
 internal enum TouchpadOverviewMode { None, Open, Close }
 
 // This class watches opt-in raw Precision Touchpad frames on Meridian and its WinUI input bridges.
-// It never handles a wheel message, registers a global hook, or consumes pointer messages.
+// It never registers a global hook or consumes raw pointer messages; only the OS-translated touchpad pinch zoom is suppressed.
 internal sealed class PrecisionTouchpadOverview
 {
     private const uint HandleDestroy = 0x0082;
+    private const uint MouseWheel = 0x020A, ControlModifier = 0x0008, TouchpadMessageDevice = 0x0010;
+    private const int VirtualControl = 0x11;
     private const uint NonClientPointerUpdate = 0x0241, NonClientPointerDown = 0x0242, NonClientPointerUp = 0x0243;
     private const uint PointerUpdate = 0x0245, PointerDown = 0x0246, PointerUp = 0x0247, PointerCaptureChanged = 0x024C;
     private const uint TouchpadType = 5;
@@ -145,7 +164,10 @@ internal sealed class PrecisionTouchpadOverview
     private long _lastContactAt;
     private bool _enabled = true;
     private bool _reportedNativeTouchpadFrame;
+    private bool _reportedTranslatedPinch;
     internal bool IsEnabled => _enabled;
+    internal bool CanUseWebViewPinch => _enabled && GetForegroundWindow() == _hwnd &&
+        (GetAsyncKeyState(VirtualControl) & 0x8000) == 0 && WindowsPinchEnabled();
 
     private PrecisionTouchpadOverview(nint hwnd, RegisterWindow register, ReadFrame readFrame,
         Func<int, int, TouchpadOverviewMode> target, Action<TouchpadOverviewMode> dispatch)
@@ -228,6 +250,8 @@ internal sealed class PrecisionTouchpadOverview
 
         // WinUI sends client input through its DesktopChildSiteBridge and
         // title-bar input through a separate non-client pointer window.
+        // Windowed WebView2 input is registered only if the Chromium
+        // child is owned by this same process and UI thread.
         var uiThread = GetWindowThreadProcessId(_hwnd, out var ownerProcess);
         if (uiThread == 0)
             return;
@@ -244,7 +268,9 @@ internal sealed class PrecisionTouchpadOverview
             var className = name.ToString();
             if ((className == "InputNonClientPointerSource" ||
                  className == "Microsoft.UI.Content.DesktopChildSiteBridge" ||
-                 className == "InputSiteWindowClass") &&
+                 className == "InputSiteWindowClass" ||
+                 className == "Chrome_WidgetWin_0" ||
+                 className == "Chrome_RenderWidgetHostHWND") &&
                 !_attachedWindows.Contains(window) && AttachWindow(window))
                 Diagnostics.Log("INFO", $"Precision touchpad input bridge attached: {className}");
 
@@ -292,6 +318,24 @@ internal sealed class PrecisionTouchpadOverview
                     DetachWindow(hwnd);
                     _attachedWindows.Remove(hwnd);
                     break;
+                case MouseWheel:
+                    if (_enabled && GetForegroundWindow() == _hwnd &&
+                        IsTranslatedPinchZoom(wParam, lParam))
+                    {
+                        if (!_reportedTranslatedPinch)
+                        {
+                            _reportedTranslatedPinch = true;
+                            Diagnostics.Log("INFO", "Precision touchpad suppressed duplicate page zoom");
+                        }
+                        // Windows sends a positive wheel delta for an expanding
+                        // pinch. This also handles overview surfaces that get the
+                        // translated message but not the raw contact sequence.
+                        if (unchecked((short)(wParam >> 16)) > 0 && GetCursorPos(out var pointer) &&
+                            _target(pointer.X, pointer.Y) == TouchpadOverviewMode.Close)
+                            _dispatch(TouchpadOverviewMode.Close);
+                        return 0;
+                    }
+                    break;
                 case PointerCaptureChanged:
                     _recognizer.Cancel();
                     break;
@@ -316,6 +360,23 @@ internal sealed class PrecisionTouchpadOverview
             _recognizer.Cancel();
         }
         return DefSubclassProc(hwnd, message, wParam, lParam);
+    }
+
+    private bool IsTranslatedPinchZoom(nuint wParam, nint lParam)
+    {
+        if ((wParam & ControlModifier) == 0 ||
+            !GetCurrentInputMessageSource(out var source) ||
+            source.DeviceType != TouchpadMessageDevice ||
+            (GetAsyncKeyState(VirtualControl) & 0x8000) != 0)
+            return false;
+
+        // DefWindowProc can send a second, Ctrl-marked vertical wheel message
+        // for a precision pinch. Use its original screen point and suppress it
+        // only inside this browser window. Mouse and real Ctrl stay untouched.
+        var packed = unchecked((uint)lParam);
+        var x = unchecked((short)packed);
+        var y = unchecked((short)(packed >> 16));
+        return _target(x, y) != TouchpadOverviewMode.None;
     }
 
     private void ObservePointer(uint pointerId)
@@ -386,6 +447,9 @@ internal sealed class PrecisionTouchpadOverview
     }
 
     // Winuser.h POINTER_INFO, POINTER_TOUCH_INFO, POINT, and RECT use sequential native layout.
+    [StructLayout(LayoutKind.Sequential)]
+    private struct InputMessageSource { public uint DeviceType, OriginId; }
+
     [StructLayout(LayoutKind.Sequential)]
     internal struct NativePoint { public int X, Y; }
 
@@ -465,6 +529,17 @@ internal sealed class PrecisionTouchpadOverview
 
     [DllImport("user32.dll", ExactSpelling = true)]
     private static extern nint GetForegroundWindow();
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetCursorPos(out NativePoint point);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetCurrentInputMessageSource(out InputMessageSource source);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern short GetAsyncKeyState(int virtualKey);
 
     [DllImport("user32.dll", ExactSpelling = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

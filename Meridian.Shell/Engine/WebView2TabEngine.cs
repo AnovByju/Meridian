@@ -12,6 +12,8 @@ public sealed class WebView2EngineFactory : IEngineFactory
     private static readonly SemaphoreSlim EnvGate = new(1, 1);
     private static readonly Dictionary<string, CoreWebView2Environment> Environments = new(StringComparer.OrdinalIgnoreCase);
 
+    internal bool PagePinchZoomEnabled { get; set; } = true;
+
     public string EngineId => Id;
 
     public EngineCapabilities Capabilities =>
@@ -85,16 +87,44 @@ public sealed class WebView2EngineFactory : IEngineFactory
 
     public async Task<IBrowserTabEngine> CreateAsync(TabEngineOptions options, CancellationToken ct = default)
     {
-        var engine = new WebView2TabEngine();
+        var engine = new WebView2TabEngine { PagePinchZoomEnabled = PagePinchZoomEnabled };
         await engine.InitializeAsync(options, ct);
         return engine;
     }
 }
 
-public sealed class WebView2TabEngine : IBrowserTabEngine
+public sealed partial class WebView2TabEngine : IBrowserTabEngine
 {
     private readonly WebView2 _webView = new();
     private CoreWebView2? _core;
+    private bool _pagePinchZoomEnabled = true;
+
+    internal bool PagePinchZoomEnabled
+    {
+        get => _pagePinchZoomEnabled;
+        set
+        {
+            _pagePinchZoomEnabled = value;
+            UpdatePagePinchZoom();
+        }
+    }
+
+    private void UpdatePagePinchZoom()
+    {
+        try
+        {
+            if (_core is not null)
+            {
+                _core.Settings.IsPinchZoomEnabled = _pagePinchZoomEnabled;
+                if (_pageGestureInstalled)
+                    _core.PostWebMessageAsString(_pageGestureToken + (_pagePinchZoomEnabled ? ":off" : ":on"));
+            }
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log("WARN", $"WebView2 pinch zoom setting unavailable: {ex.GetType().Name}");
+        }
+    }
     private TabState _state = TabState.Empty;
 
     public string EngineId => WebView2EngineFactory.Id;
@@ -122,6 +152,7 @@ public sealed class WebView2TabEngine : IBrowserTabEngine
         var env = await WebView2EngineFactory.GetSharedEnvironmentAsync(userDataFolder, ct);
         await _webView.EnsureCoreWebView2Async(env);
         _core = _webView.CoreWebView2;
+        UpdatePagePinchZoom();
         _core.ContainsFullScreenElementChanged += (_, _) =>
             FullScreenChanged?.Invoke(this, _core.ContainsFullScreenElement);
         _core.SetVirtualHostNameToFolderMapping(
@@ -218,8 +249,13 @@ public sealed class WebView2TabEngine : IBrowserTabEngine
             };
         };
 
+        await InstallPageGestureRouteAsync(_core);
         _core.WebMessageReceived += (_, e) =>
-            WebMessageReceived?.Invoke(this, e.TryGetWebMessageAsString());
+        {
+            var message = e.TryGetWebMessageAsString();
+            if (!TryReceivePagePinch(message))
+                WebMessageReceived?.Invoke(this, message);
+        };
 
         if (options.InitialUri is not null)
             await NavigateAsync(options.InitialUri, ct);

@@ -20,6 +20,7 @@ internal static class GlassSurface
     {
         _adaptiveTint = tint;
         Update(surface, withShadow, isSidebar: false);
+        SidebarGlass.UpdatePageTint(surface, tint);
     }
 
     public static void ApplyLiquidGlass(Border surface, bool useSoftRim = false)
@@ -48,6 +49,12 @@ internal static class GlassSurface
 
     public static void Apply(Border surface, bool withShadow = true, bool isSidebar = false)
     {
+        if (isSidebar)
+        {
+            SidebarGlass.Attach(surface, withShadow);
+            return;
+        }
+
         try
         {
             Update(surface, withShadow, isSidebar);

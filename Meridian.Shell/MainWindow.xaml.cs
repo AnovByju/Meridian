@@ -196,6 +196,7 @@ public sealed partial class MainWindow : Window
         var safeMode = Environment.GetCommandLineArgs().Contains("--safe-mode", StringComparer.OrdinalIgnoreCase);
         Store = settings ?? new LocalDataStore(BrowserProfiles.GetStoreRoot(ShellDataRoot, profile.Id), safeMode);
         InitializeComponent();
+        RootGrid.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(OnOverviewOutsidePointerPressed), handledEventsToo: true);
         _defaultAddressBorderBrush = AddressFieldBorder.BorderBrush;
         AppIcon.Apply(this);
         TitleBarLogo.Source = new BitmapImage(new Uri(AppIcon.LogoPath));
@@ -1125,6 +1126,8 @@ public sealed partial class MainWindow : Window
 
         if (engine is Engine.WebView2TabEngine wv2)
         {
+            wv2.PagePinchGesture += (_, inward) => RouteWebViewPinch(tab, inward);
+            wv2.PagePrimaryClicked += (_, _) => DispatcherQueue.TryEnqueue(() => DismissOnWebpageClick(tab));
             wv2.FullScreenChanged += (_, isFs) => DispatcherQueue.TryEnqueue(() =>
             {
                 if (!ReferenceEquals(ActiveTab, tab)) return;
@@ -1942,6 +1945,11 @@ public sealed partial class MainWindow : Window
     private void OnRootGridPreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
         HideToolbarTooltip();
+        if (e.Key == VirtualKey.Escape && DismissTabOverviewFromEscape())
+        {
+            e.Handled = true;
+            return;
+        }
         if (e.Key == Windows.System.VirtualKey.F11)
         {
             ToggleFullScreen();
@@ -1990,6 +1998,13 @@ public sealed partial class MainWindow : Window
                     tab.IsSuspended = true;
             }
         }
+    }
+
+    private void DismissOnWebpageClick(BrowserTab tab)
+    {
+        if (!ReferenceEquals(ActiveTab, tab)) return;
+        if (IsSidebarVisible) SidebarPanel.Visibility = Visibility.Collapsed;
+        if (IsTabOverviewOpen) SetTabOverviewOpen(false);
     }
 
     private void OnSidebarToggleClick(object sender, RoutedEventArgs e) => ToggleSidebar();
@@ -2094,36 +2109,7 @@ public sealed partial class MainWindow : Window
         return true;
     }
 
-    private async void OnTabOverviewClick(object sender, RoutedEventArgs e)
-    {
-        if (TabOverviewOverlay.Visibility == Visibility.Visible)
-        {
-            TabOverviewOverlay.Visibility = Visibility.Collapsed;
-            return;
-        }
-        TabOverviewOverlay.Visibility = Visibility.Visible;
-        TabOverviewGrid.ItemsSource = Tabs.ToList();
-        TabOverviewSearchBox.Text = "";
-        TabOverviewSearchBox.Focus(FocusState.Programmatic);
-        foreach (var tab in Tabs.ToList())
-        {
-            try
-            {
-                var bytes = await tab.Engine.CapturePreviewAsync();
-                if (bytes.Length > 0)
-                {
-                    var bmp = new BitmapImage();
-                    using var ms = new MemoryStream(bytes);
-                    await bmp.SetSourceAsync(ms.AsRandomAccessStream());
-                    tab.PreviewImage = bmp;
-                }
-            }
-            catch { }
-        }
-    }
-
-    private void OnTabOverviewCloseClick(object sender, RoutedEventArgs e) =>
-        TabOverviewOverlay.Visibility = Visibility.Collapsed;
+    private void OnTabOverviewCloseClick(object sender, RoutedEventArgs e) => SetTabOverviewOpen(false);
 
     private void OnTabOverviewSearchChanged(object sender, TextChangedEventArgs e)
     {
@@ -2137,22 +2123,19 @@ public sealed partial class MainWindow : Window
     {
         if (e.ClickedItem is BrowserTab tab)
         {
-            TabStrip.SelectedItem = tab;
-            TabOverviewOverlay.Visibility = Visibility.Collapsed;
+            SetTabOverviewOpen(false, tab);
         }
     }
 
     private void OnTabOverviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (e.Key == VirtualKey.Escape)
+        if (e.Key == VirtualKey.Escape && DismissTabOverviewFromEscape())
         {
-            TabOverviewOverlay.Visibility = Visibility.Collapsed;
             e.Handled = true;
         }
         else if (e.Key == VirtualKey.Enter && TabOverviewGrid.SelectedItem is BrowserTab tab)
         {
-            TabStrip.SelectedItem = tab;
-            TabOverviewOverlay.Visibility = Visibility.Collapsed;
+            SetTabOverviewOpen(false, tab);
             e.Handled = true;
         }
     }

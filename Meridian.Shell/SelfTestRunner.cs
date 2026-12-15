@@ -381,6 +381,13 @@ internal static class SelfTestRunner
             await WaitUntilAsync(() => tab2.Engine.State.Title == "Page A", 5000);
             Record("OpenTab", window.Tabs.Count == 2 && ReferenceEquals(window.ActiveTab, tab2));
             Record("TabStripShownWithTwoTabs", window.IsTabStripVisible);
+            var overview = await window.VerifyTabOverviewMotionAsync();
+            Record("TabOverviewRapidReverse", overview.Reverse);
+            Record("TabOverviewEscapeAndInput", overview.Escape);
+            Record("TabOverviewSelectCard", overview.Select);
+            Record("TabOverviewReducedMotion", overview.Reduced);
+            if (overview.Snapshot is { } snapshot)
+                Record("TabOverviewSnapshotFlightBothDirections", snapshot);
             Record("TabStripUsesSharedRoundedTrack", window.TabStripUsesSharedTrackForTest);
 
             window.ReorderTab(0, 1);

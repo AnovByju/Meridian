@@ -213,11 +213,11 @@ public sealed partial class SettingsWindow : Window
         AddComboRow("Open pages in tabs instead of windows:", "tab_creation_policy", "automatically",
             [("automatically", "Automatically"), ("always", "Always"), ("never", "Never")]);
         AddCheckRow("Ctrl-click opens a link in a new tab", "ctrl_click_makes_tabs", true);
-        AddCheckRow("Touchpad pinch for Tab Overview (experimental)", "precision_touchpad_overview", false,
+        AddCheckRow("Use touchpad pinch for Tab Overview", "precision_touchpad_overview", false,
             _ => _main.RefreshPrecisionTouchpadOverview());
         PaneContentHost.Children.Add(new TextBlock
         {
-            Text = "On supported Windows Precision Touchpads, pinch in over the toolbar or tab strip. Pinch out in Tab Overview to close it. Ctrl+scroll still zooms webpages.",
+            Text = "With a supported Windows Precision Touchpad, pinch in anywhere in Meridian to show all tabs, and pinch out to close the overview. Use Ctrl+scroll to zoom webpages.",
             TextWrapping = TextWrapping.Wrap
         });
         AddComboRow("Tab width:", "tab_width_mode", "equal",

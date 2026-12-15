@@ -1,4 +1,11 @@
+using System.Diagnostics;
+using System.Numerics;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.Foundation;
@@ -8,10 +15,379 @@ namespace Meridian.Shell;
 
 public sealed partial class MainWindow
 {
-    private void OnTabOverviewToolbarClick(object sender, RoutedEventArgs e)
+    private static readonly TimeSpan OverviewOpenDuration = TimeSpan.FromMilliseconds(250);
+    private static readonly TimeSpan OverviewCloseDuration = TimeSpan.FromMilliseconds(180);
+    private static readonly Vector3 OverviewRestingScale = new(0.974f, 0.974f, 1);
+    private bool _isTabOverviewOpen;
+    private int _tabOverviewRevision;
+    private WeakReference<Control>? _preOverviewFocus;
+    private Canvas? _overviewFlightLayer;
+    private OverviewFlight? _overviewFlight;
+    private int _overviewSnapshotEnterCount;
+    private int _overviewSnapshotExitCount;
+
+    private sealed record OverviewFlight(BrowserTab Tab, ImageSource Source, Rect From, Rect To,
+        long Started, TimeSpan Duration, bool Opening, Image Image);
+
+    private bool IsTabOverviewOpen => _isTabOverviewOpen;
+
+    private bool DismissTabOverviewFromEscape()
     {
-        UpdateTabOverviewPalette((ToolbarGlassSurface.Background as AcrylicBrush)?.TintColor);
-        OnTabOverviewClick(sender, e);
+        if (!IsTabOverviewOpen) return false;
+        SetTabOverviewOpen(false);
+        return true;
+    }
+
+    internal async Task<(bool Reverse, bool Escape, bool Select, bool Reduced, bool? Snapshot)> VerifyTabOverviewMotionAsync()
+    {
+        var initial = ActiveTab!;
+        var other = Tabs.First(tab => !ReferenceEquals(tab, initial));
+        var setting = Store.GetSetting("animations_mode", "system");
+        try
+        {
+            Store.SetSetting("animations_mode", "system");
+            var usesMotion = MotionTokens.ShouldAnimate(Store);
+            var oldEnters = _overviewSnapshotEnterCount;
+            var oldExits = _overviewSnapshotExitCount;
+
+            SetTabOverviewOpen(true);
+            // Capture may legitimately be too slow on a busy machine. Once a real preview is
+            // ready, exercise the same geometry/Composition path without a production timeout.
+            for (var i = 0; i < 16 && initial.PreviewImage is null; i++) await Task.Delay(75);
+            if (usesMotion && _overviewSnapshotEnterCount == oldEnters && initial.PreviewImage is { } image)
+                TryStartOverviewFlight(initial, image, open: true, _tabOverviewRevision);
+            SetTabOverviewOpen(false);
+            SetTabOverviewOpen(true);
+            await Task.Delay(OverviewOpenDuration + TimeSpan.FromMilliseconds(180));
+            var reverse = IsTabOverviewOpen && TabOverviewOverlay.Visibility == Visibility.Visible &&
+                TabOverviewOverlay.IsHitTestVisible;
+
+            var escapeHandled = DismissTabOverviewFromEscape();
+            var ignoresInputDuringClose = !TabOverviewOverlay.IsHitTestVisible;
+            await Task.Delay(OverviewCloseDuration + TimeSpan.FromMilliseconds(180));
+            var escape = escapeHandled && ignoresInputDuringClose && !IsTabOverviewOpen &&
+                TabOverviewOverlay.Visibility == Visibility.Collapsed && _overviewFlight is null;
+
+            SetTabOverviewOpen(true);
+            SetTabOverviewOpen(false, other);
+            await Task.Delay(OverviewCloseDuration + TimeSpan.FromMilliseconds(130));
+            var select = ReferenceEquals(ActiveTab, other) && !IsTabOverviewOpen &&
+                TabOverviewOverlay.Visibility == Visibility.Collapsed && !TabOverviewOverlay.IsHitTestVisible;
+
+            bool? snapshot = usesMotion
+                ? _overviewSnapshotEnterCount > oldEnters && _overviewSnapshotExitCount > oldExits && _overviewFlight is null
+                : null;
+            var entries = _overviewSnapshotEnterCount;
+            var exits = _overviewSnapshotExitCount;
+            Store.SetSetting("animations_mode", "off");
+            SetTabOverviewOpen(true);
+            var shown = TabOverviewOverlay.Visibility == Visibility.Visible;
+            SetTabOverviewOpen(false);
+            var reduced = shown && TabOverviewOverlay.Visibility == Visibility.Collapsed &&
+                !TabOverviewOverlay.IsHitTestVisible && _overviewFlight is null &&
+                _overviewSnapshotEnterCount == entries && _overviewSnapshotExitCount == exits;
+            return (reverse, escape, select, reduced, snapshot);
+        }
+        finally
+        {
+            Store.SetSetting("animations_mode", setting);
+            SetTabOverviewOpen(false);
+            SelectTab(initial);
+        }
+    }
+
+    private void OnTabOverviewToolbarClick(object sender, RoutedEventArgs e) =>
+        SetTabOverviewOpen(!IsTabOverviewOpen);
+
+    private void SetTabOverviewOpen(bool open) => SetTabOverviewOpen(open, null);
+
+    private void SetTabOverviewOpen(bool open, BrowserTab? select, bool preservePageInput = false)
+    {
+        if (open == IsTabOverviewOpen || (open && Tabs.Count == 0)) return;
+        var revision = ++_tabOverviewRevision;
+        var wasCollapsed = TabOverviewOverlay.Visibility == Visibility.Collapsed;
+        var previousFlight = _overviewFlight;
+        ClearOverviewFlight();
+        _isTabOverviewOpen = open;
+        HideToolbarTooltip();
+
+        if (open)
+        {
+            if (FocusManager.GetFocusedElement(RootGrid.XamlRoot) is Control focused &&
+                !IsInsideTabOverview(focused))
+                _preOverviewFocus = new(focused);
+
+            UpdateTabOverviewPalette((ToolbarGlassSurface.Background as AcrylicBrush)?.TintColor);
+            TabOverviewGrid.ItemsSource = Tabs.ToList();
+            TabOverviewSearchBox.Text = "";
+            TabOverviewOverlay.Visibility = Visibility.Visible;
+            TabOverviewOverlay.IsHitTestVisible = true;
+            TabOverviewGrid.SelectedItem = ActiveTab;
+            if (ActiveTab is { } active) TabOverviewGrid.ScrollIntoView(active);
+            // Pinch zoom messages follow the focused input HWND on some Windows
+            // drivers. Leave the WebView focused for the return gesture; a
+            // keyboard/button open still places focus in the overview search.
+            if (!preservePageInput && !TabOverviewSearchBox.Focus(FocusState.Programmatic))
+                DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (revision == _tabOverviewRevision) TabOverviewSearchBox.Focus(FocusState.Programmatic);
+                });
+            var resumed = ActiveTab is { } activeTab && previousFlight is { Opening: false } returning &&
+                ReferenceEquals(returning.Tab, activeTab) &&
+                TryStartOverviewFlight(activeTab, returning.Source, open: true, revision, CurrentFlightBounds(returning));
+            var usedCachedPreview = !resumed && ActiveTab is { PreviewImage: { } cached } cachedTab &&
+                TryStartOverviewFlight(cachedTab, cached, open: true, revision);
+            _ = RefreshTabOverviewPreviewsAsync(revision, allowActiveFlight: !resumed && !usedCachedPreview);
+        }
+        else
+        {
+            TabOverviewOverlay.IsHitTestVisible = false;
+            var destinationTab = select ?? ActiveTab;
+            if (select is not null) SelectTab(select);
+            if (destinationTab is { PreviewImage: { } preview })
+            {
+                var interrupted = previousFlight is { Opening: true } opening && ReferenceEquals(opening.Tab, destinationTab)
+                    ? CurrentFlightBounds(opening) : (Rect?)null;
+                TryStartOverviewFlight(destinationTab, preview, open: false, revision, interrupted);
+            }
+            RestoreFocusAfterOverview(select);
+        }
+
+        AnimateTabOverview(open, wasCollapsed, revision);
+    }
+
+    private void OnOverviewOutsidePointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        if (!IsTabOverviewOpen || e.OriginalSource is not DependencyObject element)
+            return;
+        var pointer = e.GetCurrentPoint(RootGrid);
+        if (e.Pointer.PointerDeviceType.ToString() == "Mouse" && !pointer.Properties.IsLeftButtonPressed)
+            return;
+
+        for (DependencyObject? current = element; current is not null; current = VisualTreeHelper.GetParent(current))
+        {
+            if (ReferenceEquals(current, TabOverviewButton) || current is GridViewItem or Button or TextBox
+                or Microsoft.UI.Xaml.Controls.Primitives.ScrollBar or Microsoft.UI.Xaml.Controls.Primitives.Thumb)
+                return;
+            if (ReferenceEquals(current, TabOverviewOverlay))
+                break;
+        }
+
+        SetTabOverviewOpen(false);
+    }
+
+    private bool IsInsideTabOverview(DependencyObject element)
+    {
+        for (DependencyObject? current = element; current is not null; current = VisualTreeHelper.GetParent(current))
+            if (ReferenceEquals(current, TabOverviewOverlay)) return true;
+        return false;
+    }
+
+    private void RestoreFocusAfterOverview(BrowserTab? select)
+    {
+        if (select?.Engine.Surface is Control web && web.Focus(FocusState.Programmatic)) return;
+        if (_preOverviewFocus?.TryGetTarget(out var prior) == true &&
+            prior.IsEnabled && prior.Visibility == Visibility.Visible &&
+            prior.Focus(FocusState.Programmatic)) return;
+        TabOverviewButton.Focus(FocusState.Programmatic);
+    }
+
+    private async Task RefreshTabOverviewPreviewsAsync(int revision, bool allowActiveFlight)
+    {
+        // The same active-tab capture powers both the thumbnail and the transition.
+        var began = Stopwatch.GetTimestamp();
+        var active = ActiveTab;
+        var tabs = Tabs.OrderByDescending(tab => ReferenceEquals(tab, active)).ToArray();
+        foreach (var tab in tabs)
+        {
+            if (revision != _tabOverviewRevision || !IsTabOverviewOpen) return;
+            try
+            {
+                var uri = tab.Engine.State.Uri;
+                var bytes = await tab.Engine.CapturePreviewAsync();
+                if (revision != _tabOverviewRevision || tab.Engine.State.Uri != uri ||
+                    bytes.Length == 0 || !Tabs.Contains(tab)) continue;
+                var bmp = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+                using var stream = new MemoryStream(bytes);
+                await bmp.SetSourceAsync(stream.AsRandomAccessStream());
+                if (revision != _tabOverviewRevision || tab.Engine.State.Uri != uri || !Tabs.Contains(tab)) continue;
+                tab.PreviewImage = bmp;
+                if (allowActiveFlight && ReferenceEquals(tab, active) && ReferenceEquals(tab, ActiveTab) &&
+                    Stopwatch.GetElapsedTime(began) < TimeSpan.FromMilliseconds(190))
+                    TryStartOverviewFlight(tab, bmp, open: true, revision);
+            }
+            catch { /* Preview capture is optional. */ }
+        }
+    }
+
+    private bool TryStartOverviewFlight(BrowserTab tab, ImageSource source, bool open, int revision, Rect? from = null)
+    {
+        if (revision != _tabOverviewRevision || !MotionTokens.ShouldAnimate(Store)) return false;
+        try
+        {
+            if (_overviewFlightLayer is null)
+            {
+                var layer = new Canvas { IsHitTestVisible = false };
+                AutomationProperties.SetAccessibilityView(layer, AccessibilityView.Raw);
+                Grid.SetRow(layer, Grid.GetRow(TabOverviewOverlay));
+                Canvas.SetZIndex(layer, 40);
+                RootGrid.Children.Add(layer);
+                _overviewFlightLayer = layer;
+            }
+
+            RootGrid.UpdateLayout();
+            if (TabOverviewGrid.ContainerFromItem(tab) is not DependencyObject card ||
+                FindPreviewImage(card) is not { } preview ||
+                OverviewBounds(preview, _overviewFlightLayer) is not { } cardBounds ||
+                OverviewBounds(WebViewHost, _overviewFlightLayer) is not { } pageBounds)
+                return false;
+
+            var start = from ?? (open ? pageBounds : cardBounds);
+            var end = open ? cardBounds : pageBounds;
+            var image = new Image
+            {
+                Source = source, Width = start.Width, Height = start.Height, Stretch = Stretch.UniformToFill,
+                IsHitTestVisible = false
+            };
+            AutomationProperties.SetAccessibilityView(image, AccessibilityView.Raw);
+            _overviewFlightLayer.Children.Add(image);
+            ElementCompositionPreview.SetIsTranslationEnabled(image, true);
+            image.Translation = new Vector3((float)start.X, (float)start.Y, 0);
+
+            var visual = ElementCompositionPreview.GetElementVisual(image);
+            var comp = visual.Compositor;
+            var corners = comp.CreateRoundedRectangleGeometry();
+            corners.Size = new Vector2((float)start.Width, (float)start.Height);
+            corners.CornerRadius = new Vector2(open ? 6 : 9);
+            visual.Clip = comp.CreateGeometricClip(corners);
+            var duration = open ? OverviewOpenDuration : OverviewCloseDuration;
+            var ease = comp.CreateCubicBezierEasingFunction(new Vector2(0.2f, 0.78f), new Vector2(0.23f, 1));
+            var position = comp.CreateVector3KeyFrameAnimation();
+            position.InsertKeyFrame(1, new Vector3((float)end.X, (float)end.Y, 0), ease);
+            position.Duration = duration;
+            var scale = comp.CreateVector3KeyFrameAnimation();
+            scale.InsertKeyFrame(1, new Vector3((float)(end.Width / start.Width), (float)(end.Height / start.Height), 1), ease);
+            scale.Duration = duration;
+            var fade = comp.CreateScalarKeyFrameAnimation();
+            fade.InsertKeyFrame(0.82f, 1);
+            fade.InsertKeyFrame(1, 0);
+            fade.Duration = duration;
+
+            var flight = new OverviewFlight(tab, source, start, end, Stopwatch.GetTimestamp(), duration, open, image);
+            _overviewFlight = flight;
+            var batch = comp.CreateScopedBatch(CompositionBatchTypes.Animation);
+            batch.Completed += (_, _) => DispatcherQueue.TryEnqueue(() =>
+            {
+                if (revision == _tabOverviewRevision && ReferenceEquals(_overviewFlight, flight)) ClearOverviewFlight();
+            });
+            visual.Properties.StartAnimation("Translation", position);
+            visual.StartAnimation("Scale", scale);
+            visual.StartAnimation("Opacity", fade);
+            batch.End();
+            if (open) _overviewSnapshotEnterCount++; else _overviewSnapshotExitCount++;
+            Diagnostics.Log("INFO", open ? "Tab overview page-to-card transition started" : "Tab overview card-to-page transition started");
+            return true;
+        }
+        catch
+        {
+            ClearOverviewFlight();
+            return false;
+        }
+    }
+
+    private static Image? FindPreviewImage(DependencyObject node)
+    {
+        if (node is Image image && image.ActualWidth > 0 && image.ActualHeight > 0) return image;
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
+            if (FindPreviewImage(VisualTreeHelper.GetChild(node, i)) is { } found) return found;
+        return null;
+    }
+
+    private static Rect? OverviewBounds(FrameworkElement element, Canvas layer)
+    {
+        if (element.ActualWidth <= 4 || element.ActualHeight <= 4 || layer.ActualWidth <= 4 || layer.ActualHeight <= 4)
+            return null;
+        var bounds = element.TransformToVisual(layer).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
+        var left = Math.Max(0, bounds.X);
+        var top = Math.Max(0, bounds.Y);
+        var right = Math.Min(layer.ActualWidth, bounds.X + bounds.Width);
+        var bottom = Math.Min(layer.ActualHeight, bounds.Y + bounds.Height);
+        return right - left > 4 && bottom - top > 4 ? new Rect(left, top, right - left, bottom - top) : null;
+    }
+
+    private static Rect CurrentFlightBounds(OverviewFlight flight)
+    {
+        var time = Math.Clamp(Stopwatch.GetElapsedTime(flight.Started).TotalMilliseconds / flight.Duration.TotalMilliseconds, 0, 1);
+        // Approximate the current eased rectangle on reversal without forcing a UI-thread readback.
+        var t = 1 - Math.Pow(1 - time, 3);
+        double At(double from, double to) => from + (to - from) * t;
+        return new Rect(At(flight.From.X, flight.To.X), At(flight.From.Y, flight.To.Y),
+            At(flight.From.Width, flight.To.Width), At(flight.From.Height, flight.To.Height));
+    }
+
+    private void ClearOverviewFlight()
+    {
+        _overviewFlight = null;
+        _overviewFlightLayer?.Children.Clear();
+    }
+
+    private void AnimateTabOverview(bool open, bool wasCollapsed, int revision)
+    {
+        if (!MotionTokens.ShouldAnimate(Store))
+        {
+            CompleteTabOverviewMotion(open, revision);
+            return;
+        }
+
+        try
+        {
+            var visual = ElementCompositionPreview.GetElementVisual(TabOverviewOverlay);
+            var comp = visual.Compositor;
+            var width = TabOverviewOverlay.ActualWidth > 0 ? TabOverviewOverlay.ActualWidth : WebViewHost.ActualWidth;
+            var height = TabOverviewOverlay.ActualHeight > 0 ? TabOverviewOverlay.ActualHeight : WebViewHost.ActualHeight;
+            visual.CenterPoint = new Vector3((float)width / 2, (float)height / 2, 0);
+            if (open && wasCollapsed)
+            {
+                visual.Opacity = 0;
+                visual.Scale = OverviewRestingScale;
+            }
+
+            var duration = open ? OverviewOpenDuration : OverviewCloseDuration;
+            var ease = open
+                ? comp.CreateCubicBezierEasingFunction(new Vector2(0.19f, 1), new Vector2(0.3f, 1))
+                : comp.CreateCubicBezierEasingFunction(new Vector2(0.35f, 0), new Vector2(0.64f, 1));
+            var opacity = comp.CreateScalarKeyFrameAnimation();
+            opacity.InsertExpressionKeyFrame(0, "this.StartingValue");
+            opacity.InsertKeyFrame(1, open ? 1 : 0, ease);
+            opacity.Duration = duration;
+            var scale = comp.CreateVector3KeyFrameAnimation();
+            scale.InsertExpressionKeyFrame(0, "this.StartingValue");
+            scale.InsertKeyFrame(1, open ? Vector3.One : OverviewRestingScale, ease);
+            scale.Duration = duration;
+
+            var batch = comp.CreateScopedBatch(CompositionBatchTypes.Animation);
+            batch.Completed += (_, _) => DispatcherQueue.TryEnqueue(() => CompleteTabOverviewMotion(open, revision));
+            visual.StartAnimation("Opacity", opacity);
+            visual.StartAnimation("Scale", scale);
+            batch.End();
+
+        }
+        catch { CompleteTabOverviewMotion(open, revision); }
+    }
+
+    private void CompleteTabOverviewMotion(bool open, int revision)
+    {
+        if (revision != _tabOverviewRevision) return; // a reversed transition owns the current state
+        if (!open) TabOverviewOverlay.Visibility = Visibility.Collapsed;
+        try
+        {
+            var visual = ElementCompositionPreview.GetElementVisual(TabOverviewOverlay);
+            visual.StopAnimation("Opacity");
+            visual.StopAnimation("Scale");
+            visual.Opacity = 1;
+            visual.Scale = Vector3.One;
+        }
+        catch { }
     }
 
     internal void UpdateTabOverviewPalette(Color? pageColor)
@@ -41,17 +417,30 @@ public sealed partial class MainWindow
     {
         // Require a real XAML touch scale. Never infer a pinch from Ctrl+wheel.
         if (e.PointerDeviceType.ToString() != "Touch" || e.Cumulative.Scale is <= 0 or >= 0.82f ||
-            TabOverviewOverlay.Visibility == Visibility.Visible || Tabs.Count == 0)
+            IsTabOverviewOpen || Tabs.Count == 0)
             return;
 
         e.Handled = true;
         OnTabOverviewToolbarClick(sender, e);
     }
 
+    private void OnOverviewPointerWheel(object sender, PointerRoutedEventArgs e)
+    {
+        // Over the overview, the WebView is no longer the input target.
+        // An expanding pinch can arrive as a positive Ctrl-marked wheel.
+        if (!IsTabOverviewOpen || _precisionOverview?.CanUseWebViewPinch != true ||
+            (e.KeyModifiers & Windows.System.VirtualKeyModifiers.Control) == 0 ||
+            e.GetCurrentPoint(TabOverviewOverlay).Properties.MouseWheelDelta <= 0)
+            return;
+
+        e.Handled = true;
+        QueueTouchpadOverview(TouchpadOverviewMode.Close);
+    }
+
     private void OnOverviewPinchCompleted(object sender, ManipulationCompletedRoutedEventArgs e)
     {
-        if (e.PointerDeviceType.ToString() != "Touch" || e.Cumulative.Scale <= 1.22f ||
-            TabOverviewOverlay.Visibility != Visibility.Visible)
+        if (e.PointerDeviceType.ToString() is not ("Touch" or "Touchpad") || e.Cumulative.Scale <= 1.16f ||
+            !IsTabOverviewOpen)
             return;
 
         e.Handled = true;

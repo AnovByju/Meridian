@@ -431,7 +431,7 @@
     </Grid>
             </Grid>
         </Border>
-        <Border x:Name="SidebarPanel" Grid.Row="1" Grid.RowSpan="4" Width="250" HorizontalAlignment="Left" VerticalAlignment="Stretch" Margin="10,6,0,10" CornerRadius="22" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" Visibility="Collapsed">
+        <Border x:Name="SidebarPanel" Grid.Row="1" Grid.RowSpan="4" Width="250" HorizontalAlignment="Left" VerticalAlignment="Stretch" Margin="12,7,0,12" CornerRadius="24" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" Visibility="Collapsed">
             <Grid Padding="10,9">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
