@@ -159,6 +159,7 @@ internal sealed class PrecisionTouchpadOverview
     private readonly NativeTouchInfo[] _frame = new NativeTouchInfo[8];
     private readonly HashSet<nint> _attachedWindows = new();
     private readonly PrecisionPinchRecognizer _recognizer = new();
+    private readonly PrecisionRawHidInput _rawContacts;
     private uint? _lastFrame;
     private nint _device;
     private long _lastContactAt;
@@ -178,6 +179,11 @@ internal sealed class PrecisionTouchpadOverview
         _target = target;
         _dispatch = dispatch;
         _callback = WindowProc;
+        _rawContacts = new PrecisionRawHidInput(hwnd,
+            () => _enabled && GetForegroundWindow() == _hwnd && GetCursorPos(out var pointer) &&
+                WindowsPinchEnabled() && (GetAsyncKeyState(VirtualControl) & 0x8000) == 0
+                ? _target(pointer.X, pointer.Y) : TouchpadOverviewMode.None,
+            _dispatch);
     }
 
     internal static PrecisionTouchpadOverview? TryAttach(nint hwnd, Func<int, int, TouchpadOverviewMode> target,
@@ -248,6 +254,9 @@ internal sealed class PrecisionTouchpadOverview
         if (!_enabled)
             return;
 
+        if (GetForegroundWindow() == _hwnd)
+            _rawContacts.Activate();
+
         // WinUI sends client input through its DesktopChildSiteBridge and
         // title-bar input through a separate non-client pointer window.
         // Windowed WebView2 input is registered only if the Chromium
@@ -299,6 +308,7 @@ internal sealed class PrecisionTouchpadOverview
     {
         _enabled = false;
         _recognizer.Cancel();
+        _rawContacts.Dispose();
         ReleaseThreadRegistration();
         foreach (var window in _attachedWindows.ToArray())
             DetachWindow(window);
@@ -312,9 +322,23 @@ internal sealed class PrecisionTouchpadOverview
         {
             switch (message)
             {
+                case 0x0006: // WM_ACTIVATE: only register for the foreground Meridian window.
+                    if (hwnd == _hwnd && _enabled)
+                    {
+                        if ((wParam & 0xffff) == 0) _rawContacts.Deactivate();
+                        else _rawContacts.Activate();
+                    }
+                    break;
+                case 0x00ff: // WM_INPUT: foreground Precision Touchpad collection only.
+                    if (_enabled && hwnd == _hwnd && wParam == 0 && GetForegroundWindow() == _hwnd)
+                        _rawContacts.Observe(lParam);
+                    break;
                 case HandleDestroy:
                     if (hwnd == _hwnd)
+                    {
+                        _rawContacts.Dispose();
                         ReleaseThreadRegistration();
+                    }
                     DetachWindow(hwnd);
                     _attachedWindows.Remove(hwnd);
                     break;
