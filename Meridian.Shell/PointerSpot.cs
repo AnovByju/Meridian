@@ -13,7 +13,9 @@ namespace Meridian.Shell;
 
 internal sealed class PointerSpot
 {
+    private const double Proximity = 8;
     private static readonly ConditionalWeakTable<Border, PointerSpot> Spots = new();
+    private static readonly ConditionalWeakTable<FrameworkElement, PointerSpot> Targets = new();
     private static readonly Lazy<AccessibilitySettings> Accessibility = new(() => new AccessibilitySettings());
     private readonly FrameworkElement _target;
     private readonly Border _layer;
@@ -22,8 +24,95 @@ internal sealed class PointerSpot
     private POINT _last;
     private IntPtr _foreground, _surface;
 
-    internal static void Attach(FrameworkElement target, Border layer) =>
-        Spots.GetValue(layer, _ => new PointerSpot(target, layer));
+    internal static void Attach(FrameworkElement target, Border layer)
+    {
+        var spot = Spots.GetValue(layer, _ => new PointerSpot(target, layer));
+        Targets.Remove(target);
+        Targets.Add(target, spot);
+    }
+
+    internal static void ClearPolled(ref PointerSpot? polled)
+    {
+        polled?.Clear();
+        polled = null;
+    }
+
+    // Only the foreground Meridian HWND is sampled. Unlike PointerMoved, this works
+    // when Windows owns hit testing around the window's non-client toolbar.
+    internal static void PollWindow(IntPtr hwnd, FrameworkElement root, ref PointerSpot? polled)
+    {
+        if (GetForegroundWindow() != hwnd || !GetCursorPos(out var cursor))
+        { ClearPolled(ref polled); return; }
+        var surface = WindowFromPoint(cursor);
+        if (surface == IntPtr.Zero || GetAncestor(surface, 2) != hwnd || (GetKeyState(1) & 0x8000) != 0)
+        { ClearPolled(ref polled); return; }
+        var client = cursor;
+        if (!ScreenToClient(hwnd, ref client) || root.XamlRoot is not { RasterizationScale: > 0 } xr)
+        { ClearPolled(ref polled); return; }
+        var p = new Point(client.X / xr.RasterizationScale, client.Y / xr.RasterizationScale);
+        var target = FindWindowSpot(root, p) ?? FindNearSpot(root, p);
+        if (target is null || (target._target is Control { IsEnabled: false }))
+        { ClearPolled(ref polled); return; }
+        try
+        {
+            if (!target.Show(root.TransformToVisual(target._layer).TransformPoint(p), allowProximity: true))
+            { ClearPolled(ref polled); return; }
+        }
+        catch (InvalidOperationException) { ClearPolled(ref polled); return; }
+        if (!ReferenceEquals(polled, target)) ClearPolled(ref polled);
+        polled = target;
+        target._last = cursor;
+        target._foreground = hwnd;
+        target._surface = surface;
+    }
+
+    private static PointerSpot? FindWindowSpot(FrameworkElement root, Point point)
+    {
+        if (point.X < 0 || point.Y < 0 || point.X >= root.ActualWidth || point.Y >= root.ActualHeight) return null;
+        var hit = VisualTreeHelper.FindElementsInHostCoordinates(point, root).FirstOrDefault();
+        for (DependencyObject? node = hit; node is not null; node = VisualTreeHelper.GetParent(node))
+            if (node is FrameworkElement element && Targets.TryGetValue(element, out var spot)) return spot;
+        return null;
+    }
+
+    private static PointerSpot? FindNearSpot(FrameworkElement root, Point point)
+    {
+        if (point.X < 0 || point.Y < 0 || point.X >= root.ActualWidth || point.Y >= root.ActualHeight) return null;
+        var around = new Rect(point.X - Proximity, point.Y - Proximity, Proximity * 2, Proximity * 2);
+        PointerSpot? nearest = null;
+        var distance = Proximity;
+        foreach (var hit in VisualTreeHelper.FindElementsInHostCoordinates(around, root))
+        {
+            for (DependencyObject? node = hit; node is not null; node = VisualTreeHelper.GetParent(node))
+            {
+                if (node is not FrameworkElement element || !Targets.TryGetValue(element, out var spot)) continue;
+                if (element.Visibility != Visibility.Visible || element is Control { IsEnabled: false } ||
+                    spot._layer.ActualWidth <= 0 || spot._layer.ActualHeight <= 0) break;
+                Point relative;
+                try { relative = root.TransformToVisual(spot._layer).TransformPoint(point); }
+                catch (InvalidOperationException) { break; }
+                var d = OutsideDistance(relative, spot._layer.ActualWidth, spot._layer.ActualHeight);
+                if (d < distance) { distance = d; nearest = spot; }
+                break;
+            }
+        }
+        return nearest;
+    }
+
+    private static double OutsideDistance(Point point, double width, double height)
+    {
+        var x = point.X - Math.Clamp(point.X, 0, width);
+        var y = point.Y - Math.Clamp(point.Y, 0, height);
+        return Math.Sqrt(x * x + y * y);
+    }
+
+    internal static bool VerifyWindowHitForTest(FrameworkElement root, FrameworkElement target)
+    {
+        if (!Targets.TryGetValue(target, out var found)) return false;
+        var p = target.TransformToVisual(root).TransformPoint(new Point(target.ActualWidth / 2, target.ActualHeight / 2));
+        return ReferenceEquals(FindWindowSpot(root, p), found) &&
+            FindWindowSpot(root, new Point(-1, -1)) is null;
+    }
 
     private PointerSpot(FrameworkElement target, Border layer)
     {
@@ -63,20 +152,26 @@ internal sealed class PointerSpot
         _watchdog.Start();
     }
 
-    private bool Show(Point p)
+    private bool Show(Point p, bool allowProximity = false)
     {
         var w = _layer.ActualWidth;
         var h = _layer.ActualHeight;
-        if (Accessibility.Value.HighContrast || w <= 0 || h <= 0 || !double.IsFinite(p.X + p.Y) ||
-            p.X < 0 || p.Y < 0 || p.X > w || p.Y > h) return false;
+        if (Accessibility.Value.HighContrast || w <= 0 || h <= 0 || !double.IsFinite(p.X + p.Y)) return false;
+        var outside = OutsideDistance(p, w, h);
+        if (outside > 0 && (!allowProximity || outside >= Proximity)) return false;
+        p = new Point(Math.Clamp(p.X, 0, w), Math.Clamp(p.Y, 0, h));
         var dark = _target.ActualTheme == ElementTheme.Dark;
-        var radius = Math.Clamp(Math.Min(w, h) * 0.57, 9, 19);
-        _brush.Center = _brush.GradientOrigin = new Point(p.X / w, p.Y / h);
+        var radius = Math.Clamp(Math.Min(w, h) * 0.63, 10, 22);
+        // Bias the reflection toward the closest edge. The hotspot and the rim
+        // stay in the same small neighborhood instead of washing over the control.
+        var edgeY = p.Y <= h / 2 ? 0 : h;
+        var centerY = p.Y * 0.82 + edgeY * 0.18;
+        _brush.Center = _brush.GradientOrigin = new Point(p.X / w, centerY / h);
         _brush.RadiusX = radius / w;
         _brush.RadiusY = radius / h;
-        _brush.GradientStops[0].Color = dark ? Color.FromArgb(70, 255, 255, 255) : Color.FromArgb(43, 62, 62, 62);
-        _brush.GradientStops[1].Color = dark ? Color.FromArgb(28, 255, 255, 255) : Color.FromArgb(16, 62, 62, 62);
-        _layer.Opacity = 1;
+        _brush.GradientStops[0].Color = dark ? Color.FromArgb(120, 255, 255, 255) : Color.FromArgb(84, 38, 38, 38);
+        _brush.GradientStops[1].Color = dark ? Color.FromArgb(48, 255, 255, 255) : Color.FromArgb(29, 38, 38, 38);
+        _layer.Opacity = 1 - outside / Proximity;
         return true;
     }
 
@@ -103,14 +198,16 @@ internal sealed class PointerSpot
             if (!spot.Show(new Point(w * 0.20, h * 0.5)) || layer.Opacity != 1) return false;
             var x = spot._brush.Center.X;
             if (!spot.Show(new Point(w * 0.80, h * 0.5)) || spot._brush.Center.X <= x ||
-                spot._brush.RadiusX * w > 19.1) return false;
+                spot._brush.RadiusX * w > 22.1) return false;
             spot._last = new POINT { X = 100, Y = 100 };
             spot._foreground = (IntPtr)1;
             spot._surface = (IntPtr)2;
             spot.Check(spot._last, (IntPtr)1, (IntPtr)2);
             if (layer.Opacity != 1) return false;
             spot.Check(new POINT { X = 140, Y = 100 }, (IntPtr)1, (IntPtr)3);
-            return layer.Opacity == 0 && !spot.Show(new Point(-1, 5));
+            if (layer.Opacity != 0 || spot.Show(new Point(-1, 5))) return false;
+            return spot.Show(new Point(-4, h / 2), allowProximity: true) && layer.Opacity is > 0 and < 1 &&
+                !spot.Show(new Point(-10, h / 2), allowProximity: true);
         }
         finally { spot.Clear(); }
     }
@@ -124,6 +221,13 @@ internal sealed class PointerSpot
     private static extern IntPtr WindowFromPoint(POINT point);
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
+    [DllImport("user32.dll")]
+    private static extern short GetKeyState(int key);
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool ScreenToClient(IntPtr hwnd, ref POINT point);
 }
 
 public sealed class SpotlightHook : DependencyObject

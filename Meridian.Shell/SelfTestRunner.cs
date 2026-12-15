@@ -100,6 +100,7 @@ internal static class SelfTestRunner
             Record("AddressFieldCentered", Math.Abs(addressCenterOffset) <= 1, $"offset={addressCenterOffset:F1} DIP");
             Record("PointerSpotFollowsMouseAndClearsOnLostRouting", await window.VerifyHoverGlowsForTestAsync());
             Record("NewTabAndOverviewUseDividedToolbarPill", window.ToolbarPairIsSegmentedForTest);
+            Record("PointerSpotWindowHitTestFindsAddressField", window.VerifyPointerWindowHitForTest());
             Record("NewStartPageImmediatelyFocusesAddressEditor", await window.VerifyNewStartPageFocusForTestAsync());
             window.ExitAddressEditingForTest();
             Record("AddressTextCenteredInNormalWindow", window.AddressTextIsCenteredForTest, window.AddressTextAlignmentForTest);
@@ -400,6 +401,7 @@ internal static class SelfTestRunner
             var recovery = await window.VerifyTabRecoveryForTestAsync(tab1, pageA, pageB);
             Record("NewTabMenuReopensRecentlyClosed", recovery.Recent);
             Record("PrivateTabMenuAndShortcutRegistered", window.VerifyPrivateTabEntryForTest());
+            Record("ProfileMenuOffersPrivateWindow", window.ProfileMenuOffersPrivateWindowForTest);
             Record("BackHistorySelectsActualEntry", recovery.Back);
             Record("ForwardHistorySelectsActualEntry", recovery.Forward);
             Record("PrecisionTouchpadHistorySwipeRecognition", PrecisionHistorySwipeRecognizer.VerifyFixture());

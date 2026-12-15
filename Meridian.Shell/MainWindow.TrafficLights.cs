@@ -19,6 +19,7 @@ public sealed partial class MainWindow
     private bool _isHighContrast;
     private bool _isFullScreen;
     private bool _fullScreenToolbarVisible;
+    private PointerSpot? _chromeSpot;
 
     private static readonly SolidColorBrush MinActiveBrush = new(Color.FromArgb(255, 254, 188, 46));
     private static readonly SolidColorBrush MaxActiveBrush = new(Color.FromArgb(255, 40, 200, 64));
@@ -40,11 +41,16 @@ public sealed partial class MainWindow
     {
         ApplyWindowButtonStyle();
         AppWindow.Changed += (_, _) => UpdateRoundedWindowOutline();
-        Closed += (_, _) => _captionHoverTimer?.Stop();
+        Closed += (_, _) =>
+        {
+            _captionHoverTimer?.Stop();
+            PointerSpot.ClearPolled(ref _chromeSpot);
+        };
         Activated += (_, args) =>
         {
             _isWindowActive = args.WindowActivationState != WindowActivationState.Deactivated;
             UpdateTrafficLightColors();
+            if (!_isWindowActive) PointerSpot.ClearPolled(ref _chromeSpot);
         };
 
         _captionHoverTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
@@ -256,6 +262,10 @@ public sealed partial class MainWindow
 
     private void PollCaptionHover()
     {
+        if (_isWindowActive && RootGrid.XamlRoot is not null)
+            PointerSpot.PollWindow(WinRT.Interop.WindowNative.GetWindowHandle(this), RootGrid, ref _chromeSpot);
+        else
+            PointerSpot.ClearPolled(ref _chromeSpot);
         if (!_isFullScreen || TitleBarGrid.XamlRoot is null)
             return;
 

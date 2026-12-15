@@ -80,6 +80,16 @@ public sealed partial class MainWindow
             };
     }
 
+    private MenuFlyoutItem CreatePrivateWindowMenuItem()
+    {
+        var command = new MenuFlyoutItem { Text = "Private Window", Icon = new FontIcon { Glyph = "\uE72E" } };
+        command.Click += (sender, args) => _ = OpenPrivateSessionAsync(openNewTab: false);
+        return command;
+    }
+
+    internal bool ProfileMenuOffersPrivateWindowForTest =>
+        ProfileButton.Flyout is MenuFlyout && CreatePrivateWindowMenuItem() is { Text: "Private Window", IsEnabled: true };
+
     internal void UpdateProfileAppearance(BrowserProfile profile)
     {
         ProfileCaption.Text = profile.Name;

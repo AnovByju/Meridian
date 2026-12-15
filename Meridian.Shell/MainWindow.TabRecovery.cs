@@ -12,8 +12,11 @@ public sealed partial class MainWindow
 {
     private PrivateBrowsingWindow? _privateWindow;
 
-    private async Task OpenPrivateTabAsync()
+    private Task OpenPrivateTabAsync() => OpenPrivateSessionAsync(openNewTab: true);
+
+    private async Task OpenPrivateSessionAsync(bool openNewTab)
     {
+        var needsTab = _privateWindow is null;
         if (_privateWindow is null)
         {
             var window = new PrivateBrowsingWindow(RootGrid.RequestedTheme,
@@ -22,8 +25,10 @@ public sealed partial class MainWindow
             window.Closed += (_, _) => { if (ReferenceEquals(_privateWindow, window)) _privateWindow = null; };
         }
         var current = _privateWindow;
+        if (current.AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter
+            { State: Microsoft.UI.Windowing.OverlappedPresenterState.Minimized } presenter) presenter.Restore();
         current.Activate();
-        await current.AddTabAsync();
+        if (needsTab || openNewTab) await current.AddTabAsync();
     }
 
     private DispatcherQueueTimer? _historyHoldTimer;

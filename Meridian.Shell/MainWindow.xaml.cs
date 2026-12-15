@@ -2514,7 +2514,9 @@ public sealed partial class MainWindow : Window
     internal bool ToolbarPairIsSegmentedForTest =>
         RightToolbarItems.Children.IndexOf(NewTabOverviewDivider) == RightToolbarItems.Children.IndexOf(NewTabButton) + 1 &&
         RightToolbarItems.Children.IndexOf(TabOverviewButton) == RightToolbarItems.Children.IndexOf(NewTabOverviewDivider) + 1 &&
-        NewTabOverviewDivider.Visibility == TabOverviewButton.Visibility && SidebarButton.Width > SidebarButton.Height;
+        NewTabOverviewDivider.Visibility == TabOverviewButton.Visibility && SidebarButton.Width == SidebarButton.Height;
+
+    internal bool VerifyPointerWindowHitForTest() => PointerSpot.VerifyWindowHitForTest(RootGrid, AddressFieldBorder);
 
     internal bool TabDividersMatchSelectionForTest =>
         Tabs.Count >= 4 && !_appliedVerticalTabs &&
