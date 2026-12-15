@@ -233,23 +233,23 @@ public sealed partial class MainWindow
         if (!_isFullScreen)
         {
             RootGrid.RowDefinitions[0].Height = new GridLength(52);
-            ToolbarGlassSurface.Visibility = Visibility.Visible;
             TitleBarGrid.Visibility = Visibility.Visible;
+            UpdateToolbarBackdropVisibility(IsStartPageUri(ActiveTab?.Engine.State.Uri));
             return;
         }
 
         if (showToolbar)
         {
             RootGrid.RowDefinitions[0].Height = new GridLength(52);
-            ToolbarGlassSurface.Visibility = Visibility.Visible;
             TitleBarGrid.Visibility = Visibility.Visible;
+            UpdateToolbarBackdropVisibility(IsStartPageUri(ActiveTab?.Engine.State.Uri));
             UpdateTabStripVisibility();
         }
         else
         {
             RootGrid.RowDefinitions[0].Height = new GridLength(0);
-            ToolbarGlassSurface.Visibility = Visibility.Collapsed;
             TitleBarGrid.Visibility = Visibility.Collapsed;
+            UpdateToolbarBackdropVisibility(IsStartPageUri(ActiveTab?.Engine.State.Uri));
             TabStripContainer.Visibility = Visibility.Collapsed;
         }
     }

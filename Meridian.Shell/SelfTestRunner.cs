@@ -263,6 +263,7 @@ internal static class SelfTestRunner
                 window.Store.GetSetting("startpage_bg") == "coastal-mist" &&
                 window.Store.GetBoolSetting("startpage_bg_enabled", false),
                 "host persisted background preset");
+            Record("WallpaperToolbarDoesNotBlur", window.StartPageChromeOverlaysPage);
 
             await NavigateAndWaitAsync(tab1, server.Url("/chrome-color"));
             await WaitUntilAsync(

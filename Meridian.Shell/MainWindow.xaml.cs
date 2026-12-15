@@ -61,7 +61,8 @@ public sealed partial class MainWindow : Window
     internal bool StartPageChromeOverlaysPage =>
         IsStartPageUri(ActiveTab?.Engine.State.Uri) &&
         Grid.GetRow(WebViewHost) == 0 && Grid.GetRowSpan(WebViewHost) == 5 &&
-        ToolbarGlassSurface.Opacity <= 0.1;
+        ToolbarGlassSurface.Visibility == Visibility.Collapsed &&
+        ToolbarPageBackdrop.Visibility == Visibility.Collapsed;
     internal Color? ToolbarTintColorForTest =>
         (ToolbarGlassSurface.Background as AcrylicBrush)?.TintColor;
     internal (ElementTheme Toolbar, ElementTheme Tabs, Brush Navigation, Brush Address) ChromePaletteForTest =>
@@ -74,6 +75,7 @@ public sealed partial class MainWindow : Window
         Grid.GetRowSpan(ToolbarGlassSurface) == 2 &&
         ToolbarGlassSurface.BorderThickness.Bottom == 0;
     internal bool ToolbarShowsPageBackdrop =>
+        ToolbarGlassSurface.Visibility == Visibility.Visible &&
         ToolbarPageBackdrop.Visibility == Visibility.Visible &&
         ToolbarPageBackdrop.Background is ImageBrush
         {
@@ -1591,8 +1593,16 @@ public sealed partial class MainWindow : Window
         var isStartPage = IsStartPageUri(tab.Engine.State.Uri);
         Grid.SetRow(WebViewHost, isStartPage ? 0 : 4);
         Grid.SetRowSpan(WebViewHost, isStartPage ? 5 : 1);
-        ToolbarPageBackdrop.Visibility = isStartPage ? Visibility.Collapsed : Visibility.Visible;
-        ToolbarGlassSurface.Opacity = 0.08;
+        UpdateToolbarBackdropVisibility(isStartPage);
+    }
+
+    private void UpdateToolbarBackdropVisibility(bool isStartPage)
+    {
+        // Start Page draws its actual wallpaper under the native controls.
+        // Do not composite acrylic or a sampled image over those pixels.
+        var show = !isStartPage && TitleBarGrid.Visibility == Visibility.Visible;
+        ToolbarPageBackdrop.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        ToolbarGlassSurface.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void ResetToolbarTint()

@@ -16,8 +16,8 @@
         </Grid.RowDefinitions>
 
         <Grid x:Name="WebViewHost" Grid.Row="4" />
-        <Border x:Name="ToolbarPageBackdrop" Grid.Row="0" Grid.RowSpan="2" IsHitTestVisible="False" />
-        <Border x:Name="ToolbarGlassSurface" Grid.Row="0" Grid.RowSpan="2" Opacity="0.08" />
+        <Border x:Name="ToolbarPageBackdrop" Grid.Row="0" Grid.RowSpan="2" Visibility="Collapsed" IsHitTestVisible="False" />
+        <Border x:Name="ToolbarGlassSurface" Grid.Row="0" Grid.RowSpan="2" Visibility="Collapsed" Opacity="0.08" />
         <Grid x:Name="TitleBarGrid" Grid.Row="0" ManipulationMode="Scale" ManipulationCompleted="OnChromePinchCompleted" Background="Transparent">
             <Grid.RowDefinitions>
                 <RowDefinition Height="52" />
