@@ -1,38 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Application
-    x:Class="Meridian.Shell.App"
+    x:Class="Meridian.Shell.App" xmlns:local="using:Meridian.Shell"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Default">
-                    <RadialGradientBrush x:Key="MeridianHoverGlow" Center="0.5,0.40" GradientOrigin="0.5,0.18"
-                                         RadiusX="0.62" RadiusY="0.68">
-                        <GradientStop Offset="0" Color="#4DD5ECFF" />
-                        <GradientStop Offset="0.60" Color="#3A85B6EE" />
-                        <GradientStop Offset="1" Color="#0E8099BD" />
-                    </RadialGradientBrush>
-                    <StaticResource x:Key="ToggleButtonBackgroundPointerOver" ResourceKey="MeridianHoverGlow" />
-                    <SolidColorBrush x:Key="MeridianHoverRim" Color="#94C7E7FF" />
-                    <SolidColorBrush x:Key="ToggleButtonBorderBrushPointerOver" Color="#94C7E7FF" />
                     <SolidColorBrush x:Key="MeridianMenuRim" Color="#75DAEDFF" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Light">
-                    <RadialGradientBrush x:Key="MeridianHoverGlow" Center="0.5,0.40" GradientOrigin="0.5,0.18"
-                                         RadiusX="0.62" RadiusY="0.68">
-                        <GradientStop Offset="0" Color="#99FFFFFF" />
-                        <GradientStop Offset="0.60" Color="#426199D2" />
-                        <GradientStop Offset="1" Color="#29404B5A" />
-                    </RadialGradientBrush>
-                    <StaticResource x:Key="ToggleButtonBackgroundPointerOver" ResourceKey="MeridianHoverGlow" />
-                    <SolidColorBrush x:Key="MeridianHoverRim" Color="#A37C9FBC" />
-                    <SolidColorBrush x:Key="ToggleButtonBorderBrushPointerOver" Color="#A37C9FBC" />
                     <SolidColorBrush x:Key="MeridianMenuRim" Color="#F4FFFFFF" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="HighContrast">
-                    <SolidColorBrush x:Key="MeridianHoverGlow" Color="{ThemeResource SystemColorButtonFaceColor}" />
-                    <SolidColorBrush x:Key="MeridianHoverRim" Color="{ThemeResource SystemColorHighlightColor}" />
                     <SolidColorBrush x:Key="MeridianMenuRim" Color="{ThemeResource SystemColorWindowTextColor}" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
@@ -53,19 +33,11 @@
                                     ContentTransitions="{TemplateBinding ContentTransitions}" CornerRadius="{TemplateBinding CornerRadius}"
                                     Padding="{TemplateBinding Padding}" HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
                                     VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" AutomationProperties.AccessibilityView="Raw" />
-                                <Border x:Name="Glow" Opacity="0" IsHitTestVisible="False"
-                                        Background="{ThemeResource MeridianHoverGlow}" BorderBrush="{ThemeResource MeridianHoverRim}"
-                                        BorderThickness="1" CornerRadius="{TemplateBinding CornerRadius}">
-                                    <Border.OpacityTransition><ScalarTransition Duration="0:0:0.12" /></Border.OpacityTransition>
-                                </Border>
+                                <Border x:Name="Glow" Opacity="0" IsHitTestVisible="False" local:SpotlightHook.Enabled="True" CornerRadius="{TemplateBinding CornerRadius}" />
                                 <VisualStateManager.VisualStateGroups>
                                     <VisualStateGroup x:Name="CommonStates">
                                         <VisualState x:Name="Normal" />
-                                        <VisualState x:Name="PointerOver">
-                                            <VisualState.Setters>
-                                                <Setter Target="Glow.Opacity" Value="1" />
-                                            </VisualState.Setters>
-                                        </VisualState>
+                                        <VisualState x:Name="PointerOver" />
                                         <VisualState x:Name="Pressed">
                                             <VisualState.Setters>
                                                 <Setter Target="Face.Background" Value="{ThemeResource ButtonBackgroundPressed}" />

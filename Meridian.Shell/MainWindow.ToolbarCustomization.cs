@@ -239,9 +239,16 @@ public sealed partial class MainWindow
 
     private void ApplyToolbarCustomization()
     {
-        var desired = _toolbarLayout.Order.Select(OptionalToolbarButton).ToList();
-        // Preserve the familiar New Tab position after the first two optional slots.
-        desired.Insert(Math.Min(2, desired.Count), NewTabButton);
+        var desired = new List<FrameworkElement>();
+        foreach (var id in _toolbarLayout.Order)
+        {
+            if (id == "overview")
+            {
+                desired.Add(NewTabButton);
+                desired.Add(NewTabOverviewDivider);
+            }
+            desired.Add(OptionalToolbarButton(id));
+        }
         for (var index = 0; index < desired.Count; index++)
         {
             var control = desired[index];
@@ -262,7 +269,7 @@ public sealed partial class MainWindow
         var caption = UseSafariWindowButtons ? 80
             : Math.Max(0, AppWindow.TitleBar.LeftInset + AppWindow.TitleBar.RightInset) / Math.Max(1, rasterization);
         var fixedWidth = caption + Math.Max(86, NavPill.ActualWidth) + NewTabButton.Width + 42;
-        const double sidebarWidth = 49;
+        const double sidebarWidth = 57;
         var sidebarVisible = _toolbarLayout.Allows("sidebar", false) && (width <= 0 || width >= fixedWidth + sidebarWidth);
         var capacity = width <= 0 ? ToolbarLayout.OptionalActions.Length
             : Math.Clamp((int)((width - fixedWidth - (sidebarVisible ? sidebarWidth : 0)) / 36), 0, ToolbarLayout.OptionalActions.Length);
@@ -272,6 +279,9 @@ public sealed partial class MainWindow
         foreach (var id in _toolbarLayout.Order)
             OptionalToolbarButton(id).Visibility = _toolbarLayout.Allows(id, hasDownloads) && shown++ < capacity
                 ? Visibility.Visible : Visibility.Collapsed;
+        NewTabOverviewDivider.Visibility = TabOverviewButton.Visibility;
+        NewTabButton.CornerRadius = TabOverviewButton.Visibility == Visibility.Visible
+            ? new CornerRadius(15, 0, 0, 15) : new CornerRadius(17);
     }
 
     internal (bool Model, bool Applied, bool Reset, bool Persisted) VerifyToolbarCustomizationForTest()

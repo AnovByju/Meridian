@@ -151,8 +151,8 @@ internal static class SidebarGlass
     {
         var rim = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0.85, 0.95) };
         var reflected = Mix(Color.FromArgb(255, 255, 255, 255), tint, 0.24);
-        rim.GradientStops.Add(new GradientStop { Offset = 0, Color = Color.FromArgb(dark ? (byte)165 : (byte)226, 255, 255, 255) });
-        rim.GradientStops.Add(new GradientStop { Offset = 0.28, Color = Color.FromArgb(dark ? (byte)90 : (byte)177, reflected.R, reflected.G, reflected.B) });
+        rim.GradientStops.Add(new GradientStop { Offset = 0, Color = Color.FromArgb(dark ? (byte)139 : (byte)211, 255, 255, 255) });
+        rim.GradientStops.Add(new GradientStop { Offset = 0.28, Color = Color.FromArgb(dark ? (byte)74 : (byte)151, reflected.R, reflected.G, reflected.B) });
         rim.GradientStops.Add(new GradientStop { Offset = 0.68, Color = Color.FromArgb(dark ? (byte)52 : (byte)78, 127, 133, 153) });
         rim.GradientStops.Add(new GradientStop { Offset = 1, Color = Color.FromArgb(dark ? (byte)78 : (byte)38, 49, 56, 72) });
         return rim;

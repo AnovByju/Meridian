@@ -84,15 +84,15 @@ public sealed partial class MainWindow
         var rim = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0.9, 1) };
         rim.GradientStops.Add(new GradientStop
         {
-            Offset = 0, Color = Color.FromArgb(dark ? (byte)172 : (byte)238, 255, 255, 255)
+            Offset = 0, Color = Color.FromArgb(dark ? (byte)139 : (byte)211, 255, 255, 255)
         });
         rim.GradientStops.Add(new GradientStop
         {
-            Offset = 0.48, Color = Color.FromArgb(dark ? (byte)88 : (byte)167, 218, 223, 231)
+            Offset = 0.48, Color = Color.FromArgb(dark ? (byte)64 : (byte)134, 218, 223, 231)
         });
         rim.GradientStops.Add(new GradientStop
         {
-            Offset = 1, Color = Color.FromArgb(dark ? (byte)110 : (byte)224, 243, 246, 250)
+            Offset = 1, Color = Color.FromArgb(dark ? (byte)82 : (byte)181, 243, 246, 250)
         });
         panel.BorderBrush = rim;
     }

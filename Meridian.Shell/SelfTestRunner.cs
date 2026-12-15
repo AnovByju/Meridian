@@ -98,7 +98,8 @@ internal static class SelfTestRunner
             window.FocusStartPageAddressForTest();
             var addressCenterOffset = window.AddressFieldCenterOffsetForTest;
             Record("AddressFieldCentered", Math.Abs(addressCenterOffset) <= 1, $"offset={addressCenterOffset:F1} DIP");
-            Record("NativeHoverGlowOnAddressToolbarAndSidebar", window.VerifyHoverGlowsForTest());
+            Record("PointerSpotFollowsMouseAndClearsOnLostRouting", await window.VerifyHoverGlowsForTestAsync());
+            Record("NewTabAndOverviewUseDividedToolbarPill", window.ToolbarPairIsSegmentedForTest);
             Record("NewStartPageImmediatelyFocusesAddressEditor", await window.VerifyNewStartPageFocusForTestAsync());
             window.ExitAddressEditingForTest();
             Record("AddressTextCenteredInNormalWindow", window.AddressTextIsCenteredForTest, window.AddressTextAlignmentForTest);
@@ -118,6 +119,7 @@ internal static class SelfTestRunner
             for (var i = 0; i < 3; i++)
                 startPageTabs.Add(await window.OpenTabAsync(window.StartPageUri, activate: false));
             await WaitUntilAsync(() => startPageTabs.All(t => t.Engine.State.Title == "Start Page"), 5000);
+            Record("TabDividersOnlyBetweenInactiveNeighbors", window.TabDividersMatchSelectionForTest);
             foreach (var startTab in startPageTabs)
                 await window.CloseTabAsync(startTab);
             var startPageHistoryHidden =

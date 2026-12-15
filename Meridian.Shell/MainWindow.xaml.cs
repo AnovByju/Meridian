@@ -207,12 +207,7 @@ public sealed partial class MainWindow : Window
         };
         RootGrid.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(OnOverviewOutsidePointerPressed), handledEventsToo: true);
         _defaultAddressBorderBrush = AddressFieldBorder.BorderBrush;
-        AddressFieldBorder.PointerEntered += (_, e) =>
-        {
-            if (e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Mouse) SetAddressHoverGlow(true);
-        };
-        AddressFieldBorder.PointerExited += (_, _) => SetAddressHoverGlow(false);
-        AddressFieldBorder.PointerCanceled += (_, _) => SetAddressHoverGlow(false);
+        PointerSpot.Attach(AddressFieldBorder, AddressHoverGlow);
         AppIcon.Apply(this);
         TitleBarLogo.Source = new BitmapImage(new Uri(AppIcon.LogoPath));
         InitializeProfileControls(profile);
@@ -376,7 +371,7 @@ public sealed partial class MainWindow : Window
         sb.Append(".bg-thumb{width:102px;height:60px;border-radius:8px;flex:0 0 auto;cursor:pointer;border:2px solid transparent;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;background:rgba(128,128,128,0.18);font-size:18px;}");
         sb.Append(".bg-thumb.active{border-color:#0a84ff;}");
         sb.Append("@media (hover:hover) and (pointer:fine) and (forced-colors:none){");
-        sb.Append("body button:enabled:hover:not(:active), #editBtn:enabled:hover:not(:active), .favorite-context-menu button:enabled:hover:not(:active), .move-actions button:enabled:hover:not(:active){background-image:radial-gradient(ellipse at 50% 8%,rgba(215,236,255,.37),rgba(106,160,221,.13) 65%,transparent);box-shadow:inset 0 0 0 1px rgba(163,202,237,.58),0 0 10px rgba(112,173,231,.31);}}");
+        sb.Append("body button[data-pointer-spot]:enabled:hover:not(:active), #editBtn[data-pointer-spot]:enabled:hover:not(:active), .favorite-context-menu button[data-pointer-spot]:enabled:hover:not(:active), .move-actions button[data-pointer-spot]:enabled:hover:not(:active){background-image:radial-gradient(circle 19px at var(--spot-x) var(--spot-y),rgba(255,255,255,.36),rgba(255,255,255,.16) 45%,transparent);}}");
         sb.Append("</style></head><body>");
         sb.Append("<div id='bgLayer'></div><div id='scrim'></div><div class='content'>");
         sb.Append($"<div class='meridian-mark' aria-label='Meridian'><img src='{logoUri}' alt='' /></div>");
@@ -506,6 +501,26 @@ public sealed partial class MainWindow : Window
     private static string BuildEditorScript() => """
         <script>
         (() => {
+          let litButton = null;
+          function clearSpot() {
+            litButton?.removeAttribute("data-pointer-spot");
+            litButton = null;
+          }
+          document.addEventListener("pointermove", e => {
+            const button = e.pointerType === "mouse" && !e.buttons && e.target instanceof Element
+              ? e.target.closest("button:enabled") : null;
+            if (button !== litButton) clearSpot();
+            if (!button) return;
+            const r = button.getBoundingClientRect();
+            button.style.setProperty("--spot-x", (e.clientX - r.left) + "px");
+            button.style.setProperty("--spot-y", (e.clientY - r.top) + "px");
+            button.setAttribute("data-pointer-spot", "");
+            litButton = button;
+          }, { passive: true });
+          document.documentElement.addEventListener("pointerleave", clearSpot);
+          document.addEventListener("pointercancel", clearSpot);
+          document.addEventListener("pointerdown", clearSpot);
+          window.addEventListener("blur", clearSpot);
           const key = "meridian.startpage.editor.v1";
           const hasHost = !!window.chrome?.webview;
           const content = document.querySelector(".content");
@@ -1466,6 +1481,7 @@ public sealed partial class MainWindow : Window
     {
         if (Tabs.Count == 0) return;
         foreach (var tab in Tabs) tab.VerticalTabPresentation = _appliedVerticalTabs;
+        UpdateTabDividers();
         if (_appliedVerticalTabs)
         {
             var width = Math.Max(90, (TabStrip.ActualWidth > 32 ? TabStrip.ActualWidth : VerticalTabRailWidth - 12) - 14);
@@ -1662,6 +1678,7 @@ public sealed partial class MainWindow : Window
             }
         }
         SaveCurrentSession();
+        UpdateTabDividers();
         QueueDefaultAdGuard();
     }
 
@@ -2471,34 +2488,44 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void SetAddressHoverGlow(bool entered) =>
-        AddressHoverGlow.Opacity = entered && !_isHighContrast ? 1 : 0;
-
-    internal bool VerifyHoverGlowsForTest()
+    internal async Task<bool> VerifyHoverGlowsForTestAsync()
     {
-        SetAddressHoverGlow(true);
-        var addressing = _isHighContrast || AddressHoverGlow.Opacity == 1 && AddressHoverGlow.Background is RadialGradientBrush;
-        SetAddressHoverGlow(false);
-        if (_isHighContrast) return addressing && AddressHoverGlow.Opacity == 0;
-        static bool HasNativeGlow(Button button)
+        static Border? FindSpot(DependencyObject root)
         {
-            button.ApplyTemplate();
-            if (!VisualStateManager.GoToState(button, "PointerOver", false)) return false;
-            var hasGlow = FindGlow(button);
-            VisualStateManager.GoToState(button, button.IsEnabled ? "Normal" : "Disabled", false);
-            return hasGlow;
-        }
-        static bool FindGlow(DependencyObject root)
-        {
-            if (root is Border { Name: "Glow", Opacity: 1, Background: RadialGradientBrush }) return true;
+            if (root is Border { Name: "Glow" } layer) return layer;
             for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
-                if (FindGlow(VisualTreeHelper.GetChild(root, i))) return true;
-            return false;
+                if (FindSpot(VisualTreeHelper.GetChild(root, i)) is { } child) return child;
+            return null;
         }
         var wasVisible = IsSidebarVisible;
         if (!wasVisible) ToggleSidebar();
-        try { return addressing && AddressHoverGlow.Opacity == 0 && HasNativeGlow(NewTabButton) && HasNativeGlow(SidebarStartPageButton); }
+        try
+        {
+            NewTabButton.ApplyTemplate();
+            SidebarStartPageButton.ApplyTemplate();
+            await Task.Delay(90);
+            return PointerSpot.VerifyForTest(AddressHoverGlow) &&
+                FindSpot(NewTabButton) is { } toolbar && PointerSpot.VerifyForTest(toolbar) &&
+                FindSpot(SidebarStartPageButton) is { } sidebar && PointerSpot.VerifyForTest(sidebar);
+        }
         finally { if (!wasVisible) ToggleSidebar(); }
+    }
+
+    internal bool ToolbarPairIsSegmentedForTest =>
+        RightToolbarItems.Children.IndexOf(NewTabOverviewDivider) == RightToolbarItems.Children.IndexOf(NewTabButton) + 1 &&
+        RightToolbarItems.Children.IndexOf(TabOverviewButton) == RightToolbarItems.Children.IndexOf(NewTabOverviewDivider) + 1 &&
+        NewTabOverviewDivider.Visibility == TabOverviewButton.Visibility && SidebarButton.Width > SidebarButton.Height;
+
+    internal bool TabDividersMatchSelectionForTest =>
+        Tabs.Count >= 4 && !_appliedVerticalTabs &&
+        Enumerable.Range(0, Tabs.Count).All(i => (Tabs[i].TabDividerVisibility == Visibility.Visible) ==
+            (i + 1 < Tabs.Count && !Tabs[i].IsSelected && !Tabs[i + 1].IsSelected));
+
+    private void UpdateTabDividers()
+    {
+        for (var i = 0; i < Tabs.Count; i++)
+            Tabs[i].ShowsTabDivider = !_appliedVerticalTabs && i + 1 < Tabs.Count &&
+                !Tabs[i].IsSelected && !Tabs[i + 1].IsSelected;
     }
 
     internal void FocusAddressBarForTest()
@@ -2731,6 +2758,17 @@ internal sealed partial class BrowserTab : INotifyPropertyChanged
     public Visibility TitleVisibility => IsPinned && !_verticalTabPresentation ? Visibility.Collapsed : Visibility.Visible;
     public Visibility PinnedVisibility => IsPinned ? Visibility.Visible : Visibility.Collapsed;
     public Visibility CloseVisibility => !IsPinned && IsHovered ? Visibility.Visible : Visibility.Collapsed;
+    private bool _showsTabDivider;
+    internal bool ShowsTabDivider
+    {
+        set
+        {
+            if (_showsTabDivider == value) return;
+            _showsTabDivider = value;
+            Changed(nameof(TabDividerVisibility));
+        }
+    }
+    public Visibility TabDividerVisibility => _showsTabDivider ? Visibility.Visible : Visibility.Collapsed;
     public Visibility SelectedVisibility => IsSelected ? Visibility.Visible : Visibility.Collapsed;
     public Brush SelectedBrush => _selectedBrush;
     public Brush SelectedOutlineBrush { get; private set; } = new SolidColorBrush(Color.FromArgb(255, 111, 117, 126));
