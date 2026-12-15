@@ -114,6 +114,8 @@ public sealed partial class MainWindow : Window
     internal bool NavigationButtonsUseChevrons =>
         BackButton.Content is FontIcon { Glyph: "\uE76B" } &&
         ForwardButton.Content is FontIcon { Glyph: "\uE76C" };
+    internal (int Row, double Width) AddressLayoutForTest =>
+        (Grid.GetRow(AddressFieldBorder), AddressFieldBorder.ActualWidth);
     internal double AddressFieldCenterOffsetForTest
     {
         get
@@ -206,7 +208,13 @@ public sealed partial class MainWindow : Window
         GlassSurface.ApplyLiquidGlass(RightActionsPill);
         GlassSurface.Apply(SidebarPanel, isSidebar: true);
         MotionTokens.EnableImplicitOffsetAndScale(TabStripContainer, Store);
-        MotionTokens.EnableImplicitOffsetAndScale(AddressFieldBorder, Store);
+        foreach (var button in new Button[]
+        {
+            SidebarButton, BackButton, ForwardButton, CopyUrlButton, ReloadStopButton, DownloadsButton,
+            ShareButton, NewTabButton, TabOverviewButton, ProfileButton, SidebarCloseButton,
+            SidebarStartPageButton, SidebarHistoryButton, SidebarDownloadsButton, ExtensionsButton, SettingsButton
+        })
+            MotionTokens.AttachGlassButtonFeedback(button, Store);
 
         TitleBarGrid.Loaded += (_, _) => UpdateTitleBarInsets();
         TitleBarGrid.SizeChanged += (_, _) => UpdateTitleBarInsets();
@@ -1022,14 +1030,32 @@ public sealed partial class MainWindow : Window
 
     private void UpdateCenteredAddressFieldWidth()
     {
-        if (TitleBarGrid.ActualWidth <= 0 || NavPill.ActualWidth <= 0 || RightActionsPill.ActualWidth <= 0)
+        if (TitleBarGrid.Visibility != Visibility.Visible || TitleBarGrid.ActualWidth <= 0 ||
+            NavPill.ActualWidth <= 0 || RightActionsPill.ActualWidth <= 0)
             return;
 
-        var center = TitleBarGrid.ActualWidth / 2;
+        var width = TitleBarGrid.ActualWidth;
+        var center = width / 2;
         var left = NavPill.TransformToVisual(TitleBarGrid).TransformPoint(new Windows.Foundation.Point(0, 0)).X
                    + NavPill.ActualWidth + 4;
         var right = RightActionsPill.TransformToVisual(TitleBarGrid).TransformPoint(new Windows.Foundation.Point(0, 0)).X - 4;
-        AddressFieldBorder.Width = Math.Min(680, Math.Max(0, 2 * Math.Min(center - left, right - center)));
+        var centeredWidth = 2 * Math.Min(center - left, right - center);
+        // Below this width, give the address field its own row rather than
+        // squeezing the URL and its actions between the two control groups.
+        var compact = centeredWidth < 224;
+        var row = compact ? 1 : 0;
+        if (Grid.GetRow(AddressFieldBorder) != row)
+        {
+            Grid.SetRow(AddressFieldBorder, row);
+            AddressFieldBorder.Margin = compact ? new Thickness(8, 0, 8, 6) : new Thickness(4, 7, 4, 7);
+        }
+
+        var chromeHeight = compact ? 96 : 52;
+        if (RootGrid.RowDefinitions[0].Height.Value != chromeHeight)
+            RootGrid.RowDefinitions[0].Height = new GridLength(chromeHeight);
+        var addressWidth = Math.Min(680, Math.Max(0, compact ? width - 16 : centeredWidth));
+        if (Math.Abs(AddressFieldBorder.Width - addressWidth) >= 0.25)
+            AddressFieldBorder.Width = addressWidth;
     }
 
     private static void AddElementRect(FrameworkElement element, double scale, List<Windows.Graphics.RectInt32> rects)
@@ -1674,6 +1700,7 @@ public sealed partial class MainWindow : Window
     {
         // Theme only the browser controls, never the page or WebView2 profile.
         var theme = !_isHighContrast && pageColor is { } color ? PickChromeTheme(color) : ElementTheme.Default;
+        UpdateTabOverviewPalette(pageColor);
         if (_chromeTheme == theme) return;
         _chromeTheme = theme;
         TitleBarGrid.RequestedTheme = theme;
@@ -1829,7 +1856,6 @@ public sealed partial class MainWindow : Window
     {
         if (sender is FrameworkElement el)
         {
-            MotionTokens.AnimateHoverLift(el, lifted: true, Store);
             var text = Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(el);
             if (!string.IsNullOrWhiteSpace(text))
                 ShowToolbarTooltip(el, text);
@@ -1838,8 +1864,6 @@ public sealed partial class MainWindow : Window
 
     private void OnToolbarTipExit(object sender, PointerRoutedEventArgs e)
     {
-        if (sender is UIElement element)
-            MotionTokens.AnimateHoverLift(element, lifted: false, Store);
         HideToolbarTooltip();
     }
 

@@ -68,6 +68,14 @@ internal static class SelfTestRunner
             window.FocusStartPageAddressForTest();
             var addressCenterOffset = window.AddressFieldCenterOffsetForTest;
             Record("AddressFieldCentered", Math.Abs(addressCenterOffset) <= 1, $"offset={addressCenterOffset:F1} DIP");
+            var originalWindowSize = window.AppWindow.Size;
+            var dpiScale = (window.Content as Microsoft.UI.Xaml.FrameworkElement)?.XamlRoot?.RasterizationScale ?? 1;
+            window.AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(455 * dpiScale), originalWindowSize.Height));
+            await WaitUntilAsync(() => window.AddressLayoutForTest is (1, > 280), 4000);
+            Record("AddressFieldUsableInNarrowWindow", window.AddressLayoutForTest is (1, > 280),
+                $"row={window.AddressLayoutForTest.Row}, width={window.AddressLayoutForTest.Width:F0} DIP");
+            window.AppWindow.Resize(originalWindowSize);
+            await WaitUntilAsync(() => window.AddressLayoutForTest is (0, > 224), 4000);
             window.Store.RecordVisit("Start Page", window.StartPageUri.AbsoluteUri);
             window.Store.RemoveStartPageEntries();
             var startPageTabs = new List<BrowserTab>();
