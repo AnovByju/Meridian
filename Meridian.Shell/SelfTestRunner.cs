@@ -587,6 +587,75 @@ internal static class SelfTestRunner
                 ReferenceEquals(downloadTab, window.ActiveTab) && projectRoute && File.Exists(projectDownload!.FilePath));
 
 
+
+            var deskCatalog = new Meridian.Core.Data.VaultDownloadCatalog(Path.Combine(window.Store.RootDir, "vault.sqlite3"));
+            var fixtureImage = Path.Combine(projectFolder, "desk-image.png");
+            var fixturePalette = Path.Combine(projectFolder, "desk-colors.gpl");
+            var fixtureFont = Path.Combine(projectFolder, "desk-font.ttf");
+            var fixtureAudio = Path.Combine(projectFolder, "desk-audio.wav");
+            var fixtureVideo = Path.Combine(projectFolder, "desk-video.mp4");
+            File.Copy(Path.Combine(AppContext.BaseDirectory, "Assets", "Logo", "logo-1024.png"), fixtureImage);
+            File.Copy(Path.Combine(AppContext.BaseDirectory, "Assets", "Fonts", "Inter_18pt-Regular.ttf"), fixtureFont);
+            File.WriteAllText(fixturePalette, "GIMP Palette\nName: Test colors\nColumns: 3\n#\n236 83 81 Coral\n78 174 169 Jade\n59 81 127 Steel\n");
+            WriteSilentDeskWav(fixtureAudio);
+            var sourceImage = await Windows.Storage.StorageFile.GetFileFromPathAsync(fixtureImage);
+            var videoDirectory = await Windows.Storage.StorageFolder.GetFolderFromPathAsync(projectFolder);
+            var videoFile = await videoDirectory.CreateFileAsync("desk-video.mp4", Windows.Storage.CreationCollisionOption.FailIfExists);
+            var composition = new Windows.Media.Editing.MediaComposition();
+            composition.Clips.Add(await Windows.Media.Editing.MediaClip.CreateFromImageFileAsync(sourceImage, TimeSpan.FromSeconds(3)));
+            var videoEncoding = Windows.Media.MediaProperties.MediaEncodingProfile.CreateMp4(
+                Windows.Media.MediaProperties.VideoEncodingQuality.Qvga);
+            var videoCreated = await composition.RenderToFileAsync(videoFile,
+                Windows.Media.Editing.MediaTrimmingPreference.Precise, videoEncoding);
+            Record("VaultDeskLocalVideoFixture", videoCreated == Windows.Media.Transcoding.TranscodeFailureReason.None &&
+                new FileInfo(fixtureVideo).Length > 64, videoCreated.ToString());
+            var imageEntry = deskCatalog.Record(fixtureImage, projectSource, DateTimeOffset.UtcNow, project.Name);
+            var paletteEntry = deskCatalog.Record(fixturePalette, null, DateTimeOffset.UtcNow, project.Name);
+            var fontEntry = deskCatalog.Record(fixtureFont, null, DateTimeOffset.UtcNow, project.Name);
+            var audioEntry = deskCatalog.Record(fixtureAudio, null, DateTimeOffset.UtcNow, project.Name);
+            var videoEntry = deskCatalog.Record(fixtureVideo, null, DateTimeOffset.UtcNow, project.Name);
+            var vaultDesk = await window.OpenVaultDeskForTestAsync();
+            Record("VaultDeskProjectsAndUnsortedAreVisualCards", vaultDesk.ProjectsForTest.Any(
+                       card => card.Name == project.Name && card.Count >= 6) &&
+                vaultDesk.ProjectsForTest.Any(card => card.Name == "Unsorted" && card.IsActive && card.Count >= 3));
+            await vaultDesk.OpenProjectForTestAsync(project.Name);
+            Record("VaultDeskShowsOnlyFilesInSelectedProject", vaultDesk.FilesForTest.Count >= 6 &&
+                vaultDesk.FilesForTest.All(tile => tile.Item.Organization == project.Name));
+            var imageVisual = await VaultDeskVisuals.LoadAsync(imageEntry, CancellationToken.None);
+            var paletteVisual = await VaultDeskVisuals.LoadAsync(paletteEntry, CancellationToken.None);
+            var fontVisual = await VaultDeskVisuals.LoadAsync(fontEntry, CancellationToken.None);
+            Record("VaultDeskShowsImageThumbnail", imageVisual.Artwork is not null);
+            Record("VaultDeskShowsColorSwatches", paletteVisual.Swatches.Count == 3 &&
+                paletteVisual.Swatches[0].R == 236 && paletteVisual.Swatches[0].G == 83);
+            Record("VaultDeskRendersPrivateFontSample", fontVisual.Artwork is not null, fontVisual.Note ?? "");
+
+            var mediaProbe = new VaultDeskMediaPreview();
+            var videoSurface = new Microsoft.UI.Xaml.Controls.MediaPlayerElement { Visibility = Microsoft.UI.Xaml.Visibility.Collapsed };
+            var audioSurface = new Microsoft.UI.Xaml.Controls.MediaPlayerElement { Visibility = Microsoft.UI.Xaml.Visibility.Collapsed };
+            try
+            {
+                await mediaProbe.EnterAsync(videoEntry, videoSurface);
+                await WaitUntilAsync(() => mediaProbe.IsPlaying, 5500);
+                Record("VaultDeskVideoPreviewPlaysMuted", mediaProbe.IsPlaying &&
+                    videoSurface.Visibility == Microsoft.UI.Xaml.Visibility.Visible &&
+                    videoSurface.MediaPlayer?.IsMuted == true);
+                mediaProbe.Leave(videoSurface);
+                Record("VaultDeskVideoPreviewStopsOnLeave", !mediaProbe.IsPlaying &&
+                    videoSurface.Visibility == Microsoft.UI.Xaml.Visibility.Collapsed);
+                await mediaProbe.EnterAsync(audioEntry, audioSurface);
+                await WaitUntilAsync(() => mediaProbe.IsPlaying, 5500);
+                Record("VaultDeskAudioPreviewPlaysQuietly", mediaProbe.IsPlaying && audioSurface.MediaPlayer is { Volume: > 0 and < 0.3 });
+                mediaProbe.Leave(audioSurface);
+                Record("VaultDeskAudioPreviewStopsOnLeave", !mediaProbe.IsPlaying);
+            }
+            finally
+            {
+                mediaProbe.Stop();
+                window.CloseVaultListForTest();
+            }
+            Record("VaultDeskLeavesSavedPathsAlone", File.Exists(fixtureImage) && File.Exists(projectDownload!.FilePath));
+
+
             var tempStore = new LocalDataStore(Path.Combine(Path.GetTempPath(), "meridian-selftest-store"));
             tempStore.ClearHistory();
             tempStore.RecordVisit("Test Page", "https://example.com/test");
@@ -1021,6 +1090,28 @@ internal static class SelfTestRunner
         File.WriteAllLines(outPath, lines);
         return results.All(r => r.Pass) ? 0 : 1;
     }
+
+    private static void WriteSilentDeskWav(string path)
+    {
+        const int samples = 24_000;
+        const int rate = 8_000;
+        const int dataBytes = samples * 2;
+        using var writer = new BinaryWriter(File.Create(path));
+        writer.Write("RIFF"u8);
+        writer.Write(36 + dataBytes);
+        writer.Write("WAVEfmt "u8);
+        writer.Write(16);
+        writer.Write((short)1);
+        writer.Write((short)1);
+        writer.Write(rate);
+        writer.Write(rate * 2);
+        writer.Write((short)2);
+        writer.Write((short)16);
+        writer.Write("data"u8);
+        writer.Write(dataBytes);
+        writer.Write(new byte[dataBytes]);
+    }
+
 
     private static async Task<string> RunStartPageEditAsync(BrowserTab tab, Uri uri, string script)
     {

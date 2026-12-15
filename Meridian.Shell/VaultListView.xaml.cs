@@ -26,6 +26,7 @@ public sealed partial class VaultListView : UserControl
     }
 
     internal event Action? CloseRequested;
+    internal event Action? DeskRequested;
     internal event Action<Uri>? SourceRequested;
 
     internal Task ShowAsync(VaultDownloadCatalog catalog)
@@ -115,6 +116,7 @@ public sealed partial class VaultListView : UserControl
     }
 
     private void OnDoneClick(object sender, RoutedEventArgs args) => CloseRequested?.Invoke();
+    private void OnDeskClick(object sender, RoutedEventArgs args) => DeskRequested?.Invoke();
 
     private void OnRevealClick(object sender, RoutedEventArgs args)
     {

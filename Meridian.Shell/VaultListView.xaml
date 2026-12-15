@@ -14,8 +14,10 @@
         <Grid>
             <TextBlock Text="Vault" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Center"
                        AutomationProperties.HeadingLevel="Level1" />
-            <Button Content="Done" Click="OnDoneClick" HorizontalAlignment="Right" CornerRadius="9"
-                    AutomationProperties.Name="Close Vault" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6">
+                <Button Content="Desk" Click="OnDeskClick" CornerRadius="9" AutomationProperties.Name="Open visual Vault Desk" />
+                <Button Content="Done" Click="OnDoneClick" CornerRadius="9" AutomationProperties.Name="Close Vault" />
+            </StackPanel>
         </Grid>
         <TextBox x:Name="SearchBox" Grid.Row="1" PlaceholderText="Search by name, type, project, or website"
                  TextChanged="OnSearchTextChanged" MaxLength="512" CornerRadius="9"
