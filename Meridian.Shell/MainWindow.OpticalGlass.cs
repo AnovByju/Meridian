@@ -21,6 +21,7 @@ public sealed partial class MainWindow
     {
         ++_opticalSidebarRevision;
         ClearSidebarOpticalFrame();
+        SidebarGlass.SetLiveBackdrop(SidebarPanel, false);
         if (_opticalPopup?.IsOpen == true) AddressBar.IsSuggestionListOpen = false;
     }
 
@@ -83,6 +84,7 @@ public sealed partial class MainWindow
     {
         var ticket = ++_opticalSidebarRevision;
         if (!IsSidebarVisible) return;
+        SidebarGlass.SetLiveBackdrop(SidebarPanel, CanShowLiveGlassBackdrop());
         _ = SetOpticalGlassAsync(SidebarPanel, () => IsSidebarVisible && ticket == _opticalSidebarRevision);
     }
 
@@ -241,7 +243,7 @@ public sealed partial class MainWindow
             var slope = 1 - Math.Sin(height * Math.PI / 2);
             var reflect = Math.Pow(1 - height, 3) * (0.09 - 0.045 * ny - 0.02 * nx);
             var ring = Math.Clamp(1 - Math.Abs(depth - 1) / 1.6, 0, 1) * 0.20 * (0.65 - 0.29 * ny - 0.14 * nx);
-            var weight = addressMenu ? (dark ? 0.77 : 0.75) : dark ? 0.86 : 0.82;
+            var weight = addressMenu ? (dark ? 0.77 : 0.75) : dark ? 0.77 : 0.80;
             var i = (row * w + col) * 4;
             for (var c = 0; c < 3; c++)
             {

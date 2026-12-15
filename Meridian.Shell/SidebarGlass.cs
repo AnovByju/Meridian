@@ -13,17 +13,27 @@ namespace Meridian.Shell;
 internal static class SidebarGlass
 {
     private static readonly ConditionalWeakTable<XamlRoot, Material> Windows = new();
+    private static readonly ConditionalWeakTable<Border, Material> Panels = new();
     private static readonly Lazy<AccessibilitySettings> Accessibility = new(() => new AccessibilitySettings());
     private static readonly Lazy<UISettings> SystemColors = new(() => new UISettings());
 
     internal static void Attach(Border panel, bool withShadow)
     {
-        var material = new Material(panel, withShadow);
+        var material = Panels.GetValue(panel, p => new Material(p, withShadow));
         panel.Loaded += (_, _) => material.Load();
         panel.Unloaded += (_, _) => material.Unload();
         panel.ActualThemeChanged += (_, _) => material.Refresh();
         material.Refresh();
         if (panel.IsLoaded) material.Load();
+    }
+
+    internal static void SetLiveBackdrop(Border panel, bool ready)
+    {
+        if (Panels.TryGetValue(panel, out var material) && material.LiveBackdrop != ready)
+        {
+            material.LiveBackdrop = ready;
+            material.Refresh();
+        }
     }
 
     // Use the color already sampled for this window’s chrome. Never capture another page
@@ -39,6 +49,7 @@ internal static class SidebarGlass
     private sealed class Material(Border panel, bool withShadow)
     {
         internal Color? PageTint { get; set; }
+        internal bool LiveBackdrop { get; set; }
         private XamlRoot? _root;
         private bool _observingColors;
 
@@ -99,7 +110,8 @@ internal static class SidebarGlass
                     return;
                 }
 
-                ApplyStableFill(panel, dark, tint);
+                var translucent = LiveBackdrop && SystemColors.Value.AdvancedEffectsEnabled;
+                ApplyStableFill(panel, dark, tint, translucent);
                 panel.BorderBrush = GlassSurface.CreatePanelRim(dark);
                 if (withShadow)
                 {
@@ -119,14 +131,20 @@ internal static class SidebarGlass
         }
     }
 
-    // Paint independently of compositor backdrop acquisition. The opaque stops use
-    // the same tone as DrawOpticalRim, so near-black pages can't darken an opening frame.
-    private static void ApplyStableFill(Border panel, bool dark, Color tint)
+    // A real page shows through the same wash before and after optical refraction.
+    // At startup and with transparency disabled, keep the opaque protective fill.
+    private static void ApplyStableFill(Border panel, bool dark, Color tint, bool translucent)
     {
         var white = Color.FromArgb(255, 255, 255, 255);
         var shade = dark ? Color.FromArgb(255, 12, 18, 30) : Color.FromArgb(255, 221, 231, 246);
         var top = Mix(tint, white, dark ? 0.045 : 0.22);
         var bottom = Mix(tint, shade, 0.17);
+        var a = translucent ? dark ? (byte)182 : (byte)202 : (byte)255;
+        Color Glaze(Color color, int offset = 0) =>
+            Color.FromArgb((byte)Math.Min(255, a + offset), color.R, color.G, color.B);
+        top = Glaze(top);
+        tint = Glaze(tint, 4);
+        bottom = Glaze(bottom, 8);
         if (panel.Background is LinearGradientBrush old && old.GradientStops.Count == 3)
         {
             // Keep this brush attached across tab/theme changes and optical uploads.
@@ -144,7 +162,7 @@ internal static class SidebarGlass
 
     internal static bool IsStableOpeningFill(Brush? brush) =>
         brush is LinearGradientBrush gradient && gradient.GradientStops.Count >= 3 &&
-            gradient.GradientStops.All(stop => stop.Color.A == 255) ||
+            gradient.GradientStops.All(stop => stop.Color.A >= 182) ||
         brush is SolidColorBrush { Color.A: 255 };
 
     // Limit the page-color contribution. A saturated or very bright site must not dictate

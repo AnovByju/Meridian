@@ -140,7 +140,14 @@ public sealed partial class MainWindow
     private async Task<BrowserTab> OpenProfileNewTabAsync()
     {
         var destination = ResolveProfileDestination(Store.GetSetting("new_tab_behavior", "start_page"));
-        var tab = await OpenTabAsync(destination);
+        long? paintRevision = IsOwnStartPageDocument(destination) ? BeginStartPageFirstPaint() : null;
+        BrowserTab tab;
+        try { tab = await OpenTabAsync(destination, firstPaintRevision: paintRevision); }
+        catch
+        {
+            if (paintRevision is long failed) EndStartPageFirstPaint(failed);
+            throw;
+        }
         if (IsStartPageUri(destination) && ReferenceEquals(ActiveTab, tab))
         {
             _suppressInitialAddressSuggestions = true;

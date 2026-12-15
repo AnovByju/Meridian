@@ -1184,7 +1184,7 @@ public sealed partial class MainWindow : Window
         UpdateVerticalTabViewport(vis);
     }
 
-    internal async Task<BrowserTab> OpenTabAsync(Uri? uri = null, bool activate = true, int? insertAtIndex = null, bool isPinned = false)
+    internal async Task<BrowserTab> OpenTabAsync(Uri? uri = null, bool activate = true, int? insertAtIndex = null, bool isPinned = false, long? firstPaintRevision = null)
     {
         var factory = _registry.Get();
         var options = new TabEngineOptions(
@@ -1221,8 +1221,10 @@ public sealed partial class MainWindow : Window
                 SyncToolbarToTab(tab);
         });
 
-        engine.NavigationStarting += (_, _) => DispatcherQueue.TryEnqueue(() =>
+        engine.NavigationStarting += (_, e) => DispatcherQueue.TryEnqueue(() =>
         {
+            if (ReferenceEquals(_startPagePaintTab, tab) && !IsOwnStartPageDocument(e.Uri))
+                EndStartPageFirstPaint(_startPagePaintRevision);
             if (ReferenceEquals(ActiveTab, tab))
             {
                 CloseReaderView();
@@ -1274,7 +1276,7 @@ public sealed partial class MainWindow : Window
         if (engine.Surface is UIElement surface)
         {
             surface.Visibility = Visibility.Collapsed;
-            WebViewHost.Children.Add(surface);
+            WebViewHost.Children.Insert(0, surface);
         }
 
         if (insertAtIndex is int idx && idx >= 0 && idx <= Tabs.Count)
@@ -1284,6 +1286,8 @@ public sealed partial class MainWindow : Window
         UpdateTabStripVisibility();
         UpdateTabWidths();
 
+        if (firstPaintRevision is long revision && options.InitialUri is { } destination)
+            SetStartPageFirstPaintTab(revision, tab, destination);
         if (activate || Tabs.Count == 1)
             TabStrip.SelectedItem = tab;
         else
@@ -1663,6 +1667,7 @@ public sealed partial class MainWindow : Window
 
     private void OnTabSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        CheckStartPageFirstPaintSelection();
         StopTabPageSwipe();
         var previous = e.RemovedItems.OfType<BrowserTab>().FirstOrDefault();
         CloseReaderView();

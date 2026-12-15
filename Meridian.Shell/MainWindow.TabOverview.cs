@@ -16,8 +16,11 @@ namespace Meridian.Shell;
 public sealed partial class MainWindow
 {
     private static readonly TimeSpan OverviewOpenDuration = TimeSpan.FromMilliseconds(250);
-    private static readonly TimeSpan OverviewCloseDuration = TimeSpan.FromMilliseconds(240);
+    private static readonly TimeSpan OverviewCloseDuration = TimeSpan.FromMilliseconds(270);
     private static readonly Vector3 OverviewRestingScale = new(0.974f, 0.974f, 1);
+    private const float OverviewCloseGlassHoldEnd = 0.53f;
+    private const float OverviewCloseGlassFadeEnd = 0.97f;
+    private const float OverviewCloseCardHoldEnd = 0.96f;
     private bool _isTabOverviewOpen;
     private int _tabOverviewRevision;
     private WeakReference<Control>? _preOverviewFocus;
@@ -68,7 +71,9 @@ public sealed partial class MainWindow
                 closing.To.Width > closing.From.Width && closing.To.Height > closing.From.Height &&
                 Math.Abs(closing.Image.Width - closing.To.Width) < 1 &&
                 Math.Abs(closing.Image.Height - closing.To.Height) < 1 &&
-                closing.Image.Stretch == Stretch.Fill && !closing.Image.IsHitTestVisible;
+                closing.Image.Stretch == Stretch.Fill && !closing.Image.IsHitTestVisible &&
+                OverviewCloseGlassHoldEnd > 0.5f && OverviewCloseCardHoldEnd >= 0.95f &&
+                OverviewCloseCardHoldEnd + 0.025f >= OverviewCloseGlassFadeEnd;
             await Task.Delay(OverviewCloseDuration + TimeSpan.FromMilliseconds(180));
             var escape = escapeHandled && ignoresInputDuringClose && !IsTabOverviewOpen &&
                 TabOverviewOverlay.Visibility == Visibility.Collapsed && _overviewFlight is null;
@@ -276,7 +281,9 @@ public sealed partial class MainWindow
             if (!open) visual.Scale = fromScale;
             visual.Clip = comp.CreateGeometricClip(corners);
             var duration = open ? OverviewOpenDuration : OverviewCloseDuration;
-            var ease = comp.CreateCubicBezierEasingFunction(new Vector2(0.2f, 0.78f), new Vector2(0.23f, 1));
+            var ease = open
+                ? comp.CreateCubicBezierEasingFunction(new Vector2(0.2f, 0.78f), new Vector2(0.23f, 1))
+                : comp.CreateCubicBezierEasingFunction(new Vector2(0.28f, 0.12f), new Vector2(0.22f, 1));
             var position = comp.CreateVector3KeyFrameAnimation();
             position.InsertKeyFrame(1, new Vector3((float)end.X, (float)end.Y, 0), ease);
             position.Duration = duration;
@@ -284,8 +291,17 @@ public sealed partial class MainWindow
             scale.InsertKeyFrame(1, toScale, ease);
             scale.Duration = duration;
             var fade = comp.CreateScalarKeyFrameAnimation();
-            fade.InsertKeyFrame(open ? 0.82f : 0.9f, 1);
-            fade.InsertKeyFrame(1, 0);
+            if (open)
+            {
+                fade.InsertKeyFrame(0.82f, 1);
+                fade.InsertKeyFrame(1, 0);
+            }
+            else
+            {
+                var linear = comp.CreateLinearEasingFunction();
+                fade.InsertKeyFrame(OverviewCloseCardHoldEnd, 1, linear);
+                fade.InsertKeyFrame(1, 0, linear);
+            }
             fade.Duration = duration;
 
             var flight = new OverviewFlight(tab, source, start, end, Stopwatch.GetTimestamp(), duration, open, image);
@@ -382,7 +398,14 @@ public sealed partial class MainWindow
             var opacity = comp.CreateScalarKeyFrameAnimation();
             opacity.InsertExpressionKeyFrame(0, "this.StartingValue");
             var zoomingBack = !open && _overviewFlight is { Opening: false };
-            opacity.InsertKeyFrame(zoomingBack ? 0.72f : 1f, open ? 1 : 0, ease);
+            if (zoomingBack)
+            {
+                // Don't show the stationary WebView through the glass while the preview
+                // is still traveling. The expanded card owns the handoff near the end.
+                opacity.InsertExpressionKeyFrame(OverviewCloseGlassHoldEnd, "this.StartingValue");
+                opacity.InsertKeyFrame(OverviewCloseGlassFadeEnd, 0, ease);
+            }
+            opacity.InsertKeyFrame(1, open ? 1 : 0, ease);
             opacity.Duration = duration;
             var scale = comp.CreateVector3KeyFrameAnimation();
             scale.InsertExpressionKeyFrame(0, "this.StartingValue");
@@ -438,13 +461,14 @@ public sealed partial class MainWindow
         var readable = pageColor is { } tint ? KeepChromeReadable(tint, theme) : baseTone;
         static byte Mix(byte tone, byte page) => (byte)((tone * 3 + page) / 4);
         var materialTone = Color.FromArgb(255, Mix(baseTone.R, readable.R), Mix(baseTone.G, readable.G), Mix(baseTone.B, readable.B));
-        // Keep a readable surface underneath the optical pass so a late GPU texture
-        // cannot briefly expose the black webpage underneath.
+        // Show the live, already-painted page through the wash immediately. If
+        // there is no usable page yet, use the solid version of the same palette.
+        var washAlpha = CanShowLiveGlassBackdrop() ? dark ? (byte)193 : (byte)207 : (byte)255;
         var fill = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0.86, 1) };
-        static Color Shade(Color tone, int n) => Color.FromArgb(255,
+        Color Shade(Color tone, int n) => Color.FromArgb(washAlpha,
             (byte)Math.Clamp(tone.R + n, 0, 255), (byte)Math.Clamp(tone.G + n, 0, 255), (byte)Math.Clamp(tone.B + n, 0, 255));
         fill.GradientStops.Add(new GradientStop { Offset = 0, Color = Shade(materialTone, dark ? 12 : 7) });
-        fill.GradientStops.Add(new GradientStop { Offset = 0.51, Color = materialTone });
+        fill.GradientStops.Add(new GradientStop { Offset = 0.51, Color = Shade(materialTone, 0) });
         fill.GradientStops.Add(new GradientStop { Offset = 1, Color = Shade(materialTone, dark ? -6 : -9) });
         TabOverviewOverlay.Background = fill;
         TabOverviewOverlay.BorderBrush = GlassSurface.CreatePanelRim(dark);
@@ -480,7 +504,6 @@ public sealed partial class MainWindow
     private async Task RevealOverviewRefractionAsync(int revision)
     {
         if (!OpticalGlassAllowed()) return;
-        if (MotionTokens.ShouldAnimate(Store)) await Task.Delay(OverviewOpenDuration);
         bool Current() => IsTabOverviewOpen && revision == _tabOverviewRevision;
         if (!Current()) return;
         await SetOpticalGlassAsync(TabOverviewRefraction, Current);
@@ -488,7 +511,7 @@ public sealed partial class MainWindow
         var visual = ElementCompositionPreview.GetElementVisual(TabOverviewRefraction);
         if (!MotionTokens.ShouldAnimate(Store))
         {
-            visual.Opacity = 0.88f;
+            visual.Opacity = 0.34f;
             return;
         }
 
@@ -496,7 +519,7 @@ public sealed partial class MainWindow
         reveal.Duration = TimeSpan.FromMilliseconds(145);
         reveal.StopBehavior = AnimationStopBehavior.SetToFinalValue;
         reveal.InsertKeyFrame(0, 0);
-        reveal.InsertKeyFrame(1, 0.88f, MotionTokens.ChromeEase(visual.Compositor));
+        reveal.InsertKeyFrame(1, 0.34f, MotionTokens.ChromeEase(visual.Compositor));
         visual.StartAnimation("Opacity", reveal);
     }
 
