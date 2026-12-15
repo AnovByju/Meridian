@@ -104,14 +104,8 @@ internal static class SidebarGlass
                     return;
                 }
 
-                panel.Background = new AcrylicBrush
-                {
-                    TintColor = tint,
-                    TintOpacity = 0.70,
-                    TintLuminosityOpacity = dark ? 0.61 : 0.67,
-                    FallbackColor = fallback
-                };
-                panel.BorderBrush = CreateRim(dark, tint);
+                panel.Background = GlassSurface.CreatePanelFill(dark, tint, fallback);
+                panel.BorderBrush = GlassSurface.CreatePanelRim(dark);
                 if (withShadow)
                 {
                     panel.Shadow ??= new ThemeShadow();
@@ -134,10 +128,10 @@ internal static class SidebarGlass
     // foreground contrast, and the solid fallback must remain readable without transparency.
     internal static (Color Tint, Color Fallback) CreateColors(bool dark, Color? page)
     {
-        var tint = dark ? Color.FromArgb(255, 27, 30, 39) : Color.FromArgb(255, 244, 245, 249);
-        var fallback = dark ? Color.FromArgb(255, 30, 33, 41) : Color.FromArgb(255, 240, 242, 247);
+        var tint = GlassSurface.PanelTone(dark);
+        var fallback = tint;
         return page is { } color
-            ? (Mix(tint, color, dark ? 0.20 : 0.16), Mix(fallback, color, dark ? 0.115 : 0.09))
+            ? (Mix(tint, color, dark ? 0.11 : 0.08), Mix(fallback, color, dark ? 0.08 : 0.05))
             : (tint, fallback);
     }
 
@@ -147,14 +141,4 @@ internal static class SidebarGlass
         return Color.FromArgb(255, At(start.R, end.R), At(start.G, end.G), At(start.B, end.B));
     }
 
-    private static LinearGradientBrush CreateRim(bool dark, Color tint)
-    {
-        var rim = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0.85, 0.95) };
-        var reflected = Mix(Color.FromArgb(255, 255, 255, 255), tint, 0.24);
-        rim.GradientStops.Add(new GradientStop { Offset = 0, Color = Color.FromArgb(dark ? (byte)139 : (byte)211, 255, 255, 255) });
-        rim.GradientStops.Add(new GradientStop { Offset = 0.28, Color = Color.FromArgb(dark ? (byte)74 : (byte)151, reflected.R, reflected.G, reflected.B) });
-        rim.GradientStops.Add(new GradientStop { Offset = 0.68, Color = Color.FromArgb(dark ? (byte)52 : (byte)78, 127, 133, 153) });
-        rim.GradientStops.Add(new GradientStop { Offset = 1, Color = Color.FromArgb(dark ? (byte)78 : (byte)38, 49, 56, 72) });
-        return rim;
-    }
 }

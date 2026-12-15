@@ -135,18 +135,23 @@ public sealed partial class MainWindow
         window.Activate();
     }
 
+    private bool _suppressInitialAddressSuggestions;
+
     private async Task<BrowserTab> OpenProfileNewTabAsync()
     {
         var destination = ResolveProfileDestination(Store.GetSetting("new_tab_behavior", "start_page"));
         var tab = await OpenTabAsync(destination);
         if (IsStartPageUri(destination) && ReferenceEquals(ActiveTab, tab))
         {
+            _suppressInitialAddressSuggestions = true;
+            AddressBar.ItemsSource = null;
             AddressBar.IsSuggestionListOpen = false;
             AddressBar.Text = "";
             if (FindAddressEditor(AddressBar) is { } editor)
                 editor.Focus(FocusState.Programmatic);
             else
                 AddressBar.Focus(FocusState.Programmatic);
+            AddressBar.IsSuggestionListOpen = false;
         }
         return tab;
     }
@@ -161,6 +166,7 @@ public sealed partial class MainWindow
             Store.SetSetting("new_tab_behavior", "start_page");
             created = await OpenProfileNewTabAsync();
             return ReferenceEquals(ActiveTab, created) && AddressBar.Text.Length == 0 &&
+                !AddressBar.IsSuggestionListOpen && AddressBar.ItemsSource is null &&
                 FindAddressEditor(AddressBar) is { FocusState: not FocusState.Unfocused };
         }
         finally

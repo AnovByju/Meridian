@@ -189,8 +189,8 @@ public sealed partial class MainWindow
         double left, double top, double vw, double vh, double radius, bool dark, bool addressMenu = false)
     {
         var bgra = new byte[w * h * 4];
-        var tint = addressMenu ? (dark ? new[] { 40, 34, 32 } : new[] { 249, 247, 247 })
-            : dark ? new[] { 45, 36, 29 } : new[] { 253, 249, 238 };
+        var glass = GlassSurface.PanelTone(dark);
+        var tint = new[] { (int)glass.B, (int)glass.G, (int)glass.R };
         var hw = pw / 2;
         var hh = ph / 2;
         radius = Math.Clamp(radius, 0, Math.Min(hw, hh));

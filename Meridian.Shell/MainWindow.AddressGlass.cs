@@ -53,10 +53,6 @@ public sealed partial class MainWindow
             SetMenuPresenterAppearance(VisualTreeHelper.GetChild(node, i), theme, depth + 1);
     }
 
-    private static Color AddressTone(bool dark) => dark
-        ? Color.FromArgb(255, 32, 34, 40)
-        : Color.FromArgb(255, 247, 247, 249);
-
     private void ApplyAddressMenuMaterial(Border panel)
     {
         var dark = AddressMenuTheme == ElementTheme.Dark;
@@ -73,28 +69,9 @@ public sealed partial class MainWindow
             panel.BorderBrush = new SolidColorBrush(ui.GetColorValue(UIColorType.Foreground));
             return;
         }
-        var tone = AddressTone(dark);
-        panel.Background = new AcrylicBrush
-        {
-            TintColor = tone,
-            TintOpacity = dark ? 0.70 : 0.68,
-            TintLuminosityOpacity = dark ? 0.67 : 0.76,
-            FallbackColor = tone
-        };
-        var rim = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0.9, 1) };
-        rim.GradientStops.Add(new GradientStop
-        {
-            Offset = 0, Color = Color.FromArgb(dark ? (byte)139 : (byte)211, 255, 255, 255)
-        });
-        rim.GradientStops.Add(new GradientStop
-        {
-            Offset = 0.48, Color = Color.FromArgb(dark ? (byte)64 : (byte)134, 218, 223, 231)
-        });
-        rim.GradientStops.Add(new GradientStop
-        {
-            Offset = 1, Color = Color.FromArgb(dark ? (byte)82 : (byte)181, 243, 246, 250)
-        });
-        panel.BorderBrush = rim;
+        var tone = GlassSurface.PanelTone(dark);
+        panel.Background = GlassSurface.CreatePanelFill(dark, tone, tone);
+        panel.BorderBrush = GlassSurface.CreatePanelRim(dark);
     }
 
     internal static double AddressMenuWidth(double addressWidth, double windowWidth) =>

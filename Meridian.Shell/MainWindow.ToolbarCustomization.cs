@@ -241,14 +241,7 @@ public sealed partial class MainWindow
     {
         var desired = new List<FrameworkElement>();
         foreach (var id in _toolbarLayout.Order)
-        {
-            if (id == "overview")
-            {
-                desired.Add(NewTabButton);
-                desired.Add(NewTabOverviewDivider);
-            }
-            desired.Add(OptionalToolbarButton(id));
-        }
+            desired.Add(id == "overview" ? ToolbarTabGroup : OptionalToolbarButton(id));
         for (var index = 0; index < desired.Count; index++)
         {
             var control = desired[index];

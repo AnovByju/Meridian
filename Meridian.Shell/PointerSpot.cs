@@ -15,8 +15,8 @@ namespace Meridian.Shell;
 
 internal sealed class PointerSpot
 {
-    private const double Proximity = 12;
-    private const int StampPixels = 48;
+    private const double Proximity = 17;
+    private const int StampPixels = 72;
     private static readonly Lazy<WriteableBitmap> DarkStamp = new(() => CreateStamp(true));
     private static readonly Lazy<WriteableBitmap> LightStamp = new(() => CreateStamp(false));
     private static readonly ConditionalWeakTable<Border, PointerSpot> Spots = new();
@@ -44,7 +44,7 @@ internal sealed class PointerSpot
             var dy = (y + 0.5 - StampPixels * 0.5) / (StampPixels * 0.5);
             var distance = Math.Sqrt(dx * dx + dy * dy);
             var strength = Math.Pow(Math.Max(0, 1 - distance), 1.50);
-            var alpha = (byte)Math.Round((dark ? 162 : 111) * strength);
+            var alpha = (byte)Math.Round(26 * strength);
             var neutral = (byte)(dark ? alpha : alpha * 30 / 255);
             var index = (y * StampPixels + x) * 4;
             bytes[index] = bytes[index + 1] = bytes[index + 2] = neutral;
@@ -214,7 +214,8 @@ internal sealed class PointerSpot
         var edgeY = p.Y <= h / 2 ? 0 : h;
         _offset.X = p.X - StampPixels * 0.5;
         _offset.Y = p.Y * 0.87 + edgeY * 0.13 - StampPixels * 0.5;
-        _layer.Opacity = Math.Sqrt(1 - outside / Proximity);
+        var step = 1 - outside / Proximity;
+        _layer.Opacity = step * step * (3 - 2 * step);
         return true;
     }
 
@@ -250,7 +251,7 @@ internal sealed class PointerSpot
             spot.Check(new POINT { X = 140, Y = 100 }, (IntPtr)1, (IntPtr)3);
             if (layer.Opacity != 0 || spot.Show(new Point(-1, 5))) return false;
             return spot.Show(new Point(-4, h / 2), allowProximity: true) && layer.Opacity is > 0 and < 1 &&
-                !spot.Show(new Point(-15, h / 2), allowProximity: true);
+                !spot.Show(new Point(-20, h / 2), allowProximity: true);
         }
         finally { spot.Clear(); }
     }
@@ -286,6 +287,16 @@ public sealed class SpotlightHook : DependencyObject
         {
             for (var node = VisualTreeHelper.GetParent(layer); node is not null; node = VisualTreeHelper.GetParent(node))
             {
+                if (node is FrameworkElement { Name: "ToolbarTabGroup" } group)
+                {
+                    if (layer.Name == "ToolbarTabGroupGlow") PointerSpot.Attach(group, layer);
+                    return; // The divider and both controls share a single uncut surface.
+                }
+                if (node is Microsoft.UI.Xaml.Controls.Primitives.ButtonBase button)
+                {
+                    for (var parent = VisualTreeHelper.GetParent(button); parent is not null; parent = VisualTreeHelper.GetParent(parent))
+                        if (parent is FrameworkElement { Name: "ToolbarTabGroup" }) return;
+                }
                 if (node is Microsoft.UI.Xaml.Controls.Primitives.ButtonBase ||
                     node is FrameworkElement { Name: "AddressSuggestionRow" or "TabSpotTarget" })
                 {

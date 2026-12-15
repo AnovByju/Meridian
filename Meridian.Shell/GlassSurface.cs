@@ -164,6 +164,30 @@ internal static class GlassSurface
         surface.BorderThickness = new Thickness(1);
     }
 
+    internal static Color PanelTone(bool dark) => dark
+        ? Color.FromArgb(255, 29, 34, 43) : Color.FromArgb(255, 242, 245, 250);
+
+    internal static AcrylicBrush CreatePanelFill(bool dark, Color tint, Color fallback) => new()
+    {
+        TintColor = tint,
+        TintOpacity = 0.70,
+        TintLuminosityOpacity = dark ? 0.64 : 0.74,
+        FallbackColor = fallback
+    };
+
+    internal static LinearGradientBrush CreatePanelRim(bool dark)
+    {
+        var rim = new LinearGradientBrush
+        {
+            StartPoint = new Windows.Foundation.Point(0, 0),
+            EndPoint = new Windows.Foundation.Point(1, 1)
+        };
+        rim.GradientStops.Add(new GradientStop { Offset = 0, Color = Color.FromArgb(dark ? (byte)111 : (byte)208, 255, 255, 255) });
+        rim.GradientStops.Add(new GradientStop { Offset = 0.48, Color = Color.FromArgb(dark ? (byte)54 : (byte)115, 174, 197, 222) });
+        rim.GradientStops.Add(new GradientStop { Offset = 1, Color = Color.FromArgb(dark ? (byte)71 : (byte)51, 67, 91, 122) });
+        return rim;
+    }
+
     private static LinearGradientBrush CreateGlassRim(bool isDark)
     {
         var rim = new LinearGradientBrush

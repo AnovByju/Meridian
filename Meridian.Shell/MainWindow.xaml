@@ -288,14 +288,20 @@
                     </MenuFlyout>
                 </Button.Flyout>
             </Button>
-            <Button x:Name="NewTabButton" Click="OnNewTabClick" Width="34" Height="34" Padding="0" Background="Transparent" BorderThickness="0" CornerRadius="17" AutomationProperties.Name="New Tab (Ctrl+T)" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
-                <FontIcon Glyph="&#xE710;" FontSize="14" />
-            </Button>
-            <Border x:Name="NewTabOverviewDivider" Width="1" Height="18" VerticalAlignment="Center"
-                    Opacity="0.22" Background="{ThemeResource TextFillColorPrimaryBrush}" IsHitTestVisible="False" />
-            <Button x:Name="TabOverviewButton" Click="OnTabOverviewToolbarClick" Width="34" Height="34" Padding="0" Background="Transparent" BorderThickness="0" CornerRadius="0,15,15,0" AutomationProperties.Name="Tab Overview (Ctrl+Shift+Backslash)" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
-                <FontIcon Glyph="&#xE71D;" FontSize="14" />
-            </Button>
+            <Grid x:Name="ToolbarTabGroup" Background="Transparent">
+                <StackPanel x:Name="ToolbarTabGroupButtons" Orientation="Horizontal">
+                    <Button x:Name="NewTabButton" Click="OnNewTabClick" Width="34" Height="34" Padding="0" Background="Transparent" BorderThickness="0" CornerRadius="17" AutomationProperties.Name="New Tab (Ctrl+T)" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
+                        <FontIcon Glyph="&#xE710;" FontSize="14" />
+                    </Button>
+                    <Border x:Name="NewTabOverviewDivider" Width="1" Height="18" VerticalAlignment="Center"
+                            Opacity="0.22" Background="{ThemeResource TextFillColorPrimaryBrush}" IsHitTestVisible="False" />
+                    <Button x:Name="TabOverviewButton" Click="OnTabOverviewToolbarClick" Width="34" Height="34" Padding="0" Background="Transparent" BorderThickness="0" CornerRadius="0,15,15,0" AutomationProperties.Name="Tab Overview (Ctrl+Shift+Backslash)" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
+                        <FontIcon Glyph="&#xE71D;" FontSize="14" />
+                    </Button>
+                </StackPanel>
+                <Border x:Name="ToolbarTabGroupGlow" CornerRadius="16" Opacity="0" IsHitTestVisible="False"
+                        local:SpotlightHook.Enabled="True" />
+            </Grid>
             <Button x:Name="PictureInPictureButton" Click="OnPictureInPictureClick" Width="34" Height="34" Padding="0" Background="Transparent" BorderThickness="0" CornerRadius="17" Visibility="Collapsed" AutomationProperties.Name="Picture-in-Picture" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
                 <FontIcon Glyph="&#xE8A7;" FontSize="14" />
             </Button>

@@ -372,7 +372,7 @@ public sealed partial class MainWindow : Window
         sb.Append(".bg-thumb{width:102px;height:60px;border-radius:8px;flex:0 0 auto;cursor:pointer;border:2px solid transparent;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;background:rgba(128,128,128,0.18);font-size:18px;}");
         sb.Append(".bg-thumb.active{border-color:#0a84ff;}");
         sb.Append("@media (hover:hover) and (pointer:fine) and (forced-colors:none){");
-        sb.Append("body button[data-pointer-spot]:enabled:hover:not(:active), #editBtn[data-pointer-spot]:enabled:hover:not(:active), .favorite-context-menu button[data-pointer-spot]:enabled:hover:not(:active), .move-actions button[data-pointer-spot]:enabled:hover:not(:active){background-image:radial-gradient(circle 19px at var(--spot-x) var(--spot-y),rgba(255,255,255,.36),rgba(255,255,255,.16) 45%,transparent);}}");
+        sb.Append("body button[data-pointer-spot]:enabled:hover:not(:active), #editBtn[data-pointer-spot]:enabled:hover:not(:active), .favorite-context-menu button[data-pointer-spot]:enabled:hover:not(:active), .move-actions button[data-pointer-spot]:enabled:hover:not(:active){background-image:radial-gradient(circle 33px at var(--spot-x) var(--spot-y),rgba(255,255,255,.10),rgba(255,255,255,.04) 50%,transparent);}}");
         sb.Append("</style></head><body>");
         sb.Append("<div id='bgLayer'></div><div id='scrim'></div><div class='content'>");
         sb.Append($"<div class='meridian-mark' aria-label='Meridian'><img src='{logoUri}' alt='' /></div>");
@@ -2346,6 +2346,12 @@ public sealed partial class MainWindow : Window
         if (ActiveTab?.Engine.State.Uri is { } uri && uri.Scheme != "data" && !IsStartPageUri(uri))
             AddressBar.Text = uri.AbsoluteUri;
         FindAddressEditor(AddressBar)?.SelectAll();
+        if (_suppressInitialAddressSuggestions)
+        {
+            AddressBar.ItemsSource = null;
+            AddressBar.IsSuggestionListOpen = false;
+            return;
+        }
         AddressBar.ItemsSource = GetAddressSuggestions("");
         RootGrid.DispatcherQueue.TryEnqueue(ObserveOpticalPopup);
         if (AddressBar.FocusState is FocusState.Keyboard or FocusState.Pointer)
@@ -2354,6 +2360,7 @@ public sealed partial class MainWindow : Window
 
     private void OnAddressBarLostFocus(object sender, RoutedEventArgs e)
     {
+        _suppressInitialAddressSuggestions = false;
         _isAddressEditing = false;
         AddressFocusBackground.Visibility = Visibility.Collapsed;
         AddressFieldBorder.BorderBrush = _defaultAddressBorderBrush;
@@ -2367,6 +2374,7 @@ public sealed partial class MainWindow : Window
     {
         if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput)
         {
+            _suppressInitialAddressSuggestions = false;
             RefreshSmartAddressSuggestions(sender);
             RootGrid.DispatcherQueue.TryEnqueue(ObserveOpticalPopup);
         }
@@ -2506,15 +2514,17 @@ public sealed partial class MainWindow : Window
             SidebarStartPageButton.ApplyTemplate();
             await Task.Delay(90);
             return PointerSpot.VerifyForTest(AddressHoverGlow) &&
-                FindSpot(NewTabButton) is { } toolbar && PointerSpot.VerifyForTest(toolbar) &&
+                PointerSpot.VerifyForTest(ToolbarTabGroupGlow) &&
                 FindSpot(SidebarStartPageButton) is { } sidebar && PointerSpot.VerifyForTest(sidebar);
         }
         finally { if (!wasVisible) ToggleSidebar(); }
     }
 
     internal bool ToolbarPairIsSegmentedForTest =>
-        RightToolbarItems.Children.IndexOf(NewTabOverviewDivider) == RightToolbarItems.Children.IndexOf(NewTabButton) + 1 &&
-        RightToolbarItems.Children.IndexOf(TabOverviewButton) == RightToolbarItems.Children.IndexOf(NewTabOverviewDivider) + 1 &&
+        RightToolbarItems.Children.Contains(ToolbarTabGroup) &&
+        ToolbarTabGroupButtons.Children.IndexOf(NewTabOverviewDivider) == 1 &&
+        ToolbarTabGroupButtons.Children.IndexOf(NewTabButton) == 0 &&
+        ToolbarTabGroupButtons.Children.IndexOf(TabOverviewButton) == 2 &&
         NewTabOverviewDivider.Visibility == TabOverviewButton.Visibility && SidebarButton.Width == SidebarButton.Height;
 
     internal bool VerifyPointerWindowHitForTest() => PointerSpot.VerifyWindowHitForTest(RootGrid, AddressFieldBorder);
