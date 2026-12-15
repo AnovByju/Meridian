@@ -48,6 +48,23 @@ internal static class SelfTestRunner
         {
             await WaitUntilAsync(() => window.Tabs.Count >= 1 && window.ActiveTab?.Engine.State.Uri is not null, 15000);
             var tab1 = window.ActiveTab!;
+            if (Environment.GetCommandLineArgs().Contains("--corner-smoke"))
+            {
+                await NavigateAndWaitAsync(tab1, server.Url("/chrome-color"));
+                await Task.Delay(350);
+                var measured = await window.CheckOpticalSurfacesAsync();
+                Record("AddressDropdownAnchorsToField", measured.Aligned);
+                Record("ContinuousCornersAppliedToSidebarAndDropdown", measured.Corners);
+                var original = window.AppWindow.Size;
+                var scale = (window.Content as Microsoft.UI.Xaml.FrameworkElement)?.XamlRoot?.RasterizationScale ?? 1.0;
+                window.AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(455 * scale), original.Height));
+                await Task.Delay(450);
+                var compact = await window.CheckOpticalSurfacesAsync();
+                Record("AddressDropdownStaysWithinNarrowWindow", compact.Aligned);
+                File.WriteAllLines(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "Meridian", "logs", "selftest.txt"), lines);
+                return results.Count(result => !result.Pass);
+            }
             Record("StartPageOnLaunch", window.Tabs.Count == 1 && tab1.Engine.State.Title == "Start Page", tab1.Engine.State.Title);
             await WaitUntilAsync(() => !tab1.Engine.State.IsLoading, 5000);
             Record("StartPageLoadingSettles", !tab1.Engine.State.IsLoading);
@@ -799,6 +816,18 @@ internal static class SelfTestRunner
             Record("LiquidGlassSurfacesUsePageFrame",
                 surfaces.Sidebar && surfaces.Dropdown || surfaces.Fallback,
                 $"sidebar={surfaces.Sidebar}, dropdown={surfaces.Dropdown}, system fallback={surfaces.Fallback}");
+            Record("AddressDropdownAnchorsToField", surfaces.Aligned);
+            Record("ContinuousCornersAppliedToSidebarAndDropdown", surfaces.Corners);
+
+            var opticsWindowSize = window.AppWindow.Size;
+            try
+            {
+                window.AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(455 * dpiScale), opticsWindowSize.Height));
+                await Task.Delay(400);
+                var compactSurfaces = await window.CheckOpticalSurfacesAsync();
+                Record("AddressDropdownStaysWithinNarrowWindow", compactSurfaces.Aligned);
+            }
+            finally { window.AppWindow.Resize(opticsWindowSize); }
 
         }
         catch (Exception ex)

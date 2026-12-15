@@ -81,9 +81,8 @@ public sealed partial class MainWindow : Window
         ToolbarPageBackdrop.Visibility == Visibility.Visible &&
         ToolbarPageBackdrop.Background is ImageBrush
         {
-            ImageSource: BitmapImage,
-            Stretch: Stretch.UniformToFill,
-            AlignmentY: AlignmentY.Top
+            ImageSource: BitmapImage { PixelHeight: >= 16 },
+            Stretch: Stretch.Fill
         };
     internal bool ToolbarControlsUseLargerTargets =>
         RootGrid.RowDefinitions[0].Height.Value >= 52 &&
@@ -197,6 +196,7 @@ public sealed partial class MainWindow : Window
         var safeMode = Environment.GetCommandLineArgs().Contains("--safe-mode", StringComparer.OrdinalIgnoreCase);
         Store = settings ?? new LocalDataStore(BrowserProfiles.GetStoreRoot(ShellDataRoot, profile.Id), safeMode);
         InitializeComponent();
+        ContinuousCorners.Observe(RootGrid);
         RootGrid.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(OnOverviewOutsidePointerPressed), handledEventsToo: true);
         _defaultAddressBorderBrush = AddressFieldBorder.BorderBrush;
         AppIcon.Apply(this);
@@ -1672,9 +1672,7 @@ public sealed partial class MainWindow : Window
                 : new ImageBrush
                 {
                     ImageSource = sample.Preview,
-                    Stretch = Stretch.UniformToFill,
-                    AlignmentX = AlignmentX.Center,
-                    AlignmentY = AlignmentY.Top
+                    Stretch = Stretch.Fill
                 };
             var tint = sample.Tint;
             if (tint is null)
@@ -1741,6 +1739,7 @@ public sealed partial class MainWindow : Window
         var theme = !_isHighContrast && pageColor is { } color ? PickChromeTheme(color) : ElementTheme.Default;
         UpdateTabOverviewPalette(pageColor);
         var tint = theme == ElementTheme.Default ? null : pageColor;
+        GlassSurface.ApplyChromeLighting(RootGrid, ToolbarGlassSurface, AddressFieldBorder, TabStripTrack, theme, tint);
         if (_chromeTheme == theme && _chromePageTint == tint) return;
         _chromeTheme = theme;
         _chromePageTint = tint;
@@ -1879,11 +1878,10 @@ public sealed partial class MainWindow : Window
 
         var tint = PrepareAmbientChromeBand(data);
 
-        // Expand the row vertically in memory; keep a normal aspect ratio so the
-        // ImageBrush fills the toolbar without cropping its horizontal color flow.
-        const uint bandHeight = 3;
-        var band = new byte[data.Length * bandHeight];
-        for (var y = 0; y < bandHeight; y++) data.CopyTo(band, y * data.Length);
+        // Bend only the filtered ambient palette, not a new capture. The outer
+        // band shifts by a fraction of a sample and the clear middle stays aligned.
+        const uint bandHeight = 16;
+        var band = GlassSurface.RefractAmbientBand(data, (int)bandHeight);
         using var bandStream = new InMemoryRandomAccessStream();
         var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, bandStream);
         encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore, width, bandHeight, 96, 96, band);

@@ -4,6 +4,9 @@ using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Windows.UI.ViewManagement;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.Web.WebView2.Core;
@@ -24,15 +27,22 @@ public sealed partial class SettingsWindow : Window
     {
         _main = main;
         InitializeComponent();
+        ContinuousCorners.Observe(SettingsRoot);
         AppIcon.Apply(this);
-        AppWindow.Resize(new SizeInt32(760, 560));
+        if (_main.Content is FrameworkElement chrome)
+            SettingsRoot.RequestedTheme = chrome.RequestedTheme;
+        InitializePaneNavigation();
+        SettingsRoot.ActualThemeChanged += (_, _) => UpdatePaneNavigation(_activePane);
+        AppWindow.Resize(new SizeInt32(900, 600));
         RenderPane(_activePane);
     }
 
     internal void SelectPane(string paneName)
     {
+        var changed = !string.Equals(_activePane, paneName, StringComparison.Ordinal);
         _activePane = paneName;
         RenderPane(paneName);
+        if (changed) SettingsPaneScroll.ChangeView(null, 0, null, true);
     }
 
     private void OnPaneTabClick(object sender, RoutedEventArgs e)
@@ -47,25 +57,79 @@ public sealed partial class SettingsWindow : Window
         RenderPane(_activePane);
     }
 
-    private void RenderPane(string pane)
+    private sealed record SettingsCategoryVisual(Button Button, FontIcon Icon, TextBlock Label);
+    private readonly List<SettingsCategoryVisual> _settingsCategories = new();
+
+    private void InitializePaneNavigation()
     {
-        foreach (var child in PaneTabsPanel.Children.OfType<Button>())
+        foreach (var button in PaneTabsPanel.Children.OfType<Button>())
         {
-            var isSelected = string.Equals(child.Tag as string, pane, StringComparison.OrdinalIgnoreCase);
-            child.FontWeight = isSelected ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
-            if (!string.IsNullOrEmpty(_searchQuery))
+            if (button.Tag is not string title) continue;
+            var glyph = title switch
             {
-                var matches = PaneMatchesSearch(child.Tag as string ?? "", _searchQuery);
-                child.Opacity = matches ? 1.0 : 0.45;
-            }
-            else
+                "General" => "\uE713",
+                "Appearance" => "\uE790",
+                "Tabs" => "\uE8A7",
+                "Search" => "\uE721",
+                "Privacy" => "\uEA18",
+                "Websites" => "\uE774",
+                "Extensions" => "\uEA86",
+                "Profiles" => "\uE77B",
+                "Advanced" => "\uE9D9",
+                _ => "\uE946"
+            };
+            AutomationProperties.SetName(button, title);
+            var icon = new FontIcon { Glyph = glyph, FontSize = 20, HorizontalAlignment = HorizontalAlignment.Center };
+            var label = new TextBlock { Text = title, FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center };
+            AutomationProperties.SetAccessibilityView(icon, AccessibilityView.Raw);
+            AutomationProperties.SetAccessibilityView(label, AccessibilityView.Raw);
+            var stack = new StackPanel { Spacing = 5 };
+            stack.Children.Add(icon);
+            stack.Children.Add(label);
+            button.Content = stack;
+            _settingsCategories.Add(new(button, icon, label));
+        }
+    }
+
+    private void UpdatePaneNavigation(string pane)
+    {
+        bool highContrast = false;
+        var dark = SettingsRoot.ActualTheme == ElementTheme.Dark;
+        var accent = Windows.UI.Color.FromArgb(255, dark ? (byte)146 : (byte)7, dark ? (byte)195 : (byte)86, dark ? (byte)255 : (byte)177);
+        var selected = Windows.UI.Color.FromArgb(dark ? (byte)46 : (byte)26, 39, 118, 224);
+        var ink = Windows.UI.Color.FromArgb(255, dark ? (byte)228 : (byte)47, dark ? (byte)232 : (byte)51, dark ? (byte)242 : (byte)63);
+        try
+        {
+            highContrast = new AccessibilitySettings().HighContrast;
+            if (highContrast)
             {
-                child.Opacity = 1.0;
+                var colors = new UISettings();
+                accent = colors.GetColorValue(UIColorType.Background);
+                selected = colors.GetColorValue(UIColorType.Foreground);
+                ink = colors.GetColorValue(UIColorType.Foreground);
             }
         }
+        catch { /* Colors above are readable fallback colors. */ }
 
+        foreach (var entry in _settingsCategories)
+        {
+            var title = entry.Button.Tag as string ?? "";
+            var active = string.Equals(title, pane, StringComparison.OrdinalIgnoreCase);
+            var foreground = new SolidColorBrush(active ? accent : ink);
+            entry.Button.Background = active ? new SolidColorBrush(selected) : new SolidColorBrush(Colors.Transparent);
+            entry.Button.Opacity = active || highContrast || _searchQuery.Length == 0 || PaneMatchesSearch(title, _searchQuery) ? 1.0 : 0.62;
+            AutomationProperties.SetItemStatus(entry.Button, active ? "Selected" : "");
+            entry.Icon.Foreground = foreground;
+            entry.Label.Foreground = foreground;
+            entry.Label.FontWeight = active ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
+        }
+    }
+
+    private void RenderPane(string pane)
+    {
+        UpdatePaneNavigation(pane);
         PaneContentHost.Children.Clear();
-        PaneContentHost.Width = pane == "Profiles" ? 640 : double.NaN;
+
         switch (pane)
         {
             case "General": BuildGeneralPane(); break;
@@ -96,8 +160,28 @@ public sealed partial class SettingsWindow : Window
         _ => true
     };
 
-    private void AddHeading(string text) =>
-        PaneContentHost.Children.Add(new TextBlock { Text = text, FontSize = 16, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 4) });
+    private void AddHeading(string text)
+    {
+        var heading = new TextBlock { Text = text, FontSize = 25, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            Margin = new Thickness(0, 0, 0, 3) };
+        AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level1);
+        PaneContentHost.Children.Add(heading);
+    }
+
+    private static Grid CreateSettingRow(string label, FrameworkElement input)
+    {
+        var row = new Grid { ColumnSpacing = 14, MinHeight = 38 };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(212) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var title = new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetLabeledBy(input, title);
+        row.Children.Add(title);
+        input.HorizontalAlignment = HorizontalAlignment.Left;
+        input.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(input, 1);
+        row.Children.Add(input);
+        return row;
+    }
 
     private ComboBox AddComboRow(string label, string key, string defaultVal, (string Value, string Label)[] options, Action<string>? onChanged = null)
     {
@@ -108,8 +192,6 @@ public sealed partial class SettingsWindow : Window
             _main.Store.SetSetting(key, defaultVal);
         }
 
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
-        row.Children.Add(new TextBlock { Text = label, Width = 200, VerticalAlignment = VerticalAlignment.Center });
         var combo = new ComboBox { Width = 240 };
         foreach (var opt in options)
             combo.Items.Add(new ComboBoxItem { Content = opt.Label, Tag = opt.Value });
@@ -122,8 +204,7 @@ public sealed partial class SettingsWindow : Window
                 onChanged?.Invoke(val);
             }
         };
-        row.Children.Add(combo);
-        PaneContentHost.Children.Add(row);
+        PaneContentHost.Children.Add(CreateSettingRow(label, combo));
         return combo;
     }
 
@@ -144,8 +225,6 @@ public sealed partial class SettingsWindow : Window
         AddComboRow("New tabs open with:", "new_tab_behavior", "start_page",
             [("start_page", "Start Page"), ("homepage", "Homepage"), ("empty", "Empty Page")]);
 
-        var hpRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
-        hpRow.Children.Add(new TextBlock { Text = "Homepage:", Width = 200, VerticalAlignment = VerticalAlignment.Center });
         var hpBox = new TextBox { Width = 280, Text = _main.Store.GetSetting("homepage", "https://www.google.com") };
         hpBox.LostFocus += (_, _) =>
         {
@@ -154,12 +233,9 @@ public sealed partial class SettingsWindow : Window
             _main.Store.SetSetting("homepage", val);
             hpBox.Text = val;
         };
-        hpRow.Children.Add(hpBox);
-        PaneContentHost.Children.Add(hpRow);
+        PaneContentHost.Children.Add(CreateSettingRow("Homepage:", hpBox));
 
         var dlDefault = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
-        var dlRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
-        dlRow.Children.Add(new TextBlock { Text = "Download location:", Width = 200, VerticalAlignment = VerticalAlignment.Center });
         var dlBox = new TextBox { Width = 280, Text = _main.Store.GetSetting("downloads_path", dlDefault) };
         dlBox.LostFocus += (_, _) =>
         {
@@ -168,8 +244,7 @@ public sealed partial class SettingsWindow : Window
             _main.Store.SetSetting("downloads_path", val);
             dlBox.Text = val;
         };
-        dlRow.Children.Add(dlBox);
-        PaneContentHost.Children.Add(dlRow);
+        PaneContentHost.Children.Add(CreateSettingRow("Download location:", dlBox));
 
         var clearDlBtn = new Button { Content = "Clear Download List" };
         clearDlBtn.Click += (_, _) => _main.Store.Downloads.Clear();
@@ -193,6 +268,7 @@ public sealed partial class SettingsWindow : Window
                     "dark" => ElementTheme.Dark,
                     _ => ElementTheme.Default
                 };
+                SettingsRoot.RequestedTheme = theme;
                 _ = _main.SetThemeAsync(theme);
             });
 
@@ -230,12 +306,9 @@ public sealed partial class SettingsWindow : Window
         AddComboRow("Search engine:", "search_engine", "google",
             [("google", "Google"), ("bing", "Bing"), ("duckduckgo", "DuckDuckGo"), ("custom", "Custom URL")]);
 
-        var tplRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
-        tplRow.Children.Add(new TextBlock { Text = "Custom URL template:", Width = 200, VerticalAlignment = VerticalAlignment.Center });
         var tplBox = new TextBox { Width = 280, PlaceholderText = "https://example.com/search?q={query}", Text = _main.Store.GetSetting("search_custom_url", "https://www.google.com/search?q={query}") };
         tplBox.LostFocus += (_, _) => _main.Store.SetSetting("search_custom_url", tplBox.Text.Trim());
-        tplRow.Children.Add(tplBox);
-        PaneContentHost.Children.Add(tplRow);
+        PaneContentHost.Children.Add(CreateSettingRow("Custom URL template:", tplBox));
 
         AddCheckRow("Include search engine suggestions", "search_suggestions", true);
     }
@@ -354,6 +427,7 @@ public sealed partial class SettingsWindow : Window
             _main.Store.SetSetting("window_buttons", "safari");
             _main.Store.SetSetting("show_full_url", "0");
             _main.SetWindowButtonsStyle("safari");
+            SettingsRoot.RequestedTheme = ElementTheme.Default;
             _ = _main.SetThemeAsync(ElementTheme.Default);
             RenderPane("Advanced");
         };
