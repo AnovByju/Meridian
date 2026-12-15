@@ -22,16 +22,16 @@ internal static class GlassSurface
         Update(surface, withShadow, isSidebar: false);
     }
 
-    public static void ApplyLiquidGlass(Border surface)
+    public static void ApplyLiquidGlass(Border surface, bool useSoftRim = false)
     {
         try
         {
-            UpdateLiquidGlass(surface);
-            surface.ActualThemeChanged += (_, _) => UpdateLiquidGlass(surface);
+            UpdateLiquidGlass(surface, useSoftRim);
+            surface.ActualThemeChanged += (_, _) => UpdateLiquidGlass(surface, useSoftRim);
             try
             {
                 Accessibility.HighContrastChanged += (_, _) =>
-                    surface.DispatcherQueue.TryEnqueue(() => UpdateLiquidGlass(surface));
+                    surface.DispatcherQueue.TryEnqueue(() => UpdateLiquidGlass(surface, useSoftRim));
             }
             catch
             {
@@ -115,7 +115,7 @@ internal static class GlassSurface
         }
     }
 
-    private static void UpdateLiquidGlass(Border surface)
+    private static void UpdateLiquidGlass(Border surface, bool useSoftRim)
     {
         bool highContrast = false;
         try { highContrast = Accessibility.HighContrast; } catch { }
@@ -136,22 +136,24 @@ internal static class GlassSurface
         };
         fill.GradientStops.Add(new GradientStop
         {
-            Color = Color.FromArgb(isDark ? (byte)42 : (byte)64, 255, 255, 255),
+            Color = Color.FromArgb(useSoftRim ? (byte)20 : isDark ? (byte)42 : (byte)64, 255, 255, 255),
             Offset = 0
         });
         fill.GradientStops.Add(new GradientStop
         {
-            Color = Color.FromArgb(isDark ? (byte)18 : (byte)32, 180, 222, 255),
+            Color = useSoftRim ? Color.FromArgb(9, 255, 255, 255) : Color.FromArgb(isDark ? (byte)18 : (byte)32, 180, 222, 255),
             Offset = 0.48
         });
         fill.GradientStops.Add(new GradientStop
         {
-            Color = Color.FromArgb(isDark ? (byte)28 : (byte)42, 136, 176, 255),
+            Color = useSoftRim ? Color.FromArgb(35, 0, 0, 0) : Color.FromArgb(isDark ? (byte)28 : (byte)42, 136, 176, 255),
             Offset = 1
         });
 
         surface.Background = fill;
-        surface.BorderBrush = CreateGlassRim(isDark);
+        surface.BorderBrush = useSoftRim
+            ? new SolidColorBrush(isDark ? Color.FromArgb(45, 255, 255, 255) : Color.FromArgb(45, 0, 0, 0))
+            : CreateGlassRim(isDark);
         surface.BorderThickness = new Thickness(1);
     }
 

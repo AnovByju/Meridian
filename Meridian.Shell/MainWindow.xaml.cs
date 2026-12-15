@@ -92,6 +92,18 @@ public sealed partial class MainWindow : Window
             .All(button => button.Background is not AcrylicBrush);
     internal bool TabBrushesAvoidAcrylic =>
         Tabs.All(tab => tab.SelectedBrush is not AcrylicBrush && tab.UnselectedBrush is not AcrylicBrush);
+    internal bool InvokeNavigationButtonForTest(bool forward)
+    {
+        var button = forward ? ForwardButton : BackButton;
+        if (!button.IsEnabled) return false;
+        var peer = new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(button);
+        if (peer.GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Invoke)
+            is not Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider provider)
+            return false;
+        provider.Invoke();
+        return true;
+    }
+
     internal bool NavigationButtonsUseChevrons =>
         BackButton.Content is FontIcon { Glyph: "\uE76B" } &&
         ForwardButton.Content is FontIcon { Glyph: "\uE76C" };
@@ -181,11 +193,9 @@ public sealed partial class MainWindow : Window
         InitTrafficLights();
         GlassSurface.Apply(ToolbarGlassSurface);
         GlassSurface.ApplyLiquidGlass(SidebarPill);
-        GlassSurface.ApplyLiquidGlass(NavPill);
+        GlassSurface.ApplyLiquidGlass(NavPill, useSoftRim: true);
         GlassSurface.ApplyLiquidGlass(RightActionsPill);
         GlassSurface.Apply(SidebarPanel, isSidebar: true);
-        MotionTokens.EnableImplicitOffsetAndScale(BackButton, Store);
-        MotionTokens.EnableImplicitOffsetAndScale(ForwardButton, Store);
         MotionTokens.EnableImplicitOffsetAndScale(TabStripContainer, Store);
         MotionTokens.EnableImplicitOffsetAndScale(AddressFieldBorder, Store);
 

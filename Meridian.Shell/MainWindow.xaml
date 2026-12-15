@@ -52,38 +52,20 @@
                         <FontIcon Glyph="&#xE8A0;" FontSize="14" />
                     </Button>
                 </Border>
-                <Border x:Name="NavPill" CornerRadius="19" Height="38" Padding="2" Background="Transparent" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" BorderThickness="1">
-                    <Grid>
-                        <StackPanel Orientation="Horizontal" Spacing="0">
-                            <Button x:Name="BackButton" Click="OnBackClick" Width="34" Height="34" Padding="0" Background="Transparent" BorderThickness="0" CornerRadius="17" AutomationProperties.Name="Back (Alt+Left)" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
-                                <FontIcon Glyph="&#xE76B;" FontSize="14" />
-                            </Button>
-                            <Border Width="1" Height="16" VerticalAlignment="Center" Background="{ThemeResource ControlStrokeColorDefaultBrush}" />
-                            <Button x:Name="ForwardButton" Click="OnForwardClick" Width="34" Height="34" Padding="0" Background="Transparent" BorderThickness="0" CornerRadius="17" AutomationProperties.Name="Forward (Alt+Right)" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
-                                <FontIcon Glyph="&#xE76C;" FontSize="14" />
-                            </Button>
-                        </StackPanel>
-                        <Border Margin="1" CornerRadius="17" BorderThickness="1" IsHitTestVisible="False" Opacity="0.62">
-                            <Border.BorderBrush>
-                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                    <GradientStop Color="#99FFFFFF" Offset="0" />
-                                    <GradientStop Color="#66B9F5FF" Offset="0.28" />
-                                    <GradientStop Color="#446A7CFF" Offset="0.68" />
-                                    <GradientStop Color="#88FFFFFF" Offset="1" />
-                                </LinearGradientBrush>
-                            </Border.BorderBrush>
-                        </Border>
-                        <Border Height="1" Margin="12,3,12,0" VerticalAlignment="Top" CornerRadius="1" IsHitTestVisible="False" Opacity="0.85">
-                            <Border.Background>
-                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                                    <GradientStop Color="#00FFFFFF" Offset="0" />
-                                    <GradientStop Color="#BFFFFFFF" Offset="0.48" />
-                                    <GradientStop Color="#7ACBF7FF" Offset="0.7" />
-                                    <GradientStop Color="#00FFFFFF" Offset="1" />
-                                </LinearGradientBrush>
-                            </Border.Background>
-                        </Border>
-                    </Grid>
+                <Border x:Name="NavPill" CornerRadius="19" Height="38" Padding="2,1" Background="Transparent" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" BorderThickness="1">
+                    <StackPanel Orientation="Horizontal" Spacing="0">
+                        <StackPanel.Resources>
+                            <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="Transparent" />
+                            <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="Transparent" />
+                        </StackPanel.Resources>
+                        <Button x:Name="BackButton" Click="OnBackClick" Width="39" Height="34" Padding="0" Background="Transparent" BorderThickness="0" CornerRadius="17" AutomationProperties.Name="Back (Alt+Left)" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
+                            <FontIcon Glyph="&#xE76B;" FontSize="17" />
+                        </Button>
+                        <Border Width="1" Height="18" VerticalAlignment="Center" Background="{ThemeResource TextFillColorPrimaryBrush}" Opacity="0.22" IsHitTestVisible="False" />
+                        <Button x:Name="ForwardButton" Click="OnForwardClick" Width="39" Height="34" Padding="0" Background="Transparent" BorderThickness="0" CornerRadius="17" AutomationProperties.Name="Forward (Alt+Right)" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
+                            <FontIcon Glyph="&#xE76C;" FontSize="17" />
+                        </Button>
+                    </StackPanel>
                 </Border>
             </StackPanel>
 

@@ -299,11 +299,11 @@ internal static class SelfTestRunner
             await NavigateAndWaitAsync(tab1, pageB);
             Record("Navigate", tab1.Engine.State.Title == "Page B" && tab1.Engine.State.CanGoBack, tab1.Engine.State.Title);
 
-            tab1.Engine.GoBack();
+            Record("BackButtonEnabledAndInvoked", window.InvokeNavigationButtonForTest(forward: false));
             await WaitUntilAsync(() => tab1.Engine.State.Title == "Page A", 5000);
             Record("Back", tab1.Engine.State.Title == "Page A" && tab1.Engine.State.CanGoForward, tab1.Engine.State.Title);
 
-            tab1.Engine.GoForward();
+            Record("ForwardButtonEnabledAndInvoked", window.InvokeNavigationButtonForTest(forward: true));
             await WaitUntilAsync(() => tab1.Engine.State.Title == "Page B", 5000);
             Record("Forward", tab1.Engine.State.Title == "Page B", tab1.Engine.State.Title);
 
