@@ -11,7 +11,7 @@ namespace Meridian.Shell;
 public sealed partial class MainWindow
 {
     private readonly TranslateTransform _addressPopupOffset = new();
-    private long _addressPopupPlacementRevision;
+    private bool _addressPopupPlacementQueued;
     private bool _addressLayoutObserved;
 
     // A web page can tint the top-bar controls but not the suggestion menu.
@@ -89,7 +89,13 @@ public sealed partial class MainWindow
 
     private void AttachAddressMenuLayout(Border panel)
     {
+        panel.RenderTransform = _addressPopupOffset;
         panel.SizeChanged += (_, _) => QueueAddressMenuPosition();
+        panel.LayoutUpdated += (_, _) =>
+        {
+            if (_opticalPopup is { IsOpen: true } && ReferenceEquals(_opticalPopup.Child, panel) &&
+                !AddressMenuIsAligned) QueueAddressMenuPosition();
+        };
         if (_addressLayoutObserved) return;
         _addressLayoutObserved = true;
         RootGrid.SizeChanged += (_, _) => QueueAddressMenuPosition();
@@ -117,47 +123,60 @@ public sealed partial class MainWindow
         }
     }
 
-    private async void QueueAddressMenuPosition()
+    private void QueueAddressMenuPosition()
     {
-        if (_opticalPopup is not { IsOpen: true, Child: Border panel } current ||
+        if (_addressPopupPlacementQueued || _opticalPopup is not { IsOpen: true, Child: Border } ||
             RootGrid.ActualWidth < 100 || AddressFieldBorder.ActualWidth < 20) return;
-        var revision = ++_addressPopupPlacementRevision;
+        _addressPopupPlacementQueued = true;
+        if (!DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.High, () =>
+        {
+            _addressPopupPlacementQueued = false;
+            AlignAddressMenu();
+        })) _addressPopupPlacementQueued = false;
+    }
+
+    private void AlignAddressMenu()
+    {
+        if (_opticalPopup is not { IsOpen: true, Child: Border panel } ||
+            RootGrid.ActualWidth < 100 || AddressFieldBorder.ActualWidth < 20) return;
         try
         {
             var wanted = GetAddressMenuBounds();
-            panel.MinWidth = 0;
-            panel.MaxWidth = wanted.Width;
-            panel.Width = wanted.Width;
-            panel.MaxHeight = wanted.Height;
-            if (AddressMenuIsAligned) return;
-            _addressPopupOffset.X = _addressPopupOffset.Y = 0;
-            panel.RenderTransform = _addressPopupOffset;
-            await Task.Delay(45);
-            if (_opticalPopup != current || !current.IsOpen || revision != _addressPopupPlacementRevision) return;
+            if (panel.MinWidth != 0) panel.MinWidth = 0;
+            if (panel.MaxWidth != wanted.Width) panel.MaxWidth = wanted.Width;
+            if (panel.Width != wanted.Width) panel.Width = wanted.Width;
+            if (panel.MaxHeight != wanted.Height) panel.MaxHeight = wanted.Height;
+            if (panel.ActualWidth < 1 || panel.ActualHeight < 1) return;
             var at = panel.TransformToVisual(RootGrid).TransformPoint(new Point());
             if (!double.IsFinite(at.X + at.Y)) return;
-            _addressPopupOffset.X = wanted.X - at.X;
-            _addressPopupOffset.Y = wanted.Y - at.Y;
+
+            // Correct the difference in one compositor frame. Never strip
+            // the last working offset while the native Popup is on screen.
+            var dx = wanted.X - at.X;
+            var dy = wanted.Y - at.Y;
+            if (Math.Abs(dx) > .5) _addressPopupOffset.X += dx;
+            if (Math.Abs(dy) > .5) _addressPopupOffset.Y += dy;
+            if (AddressMenuIsAligned) RevealAddressResults(panel);
         }
         catch (ArgumentException) { /* Native popup is being detached. */ }
         catch (InvalidOperationException) { /* Wait for the next layout. */ }
     }
 
-    internal async Task<(bool Light, bool Dark, bool Position)> VerifyAddressGlassForTestAsync()
+    internal async Task<(bool Light, bool Dark, bool Position, bool RowsStable)> VerifyAddressGlassForTestAsync()
     {
         var original = RootGrid.RequestedTheme;
         try
         {
             var light = await Check(ElementTheme.Light);
             var dark = await Check(ElementTheme.Dark);
-            return (light.Material, dark.Material, light.Position && dark.Position);
+            return (light.Material, dark.Material, light.Position && dark.Position, light.RowsStable && dark.RowsStable);
         }
         finally { RootGrid.RequestedTheme = original; }
 
-        async Task<(bool Material, bool Position)> Check(ElementTheme theme)
+        async Task<(bool Material, bool Position, bool RowsStable)> Check(ElementTheme theme)
         {
             RootGrid.RequestedTheme = theme;
-            AddressBar.ItemsSource = GetAddressSuggestions("=2+2");
+            PublishAddressResults(AddressBar, GetAddressSuggestions("=2+2"));
             try
             {
                 AddressBar.IsSuggestionListOpen = true;
@@ -167,12 +186,32 @@ public sealed partial class MainWindow
                     if (_opticalPopup is { IsOpen: true, Child: Border panel } &&
                         panel.RequestedTheme == theme && panel.CornerRadius.Equals(new CornerRadius(19)) &&
                         panel.BorderBrush is LinearGradientBrush && AddressMenuIsAligned)
-                        return (true, true);
+                    {
+                        var origin = panel.TransformToVisual(RootGrid).TransformPoint(new Point());
+                        for (var sample = 0; sample < 4; sample++)
+                        {
+                            // Simulate variable-height results on a single opening.
+                            PublishAddressResults(AddressBar, Enumerable.Range(0, sample % 2 == 0 ? 6 : 2)
+                                .Select(n => new AddressSuggestion(AddressKind.Calculator, $"= {n}", "Copy result",
+                                    "Calculator", "\uE8EF", $"{n}")).ToList());
+                            await Task.Delay(55);
+                            if (!AddressMenuIsAligned || _opticalPopup?.Child is not Border stillOpen ||
+                                !ReferenceEquals(panel, stillOpen) || !ReferenceEquals(AddressBar.ItemsSource, _liveAddressResults))
+                            {
+                                Diagnostics.Log("INFO", $"Address row fixture: theme={theme}, sample={sample}, native open={_opticalPopup?.IsOpen}, aligned={AddressMenuIsAligned}.");
+                                return (true, true, false);
+                            }
+                            var at = panel.TransformToVisual(RootGrid).TransformPoint(new Point());
+                            if (Math.Abs(at.X - origin.X) > 3 || Math.Abs(at.Y - origin.Y) > 3)
+                                return (true, true, false);
+                        }
+                        return (true, true, true);
+                    }
                     await Task.Delay(75);
                 }
                 var border = _opticalPopup?.Child as Border;
                 Diagnostics.Log("INFO", $"Address glass check: requested={theme}; actual={border?.RequestedTheme}; width={border?.ActualWidth:F0}; aligned={AddressMenuIsAligned}");
-                return (border is not null && border.RequestedTheme == theme && border.CornerRadius.Equals(new CornerRadius(19)), AddressMenuIsAligned);
+                return (border is not null && border.RequestedTheme == theme && border.CornerRadius.Equals(new CornerRadius(19)), AddressMenuIsAligned, false);
             }
             finally
             {

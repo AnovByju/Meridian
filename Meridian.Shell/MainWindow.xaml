@@ -57,19 +57,23 @@
                     </Button>
                 </Border>
                 <Border x:Name="NavPill" CornerRadius="19" Height="38" Padding="2,1" Background="Transparent" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" BorderThickness="1">
-                    <StackPanel Orientation="Horizontal" Spacing="0">
-                        <StackPanel.Resources>
-                            <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="Transparent" />
-                            <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="Transparent" />
-                        </StackPanel.Resources>
-                        <Button x:Name="BackButton" Click="OnBackClick" Width="39" Height="34" Padding="0" Background="Transparent" BorderThickness="0" CornerRadius="17" AutomationProperties.Name="Back (Alt+Left)" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
-                            <FontIcon Glyph="&#xE76B;" FontSize="17" />
-                        </Button>
-                        <Border Width="1" Height="18" VerticalAlignment="Center" Background="{ThemeResource TextFillColorPrimaryBrush}" Opacity="0.22" IsHitTestVisible="False" />
-                        <Button x:Name="ForwardButton" Click="OnForwardClick" Width="39" Height="34" Padding="0" Background="Transparent" BorderThickness="0" CornerRadius="17" AutomationProperties.Name="Forward (Alt+Right)" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
-                            <FontIcon Glyph="&#xE76C;" FontSize="17" />
-                        </Button>
-                    </StackPanel>
+                    <Grid>
+                        <StackPanel Orientation="Horizontal" Spacing="0">
+                            <StackPanel.Resources>
+                                <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="Transparent" />
+                                <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="Transparent" />
+                            </StackPanel.Resources>
+                            <Button x:Name="BackButton" Click="OnBackClick" Width="39" Height="34" Padding="0" Background="Transparent" BorderThickness="0" CornerRadius="17" AutomationProperties.Name="Back (Alt+Left)" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
+                                <FontIcon Glyph="&#xE76B;" FontSize="17" />
+                            </Button>
+                            <Border Width="1" Height="18" VerticalAlignment="Center" Background="{ThemeResource TextFillColorPrimaryBrush}" Opacity="0.22" IsHitTestVisible="False" />
+                            <Button x:Name="ForwardButton" Click="OnForwardClick" Width="39" Height="34" Padding="0" Background="Transparent" BorderThickness="0" CornerRadius="17" AutomationProperties.Name="Forward (Alt+Right)" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
+                                <FontIcon Glyph="&#xE76C;" FontSize="17" />
+                            </Button>
+                        </StackPanel>
+                        <Border x:Name="NavPillGlow" Opacity="0" IsHitTestVisible="False"
+                                local:SpotlightHook.Enabled="True" />
+                    </Grid>
                 </Border>
             </StackPanel>
 

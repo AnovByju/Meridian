@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Collections.ObjectModel;
 using Meridian.Core.Engine;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -120,8 +121,30 @@ public sealed partial class MainWindow
 
     private static string ShortText(string text) => text.Length <= 220 ? text : text[..219] + "…";
 
+    private readonly ObservableCollection<AddressSuggestion> _liveAddressResults = [];
+
     private void RefreshSmartAddressSuggestions(AutoSuggestBox source) =>
-        source.ItemsSource = GetAddressSuggestions(source.Text);
+        PublishAddressResults(source, GetAddressSuggestions(source.Text), openWhenResults: true);
+
+    private void PublishAddressResults(AutoSuggestBox source, IReadOnlyList<AddressSuggestion> next, bool openWhenResults = false)
+    {
+        var open = source.IsSuggestionListOpen || openWhenResults;
+        // Keep the same collection bound throughout a typing session. Update
+        // common items first and never clear a populated list just to refill it.
+        for (var index = 0; index < next.Count; index++)
+        {
+            if (index == _liveAddressResults.Count) _liveAddressResults.Add(next[index]);
+            else if (_liveAddressResults[index] != next[index]) _liveAddressResults[index] = next[index];
+        }
+        while (_liveAddressResults.Count > next.Count)
+            _liveAddressResults.RemoveAt(_liveAddressResults.Count - 1);
+        if (!ReferenceEquals(source.ItemsSource, _liveAddressResults))
+            source.ItemsSource = _liveAddressResults;
+        if (open && next.Count > 0 && !source.IsSuggestionListOpen)
+            source.IsSuggestionListOpen = true;
+        else if (next.Count == 0)
+            source.IsSuggestionListOpen = false;
+    }
 
     private async Task SubmitSmartAddressAsync(string input, AddressSuggestion? suggestion, Action<string>? copyForTest = null)
     {

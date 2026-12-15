@@ -29,8 +29,7 @@ public sealed partial class MainWindow
     private FrameworkElement? _addressRevealTarget;
     private Visual? _addressRevealVisual;
     private bool _addressRevealStarted;
-    private Vector3 _addressRevealRestScale;
-    private Vector3 _addressRevealRestCenter;
+    private CompositionClip? _addressRevealRestClip;
     private float _addressRevealRestOpacity;
     private long _newTabPointerTime = -1;
 
@@ -238,9 +237,7 @@ public sealed partial class MainWindow
     private void OnAddressRevealSizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (!ReferenceEquals(sender, _addressRevealTarget)) return;
-        if (_addressRevealVisual is { } visual)
-            visual.CenterPoint = new Vector3((float)e.NewSize.Width * 0.5f, 0, 0);
-        else if (!_addressRevealStarted)
+        if (!_addressRevealStarted)
             TryStartAddressReveal();
     }
 
@@ -256,32 +253,30 @@ public sealed partial class MainWindow
             // XAML alignment transform. Never change popup offsets, layout,
             // focus or hit-test state to make this entrance happen.
             var visual = ElementCompositionPreview.GetElementVisual(surface);
-            _addressRevealRestScale = visual.Scale;
             _addressRevealRestOpacity = visual.Opacity;
-            _addressRevealRestCenter = visual.CenterPoint;
+            _addressRevealRestClip = visual.Clip;
             _addressRevealVisual = visual;
-            visual.CenterPoint = new Vector3((float)surface.ActualWidth * 0.5f, 0, 0);
-
             var comp = visual.Compositor;
             var curve = MotionTokens.ChromeEase(comp);
-            var scale = comp.CreateVector3KeyFrameAnimation();
-            scale.Duration = AddressRevealMotion;
-            scale.StopBehavior = AnimationStopBehavior.SetToFinalValue;
-            scale.InsertKeyFrame(0, _addressRevealRestScale * new Vector3(0.975f, 0.91f, 1));
-            scale.InsertKeyFrame(1, _addressRevealRestScale, curve);
 
-            var opacity = comp.CreateScalarKeyFrameAnimation();
-            opacity.Duration = AddressRevealMotion;
-            opacity.StopBehavior = AnimationStopBehavior.SetToFinalValue;
-            opacity.InsertKeyFrame(0, _addressRevealRestOpacity * 0.64f);
-            opacity.InsertKeyFrame(1, _addressRevealRestOpacity, curve);
+            // Reveal just the last few pixels at the bottom. The popup and
+            // every text row retain their final position and size throughout.
+            var clip = comp.CreateInsetClip();
+            clip.BottomInset = 6;
+            visual.Clip = clip;
+            var down = comp.CreateScalarKeyFrameAnimation();
+            down.Duration = AddressRevealMotion;
+            down.StopBehavior = AnimationStopBehavior.SetToFinalValue;
+            down.InsertKeyFrame(0, 6);
+            down.InsertKeyFrame(1, 0, curve);
+            clip.StartAnimation("BottomInset", down);
 
-            var group = comp.CreateAnimationGroup();
-            scale.Target = "Scale";
-            opacity.Target = "Opacity";
-            group.Add(scale);
-            group.Add(opacity);
-            visual.StartAnimationGroup(group);
+            var fade = comp.CreateScalarKeyFrameAnimation();
+            fade.Duration = AddressRevealMotion;
+            fade.StopBehavior = AnimationStopBehavior.SetToFinalValue;
+            fade.InsertKeyFrame(0, _addressRevealRestOpacity * 0.72f);
+            fade.InsertKeyFrame(1, _addressRevealRestOpacity, curve);
+            visual.StartAnimation("Opacity", fade);
         }
         catch { StopAddressRevealPresentation(); }
     }
@@ -293,11 +288,10 @@ public sealed partial class MainWindow
         if (visual is null) return;
         try
         {
-            visual.StopAnimation("Scale");
             visual.StopAnimation("Opacity");
-            visual.Scale = _addressRevealRestScale;
+            if (visual.Clip is InsetClip reveal) reveal.StopAnimation("BottomInset");
+            visual.Clip = _addressRevealRestClip;
             visual.Opacity = _addressRevealRestOpacity;
-            visual.CenterPoint = _addressRevealRestCenter;
         }
         catch { /* The popup may already be detached; WinUI still owns its lifecycle. */ }
     }

@@ -23,13 +23,13 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) { report.Add("FAIL: " + ex.Message); }
         await File.WriteAllLinesAsync(log, report);
-        return report.Count == 4 && report.All(line => line.StartsWith("PASS:", StringComparison.Ordinal)) ? 0 : 1;
+        return report.Count == 5 && report.All(line => line.StartsWith("PASS:", StringComparison.Ordinal)) ? 0 : 1;
     }
 
     private async Task RunRenderedSpotlightChecksAsync(List<string> report)
     {
         var captures = new List<(byte[] Pixels, int Width, int Height)>();
-        foreach (var target in new[] { (FrameworkElement)ToolbarTabGroup, SidebarButton, AddressFieldBorder, TabStripContainer })
+        foreach (var target in new[] { (FrameworkElement)ToolbarTabGroup, NavPill, SidebarButton, AddressFieldBorder, TabStripContainer })
         {
             var bounds = PointerSpot.TargetForSmoke(target) ?? throw new InvalidOperationException("No spotlight target.");
             var layer = PointerSpot.LayerForSmoke(target) ?? throw new InvalidOperationException("No spotlight layer.");
@@ -69,7 +69,7 @@ public sealed partial class MainWindow
             catch (Exception ex) { Diagnostics.Log("INFO", $"Spotlight screenshot not available: {ex.GetType().Name}"); }
             PointerSpot.ClearForRenderSmoke(target);
             var ok = nearSet && nearOpacity is > 0 and < 1 && directSet &&
-                !ReferenceEquals(bounds, layer) && left >= 5 && right >= 5 && full is >= 14 and <= 26 && layer.Opacity == 0;
+                !ReferenceEquals(bounds, layer) && left >= 5 && right >= 5 && full >= PointerSpot.PeakAlpha * 0.53 && full <= PointerSpot.PeakAlpha && layer.Opacity == 0;
             report.Add($"{(ok ? "PASS" : "FAIL")}: {target.Name} alpha on both sides={left}/{right}, peak={full}, cleared={layer.Opacity == 0}");
         }
         if (captures.Count > 0)

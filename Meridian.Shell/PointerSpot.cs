@@ -18,6 +18,7 @@ internal sealed class PointerSpot
     private const double Proximity = 17;
     private static readonly bool RenderProbeOnly = Environment.GetCommandLineArgs().Contains("--spotlight-smoke", StringComparer.OrdinalIgnoreCase);
     private const int StampPixels = 72;
+    internal const int PeakAlpha = 18;
     private const double EdgeFeather = 9;
     private static readonly Lazy<WriteableBitmap> DarkStamp = new(() => CreateStamp(true));
     private static readonly Lazy<WriteableBitmap> LightStamp = new(() => CreateStamp(false));
@@ -144,7 +145,7 @@ internal sealed class PointerSpot
                 var edge = Math.Min(Math.Min(px, width - 1 - px), Math.Min(py, height - 1 - py));
                 strength *= EdgeGainForTest(edge);
             }
-            var alpha = (byte)Math.Round(26 * strength);
+            var alpha = (byte)Math.Round(PeakAlpha * strength);
             var neutral = (byte)(dark ? alpha : alpha * 30 / 255);
             var index = (y * StampPixels + x) * 4;
             bytes[index] = bytes[index + 1] = bytes[index + 2] = neutral;
@@ -417,15 +418,15 @@ public sealed class SpotlightHook : DependencyObject
         {
             for (var node = VisualTreeHelper.GetParent(layer); node is not null; node = VisualTreeHelper.GetParent(node))
             {
-                if (node is FrameworkElement { Name: "ToolbarTabGroup" or "TabStripContainer" } group)
+                if (node is FrameworkElement { Name: "ToolbarTabGroup" or "TabStripContainer" or "NavPill" } group)
                 {
-                    if (layer.Name is "ToolbarTabGroupGlow" or "TabStripSpotGlow") PointerSpot.Attach(group, layer);
+                    if (layer.Name is "ToolbarTabGroupGlow" or "TabStripSpotGlow" or "NavPillGlow") PointerSpot.Attach(group, layer);
                     return; // The divider and both controls share a single uncut surface.
                 }
                 if (node is Microsoft.UI.Xaml.Controls.Primitives.ButtonBase button)
                 {
                     for (var parent = VisualTreeHelper.GetParent(button); parent is not null; parent = VisualTreeHelper.GetParent(parent))
-                        if (parent is FrameworkElement { Name: "ToolbarTabGroup" or "TabStripContainer" }) return;
+                        if (parent is FrameworkElement { Name: "ToolbarTabGroup" or "TabStripContainer" or "NavPill" }) return;
                 }
                 if (node is Microsoft.UI.Xaml.Controls.Primitives.ButtonBase ||
                     node is FrameworkElement { Name: "AddressSuggestionRow" or "TabSpotTarget" })

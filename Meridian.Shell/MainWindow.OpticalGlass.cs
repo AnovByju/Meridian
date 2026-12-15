@@ -45,7 +45,6 @@ public sealed partial class MainWindow
             if (popup.Child is not Border panel) return;
             ApplyAddressMenuMaterial(panel);
             QueueAddressMenuPosition();
-            RevealAddressResults(panel);
             var ticket = ++revision;
             _ = SetOpticalGlassAsync(panel, () => popup.IsOpen && ticket == revision, addressMenu: true);
         }
@@ -58,7 +57,6 @@ public sealed partial class MainWindow
                 return;
             }
             ++revision;
-            ++_addressPopupPlacementRevision;
             _addressPopupOffset.X = _addressPopupOffset.Y = 0;
             if (popup.Child is Border panel)
             {
@@ -122,7 +120,7 @@ public sealed partial class MainWindow
         var locked = false;
         try
         {
-            await Task.Delay(addressMenu ? 125 : 75);
+            await Task.Delay(addressMenu ? 178 : 75);
             if (!Current() || !(locked = await _opticalCapture.WaitAsync(900))) return;
             if (!Current()) return;
             for (var attempt = 0; attempt < 8 && panel.ActualHeight < 8; attempt++)

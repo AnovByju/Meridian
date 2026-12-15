@@ -849,6 +849,7 @@ internal static class SelfTestRunner
             Record("AddressDropdownFollowsLightAppearance", addressGlass.Light);
             Record("AddressDropdownFollowsDarkAppearance", addressGlass.Dark);
             Record("AddressDropdownGlassStaysBelowAddressField", addressGlass.Position);
+            Record("AddressDropdownStaysAnchoredWhileTyping", addressGlass.RowsStable);
             Record("AddressDropdownWidensWithoutOverflowing", MainWindow.AddressMenuWidth(430, 1200) == 492 &&
                 MainWindow.AddressMenuWidth(760, 1200) == 625 && MainWindow.AddressMenuWidth(410, 430) == 414);
 

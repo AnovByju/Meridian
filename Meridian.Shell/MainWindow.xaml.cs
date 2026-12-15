@@ -374,7 +374,7 @@ public sealed partial class MainWindow : Window
         sb.Append(".bg-thumb{width:102px;height:60px;border-radius:8px;flex:0 0 auto;cursor:pointer;border:2px solid transparent;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;background:rgba(128,128,128,0.18);font-size:18px;}");
         sb.Append(".bg-thumb.active{border-color:#0a84ff;}");
         sb.Append("@media (hover:hover) and (pointer:fine) and (forced-colors:none){");
-        sb.Append("body button[data-pointer-spot]:enabled:hover:not(:active), #editBtn[data-pointer-spot]:enabled:hover:not(:active), .favorite-context-menu button[data-pointer-spot]:enabled:hover:not(:active), .move-actions button[data-pointer-spot]:enabled:hover:not(:active){background-image:radial-gradient(circle 33px at var(--spot-x) var(--spot-y),rgba(255,255,255,.10),rgba(255,255,255,.04) 50%,transparent);}}");
+        sb.Append("body button[data-pointer-spot]:enabled:hover:not(:active), #editBtn[data-pointer-spot]:enabled:hover:not(:active), .favorite-context-menu button[data-pointer-spot]:enabled:hover:not(:active), .move-actions button[data-pointer-spot]:enabled:hover:not(:active){background-image:radial-gradient(circle 33px at var(--spot-x) var(--spot-y),rgba(255,255,255,.07),rgba(255,255,255,.028) 50%,transparent);}}");
         sb.Append("</style></head><body>");
         sb.Append("<div id='bgLayer'></div><div id='scrim'></div><div class='content'>");
         sb.Append($"<div class='meridian-mark' aria-label='Meridian'><img src='{logoUri}' alt='' /></div>");
@@ -2349,7 +2349,7 @@ public sealed partial class MainWindow : Window
             AddressBar.IsSuggestionListOpen = false;
             return;
         }
-        AddressBar.ItemsSource = GetAddressSuggestions("");
+        PublishAddressResults(AddressBar, GetAddressSuggestions(""));
         RootGrid.DispatcherQueue.TryEnqueue(ObserveOpticalPopup);
         if (AddressBar.FocusState is FocusState.Keyboard or FocusState.Pointer)
             AddressBar.IsSuggestionListOpen = true;
@@ -2512,6 +2512,7 @@ public sealed partial class MainWindow : Window
             await Task.Delay(90);
             return PointerSpot.VerifyForTest(AddressHoverGlow) &&
                 PointerSpot.VerifyForTest(ToolbarTabGroupGlow) &&
+                PointerSpot.VerifyForTest(NavPillGlow) &&
                 FindSpot(SidebarStartPageButton) is { } sidebar && PointerSpot.VerifyForTest(sidebar);
         }
         finally { if (!wasVisible) ToggleSidebar(); }
