@@ -114,6 +114,7 @@ public sealed partial class MainWindow
     private void SetTabOverviewOpen(bool open, BrowserTab? select, bool preservePageInput = false)
     {
         if (open == IsTabOverviewOpen || (open && Tabs.Count == 0)) return;
+        if (open) CloseVaultList();
         var revision = ++_tabOverviewRevision;
         var wasCollapsed = TabOverviewOverlay.Visibility == Visibility.Collapsed;
         var previousFlight = _overviewFlight;

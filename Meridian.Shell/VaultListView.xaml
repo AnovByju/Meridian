@@ -1,0 +1,61 @@
+<UserControl
+    x:Class="Meridian.Shell.VaultListView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" Padding="24,16"
+          RowSpacing="10" TabFocusNavigation="Local">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid>
+            <TextBlock Text="Vault" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Center"
+                       AutomationProperties.HeadingLevel="Level1" />
+            <Button Content="Done" Click="OnDoneClick" HorizontalAlignment="Right" CornerRadius="9"
+                    AutomationProperties.Name="Close Vault" />
+        </Grid>
+        <TextBox x:Name="SearchBox" Grid.Row="1" PlaceholderText="Search by name, type, project, or website"
+                 TextChanged="OnSearchTextChanged" MaxLength="512" CornerRadius="9"
+                 AutomationProperties.Name="Search Vault files" />
+        <TextBlock x:Name="StatusLine" Grid.Row="2" TextWrapping="Wrap"
+                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.LiveSetting="Polite" />
+        <ListView x:Name="FilesList" Grid.Row="3" SelectionMode="None" Padding="0" Background="Transparent"
+                  ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                  AutomationProperties.Name="Vault results">
+            <ListView.ItemContainerStyle>
+                <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    <Setter Property="Padding" Value="4" />
+                </Style>
+            </ListView.ItemContainerStyle>
+            <ListView.ItemTemplate>
+                <DataTemplate>
+                    <Grid ColumnSpacing="10" Padding="4,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                       ToolTipService.ToolTip="{Binding Name}" />
+                            <TextBlock Text="{Binding Details}" TextTrimming="CharacterEllipsis" FontSize="12"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       ToolTipService.ToolTip="{Binding Details}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                            <Button Content="Reveal" Tag="{Binding}" Click="OnRevealClick" CornerRadius="8"
+                                    AutomationProperties.HelpText="{Binding Name}" />
+                            <Button Content="Source" Tag="{Binding}" Click="OnSourceClick" CornerRadius="8"
+                                    IsEnabled="{Binding HasSource}" AutomationProperties.HelpText="{Binding Name}" />
+                        </StackPanel>
+                    </Grid>
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+        <Button x:Name="LoadMoreButton" Grid.Row="4" Content="Show more" Click="OnLoadMoreClick"
+                Visibility="Collapsed" HorizontalAlignment="Center" CornerRadius="8" />
+    </Grid>
+</UserControl>

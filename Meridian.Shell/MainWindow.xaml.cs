@@ -1654,6 +1654,7 @@ public sealed partial class MainWindow : Window
         CheckStartPageFirstPaintSelection();
         StopTabPageSwipe();
         var previous = e.RemovedItems.OfType<BrowserTab>().FirstOrDefault();
+        CloseVaultList();
         CloseReaderView();
         foreach (var tab in Tabs)
         {
@@ -2051,7 +2052,7 @@ public sealed partial class MainWindow : Window
     private void OnRootGridPreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
         HideToolbarTooltip();
-        if (e.Key == VirtualKey.Escape && (CloseReaderView(focusSource: true) || DismissTabOverviewFromEscape()))
+        if (e.Key == VirtualKey.Escape && (CloseVaultList(focusSource: true) || CloseReaderView(focusSource: true) || DismissTabOverviewFromEscape()))
         {
             e.Handled = true;
             return;

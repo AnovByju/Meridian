@@ -243,7 +243,10 @@
                         <StackPanel Width="322" Spacing="6">
                             <Grid Padding="5,0,2,0">
                                 <TextBlock Text="Downloads" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level1" />
-                                <Button Content="Clear" Click="OnClearDownloadsClick" HorizontalAlignment="Right" FontSize="12" Padding="10,3" CornerRadius="10" AutomationProperties.Name="Clear downloads" />
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="5">
+                                    <Button Content="Open Vault" Click="OnOpenVaultClick" FontSize="12" Padding="10,3" CornerRadius="10" />
+                                    <Button Content="Clear" Click="OnClearDownloadsClick" FontSize="12" Padding="10,3" CornerRadius="10" AutomationProperties.Name="Clear downloads" />
+                                </StackPanel>
                             </Grid>
                             <Border Height="1" Margin="2,0" Background="{ThemeResource CardStrokeColorDefaultBrush}" />
                             <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
@@ -571,6 +574,7 @@
     </Grid>
             </Grid>
         </Border>
+        <Border x:Name="VaultHost" Grid.Row="4" Visibility="Collapsed" />
         <Border x:Name="SidebarPanel" Grid.Row="1" Grid.RowSpan="4" Width="270" HorizontalAlignment="Left" VerticalAlignment="Stretch" Margin="12,7,0,12" CornerRadius="19" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" Visibility="Collapsed" ActualThemeChanged="OnSidebarOpticalThemeChanged">
             <Grid Padding="10,9">
                 <Grid.RowDefinitions>

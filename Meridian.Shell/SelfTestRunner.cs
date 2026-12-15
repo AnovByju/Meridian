@@ -559,6 +559,34 @@ internal static class SelfTestRunner
                 await File.ReadAllTextAsync(firstDownload.FilePath) == "meridian download test");
 
 
+            var vaultList = await window.OpenVaultListForTestAsync();
+            Record("VaultNativeListShowsPreviouslyDownloadedFiles", window.VaultListIsOpenForTest &&
+                vaultList.VisibleRowsForTest.Any(row => row.Name == "meridian-test.txt") &&
+                vaultList.VisibleRowsForTest.Any(row => row.Name == "vault-project.txt"));
+            var vaultSearchTime = Stopwatch.StartNew();
+            await vaultList.SetSearchForTestAsync("vault-project.txt");
+            vaultSearchTime.Stop();
+            Record("VaultSearchByFileNameWithinOneSecond",
+                vaultSearchTime.ElapsedMilliseconds < 1000 &&
+                vaultList.VisibleRowsForTest.Count == 1 && vaultList.VisibleRowsForTest[0].Name == "vault-project.txt",
+                $"{vaultSearchTime.ElapsedMilliseconds}ms");
+            await vaultList.SetSearchForTestAsync("Vault fixture project");
+            Record("VaultSearchesByProject", vaultList.VisibleRowsForTest.Count == 1 &&
+                vaultList.VisibleRowsForTest[0].Project == project.Name);
+            await vaultList.SetSearchForTestAsync("document");
+            Record("VaultSearchesByFileType", vaultList.VisibleRowsForTest.Count >= 4 &&
+                vaultList.VisibleRowsForTest.All(row => row.Type == "Document"));
+            await vaultList.SetSearchForTestAsync("127.0.0.1");
+            Record("VaultSearchesBySourceWebsite", vaultList.VisibleRowsForTest.Count >= 4 &&
+                vaultList.VisibleRowsForTest.All(row => row.Website == "127.0.0.1" && row.HasSource));
+            await vaultList.SetSearchForTestAsync("no-such-vault-file-fixture");
+            Record("VaultSearchShowsNoMatches", vaultList.VisibleRowsForTest.Count == 0 &&
+                vaultList.StatusForTest == "No matching files.");
+            Record("VaultSearchLeavesFilesAndCurrentTabInPlace",
+                window.CloseVaultListForTest() && !window.VaultListIsOpenForTest &&
+                ReferenceEquals(downloadTab, window.ActiveTab) && projectRoute && File.Exists(projectDownload!.FilePath));
+
+
             var tempStore = new LocalDataStore(Path.Combine(Path.GetTempPath(), "meridian-selftest-store"));
             tempStore.ClearHistory();
             tempStore.RecordVisit("Test Page", "https://example.com/test");

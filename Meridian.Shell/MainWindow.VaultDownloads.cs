@@ -103,6 +103,7 @@ public sealed partial class MainWindow
     {
         Store.Downloads.Insert(0, new DownloadItem(fileName, filePath, "") { Status = status });
         UpdateDownloadsIndicator();
+        if (status == "Saved to Vault") RefreshVaultListIfOpen();
     }
 
     internal static string SafeVaultFileName(string suggestedName)

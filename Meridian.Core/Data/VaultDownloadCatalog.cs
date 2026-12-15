@@ -71,6 +71,11 @@ public sealed partial class VaultDownloadCatalog
             """;
         command.Parameters.AddWithValue("$limit", limit);
         using var reader = command.ExecuteReader();
+        return ReadDownloadEntries(reader);
+    }
+
+    private static IReadOnlyList<VaultDownloadEntry> ReadDownloadEntries(SqliteDataReader reader)
+    {
         var entries = new List<VaultDownloadEntry>();
         while (reader.Read())
         {
