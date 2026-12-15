@@ -160,7 +160,7 @@
                         </AutoSuggestBox.ItemContainerStyle>
                         <AutoSuggestBox.ItemTemplate>
                             <DataTemplate>
-                                <Grid Padding="8,2,8,3" MaxWidth="488" AutomationProperties.Name="{Binding AccessibleLabel}">
+                                <Grid Padding="8,2,8,3" MaxWidth="543" AutomationProperties.Name="{Binding AccessibleLabel}">
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
@@ -558,10 +558,21 @@
                         <FontIcon Glyph="&#xE711;" FontSize="13" />
                     </Button>
                 </Grid>
-                <StackPanel x:Name="SidebarTabsSection" Grid.Row="1" Margin="0,8,0,0" Visibility="Collapsed">
+                <StackPanel Grid.Row="1" Margin="0,8,0,0" Spacing="4">
+                    <Button x:Name="SidebarVerticalTabsButton" Click="OnToggleVerticalTabsClick" Height="32"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="8,0"
+                            CornerRadius="9" Background="{ThemeResource ControlFillColorSecondaryBrush}"
+                            BorderThickness="0" AutomationProperties.Name="Show Vertical Tabs">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <FontIcon Glyph="&#xE71D;" FontSize="14" />
+                            <TextBlock x:Name="SidebarVerticalTabsLabel" Text="Show Vertical Tabs" FontSize="13" />
+                        </StackPanel>
+                    </Button>
+                    <StackPanel x:Name="SidebarTabsSection" Visibility="Collapsed">
                     <TextBlock Text="Tabs" FontWeight="SemiBold" FontSize="12" Margin="8,3,0,3"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     <Border x:Name="SidebarTabsHost" AutomationProperties.Name="Vertical tabs" />
+                    </StackPanel>
                 </StackPanel>
                 <ScrollViewer Grid.Row="2" Margin="0,8,0,0" IsTabStop="True" AutomationProperties.Name="Sidebar library and bookmarks" VerticalScrollMode="Enabled" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Spacing="2" Margin="0,0,6,4">

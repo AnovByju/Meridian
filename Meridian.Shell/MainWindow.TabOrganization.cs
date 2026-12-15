@@ -45,9 +45,52 @@ public sealed partial class MainWindow
     private void OnToggleVerticalTabsClick(object sender, RoutedEventArgs e) =>
         SetVerticalTabs(!Store.GetBoolSetting(VerticalTabSetting, false));
 
+    private void SyncSidebarVerticalTabsButton()
+    {
+        if (SidebarVerticalTabsButton is null || SidebarVerticalTabsLabel is null) return;
+        var enabled = Store.GetBoolSetting(VerticalTabSetting, false);
+        var label = enabled ? "Hide Vertical Tabs" : "Show Vertical Tabs";
+        SidebarVerticalTabsLabel.Text = label;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(SidebarVerticalTabsButton, label);
+        var enoughRoom = RootGrid.ActualWidth >= 560;
+        SidebarVerticalTabsButton.IsEnabled = enoughRoom || enabled;
+        ToolTipService.SetToolTip(SidebarVerticalTabsButton, !enoughRoom && !enabled
+            ? "Widen the window to show tabs in the sidebar." : null);
+    }
+
+    internal async Task<bool> VerifySidebarVerticalButtonForTestAsync()
+    {
+        if (!IsTestRun || RootGrid.ActualWidth < 560 || Tabs.Count < 2) return false;
+        var original = Store.GetBoolSetting(VerticalTabSetting, false);
+        var wasVisible = IsSidebarVisible;
+        var selected = ActiveTab;
+        try
+        {
+            SetVerticalTabs(false);
+            if (!IsSidebarVisible) ToggleSidebar();
+            var peer = new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(SidebarVerticalTabsButton);
+            if (peer.GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Invoke) is not
+                Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider click) return false;
+            click.Invoke();
+            for (var i = 0; i < 20 && !_appliedVerticalTabs; i++) await Task.Delay(25);
+            var shown = _appliedVerticalTabs && SidebarVerticalTabsLabel.Text == "Hide Vertical Tabs" &&
+                ReferenceEquals(SidebarTabsHost.Child, TabStripContainer) && ReferenceEquals(ActiveTab, selected);
+            click.Invoke();
+            for (var i = 0; i < 20 && _appliedVerticalTabs; i++) await Task.Delay(25);
+            return shown && !_appliedVerticalTabs && SidebarVerticalTabsLabel.Text == "Show Vertical Tabs" &&
+                IsSidebarVisible && ReferenceEquals(ActiveTab, selected);
+        }
+        finally
+        {
+            SetVerticalTabs(original);
+            if (wasVisible != IsSidebarVisible) ToggleSidebar();
+        }
+    }
+
     private void ApplyTabOrganization()
     {
         if (!_tabOrganizationInitialized) return;
+        SyncSidebarVerticalTabsButton();
 
         // The existing sidebar owns vertical tabs. Closing it exposes the horizontal fallback.
         var vertical = Store.GetBoolSetting(VerticalTabSetting, false) &&

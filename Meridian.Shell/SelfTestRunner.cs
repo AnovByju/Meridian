@@ -401,6 +401,7 @@ internal static class SelfTestRunner
             Record("OpenTab", window.Tabs.Count == 2 && ReferenceEquals(window.ActiveTab, tab2));
             Record("TabStripShownWithTwoTabs", window.IsTabStripVisible);
             Record("NamedGroupsAndVerticalTabsPreserveSelection", window.VerifyTabOrganizationForTest());
+            Record("SidebarButtonShowsAndHidesVerticalTabs", await window.VerifySidebarVerticalButtonForTestAsync());
             var smartAddress = await window.VerifySmartAddressBarAsync(tab1);
             Record("SmartAddressLocalCategories", smartAddress.Categories);
             Record("SmartAddressSwitchesWithoutNavigation", smartAddress.SwitchTab);
@@ -818,6 +819,8 @@ internal static class SelfTestRunner
             Record("AddressDropdownFollowsLightAppearance", addressGlass.Light);
             Record("AddressDropdownFollowsDarkAppearance", addressGlass.Dark);
             Record("AddressDropdownGlassStaysBelowAddressField", addressGlass.Position);
+            Record("AddressDropdownWidensWithoutOverflowing", MainWindow.AddressMenuWidth(430, 1200) == 464 &&
+                MainWindow.AddressMenuWidth(760, 1200) == 565 && MainWindow.AddressMenuWidth(410, 430) == 414);
 
             Record("ToolbarRightClickOffersCustomization", window.ToolbarRightClickOffersCustomizationForTest);
             var toolbar = window.VerifyToolbarCustomizationForTest();

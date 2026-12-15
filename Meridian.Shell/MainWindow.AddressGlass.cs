@@ -97,11 +97,13 @@ public sealed partial class MainWindow
         panel.BorderBrush = rim;
     }
 
+    internal static double AddressMenuWidth(double addressWidth, double windowWidth) =>
+        Math.Min(Math.Max(1, windowWidth - 16), Math.Clamp(addressWidth + 34, 236, 565));
+
     private (double X, double Y, double Width, double Height) GetAddressMenuBounds()
     {
         var bar = AddressFieldBorder.TransformToVisual(RootGrid).TransformPoint(new Point());
-        var available = Math.Max(1, RootGrid.ActualWidth - 16);
-        var width = Math.Min(available, Math.Clamp(AddressFieldBorder.ActualWidth, 236, 510));
+        var width = AddressMenuWidth(AddressFieldBorder.ActualWidth, RootGrid.ActualWidth);
         var x = Math.Clamp(bar.X + (AddressFieldBorder.ActualWidth - width) / 2,
             8, Math.Max(8, RootGrid.ActualWidth - width - 8));
         var y = bar.Y + AddressFieldBorder.ActualHeight + 6;
