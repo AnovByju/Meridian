@@ -7,8 +7,8 @@ public sealed record VaultProject(string Id, string Name, string FolderName);
 
 public sealed partial class VaultDownloadCatalog
 {
-    /// <summary>Adds a project and makes it active together or not at all. Does not move any files.</summary>
-    public VaultProject CreateProject(string name, string folderName)
+    /// <summary>Adds a project and optionally makes it active. Does not move any files.</summary>
+    public VaultProject CreateProject(string name, string folderName, bool activate = true)
     {
         if (!IsValidProjectSegment(name))
             throw new ArgumentException("Choose a valid project name, up to 80 characters.", nameof(name));
@@ -37,7 +37,7 @@ public sealed partial class VaultDownloadCatalog
             }
         }
 
-        WriteActiveProject(connection, transaction, project.Id);
+        if (activate) WriteActiveProject(connection, transaction, project.Id);
         transaction.Commit();
         return project;
     }

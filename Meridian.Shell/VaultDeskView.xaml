@@ -7,13 +7,22 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="ms-appx:///VaultGlassResources.xaml" />
             </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="VaultToolbarButton" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                <Setter Property="Background" Value="{ThemeResource VaultGlassAction}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource VaultGlassInnerRim}" />
+                <Setter Property="Padding" Value="9,4" />
+                <Setter Property="CornerRadius" Value="8" />
+                <Setter Property="MinHeight" Value="32" />
+                <Setter Property="FontSize" Value="12" />
+            </Style>
         </ResourceDictionary>
     </UserControl.Resources>
-    <Grid AllowDrop="True" DragOver="OnDeskImageDragOver" Drop="OnDeskImageDrop" Background="{ThemeResource VaultGlassSurface}" CornerRadius="18" BorderBrush="{ThemeResource VaultGlassRim}" BorderThickness="1" Padding="24,16" RowSpacing="10">
+    <Grid AllowDrop="True" DragOver="OnDeskImageDragOver" Drop="OnDeskImageDrop" Background="{ThemeResource VaultGlassSurface}" CornerRadius="18" BorderBrush="{ThemeResource VaultGlassRim}" BorderThickness="1" Padding="14,12" RowSpacing="8" ColumnSpacing="12">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <Grid ColumnSpacing="12">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="156" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+        <Grid Grid.ColumnSpan="2" ColumnSpacing="8">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
             <StackPanel Spacing="3">
                 <TextBlock Text="Vault Desk" FontSize="22" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level1" />
@@ -21,31 +30,47 @@
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                <Button x:Name="ProjectsButton" Content="Projects" Click="OnProjectsClick" CornerRadius="8" Visibility="Collapsed" Padding="10,5" MinHeight="30" Background="{ThemeResource VaultGlassAction}" BorderBrush="{ThemeResource VaultGlassInnerRim}" />
-                <Button x:Name="SearchListButton" Content="List &amp; Search" Click="OnListClick" CornerRadius="8" Padding="10,5" MinHeight="30" Background="{ThemeResource VaultGlassAction}" BorderBrush="{ThemeResource VaultGlassInnerRim}" />
-                <Button Content="Done" Click="OnDoneClick" CornerRadius="8" AutomationProperties.Name="Close Vault Desk" Padding="10,5" MinHeight="30" Background="{ThemeResource VaultGlassAction}" BorderBrush="{ThemeResource VaultGlassInnerRim}" />
+                <Button Content="Recent" Click="OnRecentClick" Style="{StaticResource VaultToolbarButton}" AutomationProperties.Name="Recent downloads and active project" />
+                <Button x:Name="SearchListButton" Content="List &amp; Search" Click="OnListClick" Style="{StaticResource VaultToolbarButton}" />
+                <Button Content="Done" Click="OnDoneClick" Style="{StaticResource VaultToolbarButton}" AutomationProperties.Name="Close Vault Desk" />
             </StackPanel>
         </Grid>
-        <Grid Grid.Row="1" ColumnSpacing="9">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+        <Grid Grid.Row="1" Grid.RowSpan="3" Padding="6" RowSpacing="6" CornerRadius="10"
+              Background="{ThemeResource VaultGlassCard}" BorderBrush="{ThemeResource VaultGlassInnerRim}" BorderThickness="1">
+            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+            <Button x:Name="ProjectsButton" Click="OnProjectsClick" Style="{StaticResource VaultToolbarButton}"
+                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" AutomationProperties.Name="Back to folders">
+                <StackPanel Orientation="Horizontal" Spacing="7"><FontIcon Glyph="&#xE72B;" FontSize="12" /><TextBlock Text="All Folders" /></StackPanel>
+            </Button>
+            <Button x:Name="NewFolderButton" Grid.Row="1" Click="OnNewFolderClick" Style="{StaticResource VaultToolbarButton}"
+                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" AutomationProperties.Name="New Folder">
+                <StackPanel Orientation="Horizontal" Spacing="7"><SymbolIcon Symbol="Add" /><TextBlock Text="New Folder" /></StackPanel>
+            </Button>
+            <ListView x:Name="FolderSidebar" Grid.Row="2" SelectionMode="Single" IsItemClickEnabled="True" ItemClick="OnProjectClick"
+                      AutomationProperties.Name="Vault folders" Background="Transparent"
+                      ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListView.ItemTemplate>
+                    <DataTemplate>
+                        <Grid ColumnSpacing="7" ToolTipService.ToolTip="{Binding Name}">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                            <FontIcon Glyph="&#xE8B7;" FontSize="15" Foreground="{ThemeResource VaultGlassIcon}" />
+                            <TextBlock Text="{Binding Name}" Grid.Column="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        </Grid>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+        </Grid>
+        <Grid Grid.Row="1" Grid.Column="1" RowSpacing="6">
+            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
             <TextBlock x:Name="Status" TextWrapping="Wrap" FontSize="12" VerticalAlignment="Center"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.LiveSetting="Polite" />
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
-                <Button Content="Paste image" Click="OnPasteImageClick" CornerRadius="8" Padding="8,4"
-                        Background="{ThemeResource VaultGlassAction}" BorderBrush="{ThemeResource VaultGlassInnerRim}" />
-                <Button x:Name="ProjectActions" Content="Project options" Visibility="Collapsed" CornerRadius="8" Padding="8,4"
-                        Background="{ThemeResource VaultGlassAction}" BorderBrush="{ThemeResource VaultGlassInnerRim}">
-                    <Button.Flyout>
-                        <MenuFlyout>
-                            <MenuFlyoutItem Text="Delete project folder..." Click="OnDeleteProjectClick">
-                                <MenuFlyoutItem.Icon><SymbolIcon Symbol="Delete" /></MenuFlyoutItem.Icon>
-                            </MenuFlyoutItem>
-                        </MenuFlyout>
-                    </Button.Flyout>
-                </Button>
+            <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6">
+                <Button Content="Paste image" Click="OnPasteImageClick" Style="{StaticResource VaultToolbarButton}" />
+                <Button x:Name="DeleteFolderButton" Content="Delete Folder…" Click="OnDeleteProjectClick"
+                        Style="{StaticResource VaultToolbarButton}" IsEnabled="False" />
             </StackPanel>
         </Grid>
-        <Grid Grid.Row="2">
+        <Grid Grid.Row="2" Grid.Column="1">
             <GridView x:Name="ProjectGrid" SelectionMode="None" IsItemClickEnabled="True" ItemClick="OnProjectClick"
                       AutomationProperties.Name="Vault projects" ScrollViewer.HorizontalScrollMode="Disabled">
                 <GridView.ItemTemplate>
@@ -74,7 +99,7 @@
                 </GridView.ItemTemplate>
             </GridView>
         </Grid>
-        <Button x:Name="MoreButton" Grid.Row="3" Content="Show more" Click="OnMoreClick" CornerRadius="8"
+        <Button x:Name="MoreButton" Grid.Row="3" Grid.Column="1" Content="Show more" Click="OnMoreClick" CornerRadius="8"
                 HorizontalAlignment="Center" Visibility="Collapsed" Padding="10,5" MinHeight="30" Background="{ThemeResource VaultGlassAction}" BorderBrush="{ThemeResource VaultGlassInnerRim}" />
     </Grid>
 </UserControl>

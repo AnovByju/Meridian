@@ -23,12 +23,12 @@ public sealed partial class VaultDeskView
 
     private async void OnDeleteProjectClick(object sender, RoutedEventArgs e)
     {
-        if (_project is not { } project || project == "Unsorted" ||
-            DeleteProjectRequested is not { } remove) return;
-        var result = await remove(project);
+        var project = _projects.FirstOrDefault(card => card.Name == _project);
+        if (project?.ProjectId is not { } id || DeleteProjectRequested is not { } remove) return;
+        var result = await remove(id);
         if (result.Succeeded && _isOpen)
         {
-            _project = null;
+            if (_project == project.Name) _project = null;
             await RefreshAsync();
         }
         if (_isOpen && result.Message is { } message) Status.Text = message;

@@ -2134,8 +2134,7 @@ public sealed partial class MainWindow : Window
         HistoryFlyout.ShowAt(SidebarHistoryButton);
     }
 
-    private void OnSidebarDownloadsClick(object sender, RoutedEventArgs e) =>
-        DownloadsFlyout.ShowAt(SidebarDownloadsButton);
+    private void OnSidebarDownloadsClick(object sender, RoutedEventArgs e) => OnOpenVaultClick(sender, e);
 
     private void OnCopyUrlClick(object sender, RoutedEventArgs e)
     {

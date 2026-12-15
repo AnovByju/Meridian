@@ -53,16 +53,16 @@ public sealed partial class MainWindow
         finally { _confirmingVaultRemoval = false; }
     }
 
-    private async Task<VaultActionResult> DeleteVaultProjectAsync(string projectName)
+    private async Task<VaultActionResult> DeleteVaultProjectAsync(string projectId)
     {
         if (_confirmingVaultRemoval) return new(false, null);
         _confirmingVaultRemoval = true;
         try
         {
-            var project = VaultCatalog.ReadProjects().SingleOrDefault(p => p.Name == projectName);
+            var project = VaultCatalog.ReadProjects().SingleOrDefault(p => p.Id == projectId);
             if (project is null) return new(false, "Only named project folders can be deleted.");
             var path = await Task.Run(() => VaultRecycle.GetSafePath(VaultRoot, VaultFolderPath(project), directory: true));
-            if (!await ConfirmVaultRecycleAsync("Delete project folder?", project.Name,
+            if (!await ConfirmVaultRecycleAsync("Delete project folder?", path,
                 "This moves the folder and everything inside it to the Windows Recycle Bin, including files added in Explorer. Apps that reference those files may report them missing."))
                 return new(false, null);
             using var lease = VaultFolderLease.TryStartRecycle(path);

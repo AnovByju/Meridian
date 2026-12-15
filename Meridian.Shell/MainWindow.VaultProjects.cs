@@ -64,24 +64,25 @@ public sealed partial class MainWindow
         VaultProjectMenu.Items.Add(choice);
     }
 
-    private async Task ShowVaultProjectDialogAsync()
+    private async Task<VaultProject?> ShowVaultProjectDialogAsync(bool fromDesk = false)
     {
-        if (_vaultProjectDialogOpen || RootGrid.XamlRoot is not { } root) return;
+        if (_vaultProjectDialogOpen || RootGrid.XamlRoot is not { } root) return null;
         _vaultProjectDialogOpen = true;
+        VaultProject? created = null;
         try
         {
-            var name = new TextBox { Header = "Project name", PlaceholderText = "e.g. Product reel", MaxLength = 80 };
+            var name = new TextBox { Header = "Folder name", PlaceholderText = "e.g. Product reel", MaxLength = 80 };
             var error = new TextBlock { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
             var content = new StackPanel { Spacing = 8 };
             content.Children.Add(name);
             content.Children.Add(error);
             var dialog = new ContentDialog
             {
-                Title = "New Vault Project",
+                Title = fromDesk ? "New Vault Folder" : "New Vault Project",
                 XamlRoot = root,
                 RequestedTheme = RootGrid.ActualTheme,
                 Content = content,
-                PrimaryButtonText = "Create and activate",
+                PrimaryButtonText = fromDesk ? "Create Folder" : "Create and activate",
                 CloseButtonText = "Cancel",
                 DefaultButton = ContentDialogButton.Primary
             };
@@ -90,7 +91,7 @@ public sealed partial class MainWindow
             {
                 try
                 {
-                    CreateVaultProject(name.Text);
+                    created = CreateVaultProject(name.Text, activate: !fromDesk);
                     RefreshVaultProjectLabel();
                 }
                 catch (Exception ex)
@@ -108,11 +109,12 @@ public sealed partial class MainWindow
                 }
             };
             await dialog.ShowAsync();
+            return created;
         }
         finally { _vaultProjectDialogOpen = false; }
     }
 
-    private VaultProject CreateVaultProject(string requestedName)
+    private VaultProject CreateVaultProject(string requestedName, bool activate = true)
     {
         var name = requestedName.Trim().Normalize();
         if (!VaultDownloadCatalog.IsValidProjectSegment(name))
@@ -138,7 +140,7 @@ public sealed partial class MainWindow
                     projects.Any(p => p.FolderName.Equals(folder, StringComparison.OrdinalIgnoreCase)))
                     continue;
                 Directory.CreateDirectory(path);
-                return VaultCatalog.CreateProject(name, folder);
+                return VaultCatalog.CreateProject(name, folder, activate);
             }
             throw new IOException("No free Vault project folder name.");
         }

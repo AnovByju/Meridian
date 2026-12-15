@@ -621,6 +621,16 @@ internal static class SelfTestRunner
             await vaultDesk.OpenProjectForTestAsync(project.Name);
             Record("VaultDeskShowsOnlyFilesInSelectedProject", vaultDesk.FilesForTest.Count >= 6 &&
                 vaultDesk.FilesForTest.All(tile => tile.Item.Organization == project.Name));
+            Record("VaultFolderSidebarTracksSelectedFolder", vaultDesk.FolderNavigationForTest(project.Name, canDelete: true));
+            await vaultDesk.OpenProjectForTestAsync("Unsorted");
+            Record("VaultFolderSidebarProtectsUnsorted", vaultDesk.FolderNavigationForTest("Unsorted", canDelete: false));
+            await vaultDesk.BackToFoldersForTestAsync();
+            Record("VaultFolderSidebarReturnsToAllFolders", vaultDesk.FolderNavigationForTest(null, canDelete: false));
+            var inactiveFolder = deskCatalog.CreateProject("Desk folder fixture", "Desk folder fixture", activate: false);
+            await vaultDesk.RefreshAsync();
+            Record("VaultDeskFolderListRefreshesWithoutChangingDownloadRouting",
+                vaultDesk.ProjectsForTest.Any(card => card.ProjectId == inactiveFolder.Id) &&
+                deskCatalog.GetActiveProject() is null);
             var imageVisual = await VaultDeskVisuals.LoadAsync(imageEntry, CancellationToken.None);
             var paletteVisual = await VaultDeskVisuals.LoadAsync(paletteEntry, CancellationToken.None);
             var fontVisual = await VaultDeskVisuals.LoadAsync(fontEntry, CancellationToken.None);

@@ -13,9 +13,9 @@ public sealed partial class MainWindow
     private bool IsVaultListOpen => _vaultShown;
 
     private async void OnOpenVaultClick(object sender, RoutedEventArgs args) =>
-        await ShowVaultListAsync(useDesk: true);
+        await ShowVaultListAsync(useDesk: true, showFolders: true);
 
-    private async Task ShowVaultListAsync(bool focusSearch = true, bool useDesk = false)
+    private async Task ShowVaultListAsync(bool focusSearch = true, bool useDesk = false, bool showFolders = false)
     {
         DownloadsFlyout.Hide();
         var wasOpen = IsVaultListOpen;
@@ -41,6 +41,8 @@ public sealed partial class MainWindow
                 _vaultDesk.DeleteFileRequested += DeleteVaultFileAsync;
                 _vaultDesk.DeleteProjectRequested += DeleteVaultProjectAsync;
                 _vaultDesk.SaveImageRequested += SaveVaultImageAsync;
+                _vaultDesk.NewFolderRequested += () => ShowVaultProjectDialogAsync(fromDesk: true);
+                _vaultDesk.RecentRequested += anchor => DownloadsFlyout.ShowAt(anchor);
                 _vaultDesk.MotionAllowed = AllowsBrowserMotion;
             }
             ShowVaultContent(_vaultDesk, wasOpen, animate);
@@ -48,7 +50,7 @@ public sealed partial class MainWindow
             {
                 if (IsVaultListOpen && ReferenceEquals(VaultHost.Child, _vaultDesk)) _vaultDesk.FocusDesk();
             });
-            await _vaultDesk.ShowAsync(VaultCatalog);
+            await _vaultDesk.ShowAsync(VaultCatalog, showFolders || !wasOpen);
         }
         else
         {
