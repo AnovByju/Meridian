@@ -14,6 +14,11 @@ public sealed partial class MainWindow
         string Value, BrowserTab? Tab = null)
     {
         public string AccessibleLabel => string.IsNullOrWhiteSpace(Detail) ? $"{Label}: {Title}" : $"{Label}: {Title}, {Detail}";
+        public string? SectionHeading { get; init; }
+        public Microsoft.UI.Xaml.Media.Imaging.BitmapImage? LocalIcon { get; init; }
+        public Visibility HeadingVisibility => SectionHeading is null ? Visibility.Collapsed : Visibility.Visible;
+        public Visibility GlyphVisibility => LocalIcon is null ? Visibility.Visible : Visibility.Collapsed;
+        public Visibility IconVisibility => LocalIcon is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private List<AddressSuggestion> GetAddressSuggestions(string input)
@@ -62,7 +67,40 @@ public sealed partial class MainWindow
             results.Add(new(AddressKind.History, ShortText(item.Title), SiteLabel(uri), "History", "\uE81C", uri.AbsoluteUri));
             if (++fromHistory == 2) break;
         }
+        AddressKind? previous = null;
+        for (var i = 0; i < results.Count; i++)
+        {
+            var row = results[i];
+            var firstInSection = i > 0 && previous != row.Kind;
+            var uri = row.Kind == AddressKind.OpenTab ? row.Tab?.Engine.State.Uri : null;
+            var localIcon = row.Kind is AddressKind.Favorite or AddressKind.History or AddressKind.SiteShortcut
+                ? GetCachedAddressIcon(row.Value)
+                : uri is { IsAbsoluteUri: true } ? GetCachedAddressIcon(uri.AbsoluteUri) : null;
+            results[i] = row with { SectionHeading = firstInSection ? GetAddressSectionHeading(row.Kind) : null, LocalIcon = localIcon };
+            previous = row.Kind;
+        }
         return results;
+    }
+
+    private static string GetAddressSectionHeading(AddressKind kind) => kind switch
+    {
+        AddressKind.OpenTab => "Open Tabs",
+        AddressKind.Favorite => "Favorites",
+        AddressKind.History => "History",
+        AddressKind.RecentSearch => "Recent Searches",
+        AddressKind.SiteShortcut => "Site Shortcuts",
+        _ => "Calculator"
+    };
+
+    private Microsoft.UI.Xaml.Media.Imaging.BitmapImage? GetCachedAddressIcon(string url)
+    {
+        if (!IsSafeSuggestionUrl(url, out var uri)) return null;
+        try
+        {
+            var path = Store.GetFaviconCachePath(uri.AbsoluteUri);
+            return File.Exists(path) ? new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(path)) : null;
+        }
+        catch { return null; }
     }
 
     private static bool IsSafeSuggestionUrl(string? value, out Uri uri)
