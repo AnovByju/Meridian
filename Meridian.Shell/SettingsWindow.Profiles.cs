@@ -24,7 +24,6 @@ public sealed partial class SettingsWindow
 
     private void BuildProfilesPane()
     {
-        AddHeading("Profiles");
         var version = ++_profilePaneVersion;
         List<BrowserProfile> all;
         try { all = MainWindow.Profiles.Read(); }
@@ -251,7 +250,7 @@ public sealed partial class SettingsWindow
 
     private static Border ProfileCard(UIElement child) => new()
     {
-        Child = child, CornerRadius = new CornerRadius(17), BorderThickness = new Thickness(1),
+        Child = child, CornerRadius = new CornerRadius(13), BorderThickness = new Thickness(1),
         BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
         Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"]
     };

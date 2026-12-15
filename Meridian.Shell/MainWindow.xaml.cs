@@ -81,8 +81,9 @@ public sealed partial class MainWindow : Window
         ToolbarPageBackdrop.Visibility == Visibility.Visible &&
         ToolbarPageBackdrop.Background is ImageBrush
         {
-            ImageSource: BitmapImage { PixelHeight: >= 16 },
-            Stretch: Stretch.Fill
+            ImageSource: BitmapImage,
+            Stretch: Stretch.UniformToFill,
+            AlignmentY: AlignmentY.Top
         };
     internal bool ToolbarControlsUseLargerTargets =>
         RootGrid.RowDefinitions[0].Height.Value >= 52 &&
@@ -196,7 +197,6 @@ public sealed partial class MainWindow : Window
         var safeMode = Environment.GetCommandLineArgs().Contains("--safe-mode", StringComparer.OrdinalIgnoreCase);
         Store = settings ?? new LocalDataStore(BrowserProfiles.GetStoreRoot(ShellDataRoot, profile.Id), safeMode);
         InitializeComponent();
-        ContinuousCorners.Observe(RootGrid);
         RootGrid.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(OnOverviewOutsidePointerPressed), handledEventsToo: true);
         _defaultAddressBorderBrush = AddressFieldBorder.BorderBrush;
         AppIcon.Apply(this);
@@ -221,20 +221,19 @@ public sealed partial class MainWindow : Window
         GlassSurface.ApplyLiquidGlass(NavPill, useSoftRim: true);
         GlassSurface.ApplyLiquidGlass(RightActionsPill);
         GlassSurface.Apply(SidebarPanel, isSidebar: true);
-        InitializeChromeMotion();
-        InitializeToolbarCustomization();
+        MotionTokens.EnableImplicitOffsetAndScale(TabStripContainer, Store);
         foreach (var button in new Button[]
         {
             SidebarButton, BackButton, ForwardButton, CopyUrlButton, ReloadStopButton, DownloadsButton,
-            ShareButton, NewTabButton, TabOverviewButton, PictureInPictureButton, ProfileButton, SidebarCloseButton,
+            ShareButton, NewTabButton, TabOverviewButton, ProfileButton, SidebarCloseButton,
             SidebarStartPageButton, SidebarHistoryButton, SidebarDownloadsButton, ExtensionsButton, SettingsButton
         })
-            AttachImmediateChromeButtonFeedback(button);
+            MotionTokens.AttachGlassButtonFeedback(button, Store);
 
         AddressBar.Loaded += (_, _) => UpdateAddressTextAlignment();
         TitleBarGrid.Loaded += (_, _) => UpdateTitleBarInsets();
         TitleBarGrid.SizeChanged += (_, _) => UpdateTitleBarInsets();
-        RightActionsPill.SizeChanged += (_, _) => UpdateTitleBarInsets();
+        RightActionsPill.SizeChanged += (_, _) => UpdateCenteredAddressFieldWidth();
         AppWindow.Changed += (_, args) =>
         {
             if (args.DidSizeChange || args.DidPositionChange)
@@ -1673,7 +1672,9 @@ public sealed partial class MainWindow : Window
                 : new ImageBrush
                 {
                     ImageSource = sample.Preview,
-                    Stretch = Stretch.Fill
+                    Stretch = Stretch.UniformToFill,
+                    AlignmentX = AlignmentX.Center,
+                    AlignmentY = AlignmentY.Top
                 };
             var tint = sample.Tint;
             if (tint is null)
@@ -1740,7 +1741,6 @@ public sealed partial class MainWindow : Window
         var theme = !_isHighContrast && pageColor is { } color ? PickChromeTheme(color) : ElementTheme.Default;
         UpdateTabOverviewPalette(pageColor);
         var tint = theme == ElementTheme.Default ? null : pageColor;
-        GlassSurface.ApplyChromeLighting(RootGrid, ToolbarGlassSurface, AddressFieldBorder, TabStripTrack, theme, tint);
         if (_chromeTheme == theme && _chromePageTint == tint) return;
         _chromeTheme = theme;
         _chromePageTint = tint;
@@ -1879,10 +1879,11 @@ public sealed partial class MainWindow : Window
 
         var tint = PrepareAmbientChromeBand(data);
 
-        // Bend only the filtered ambient palette, not a new capture. The outer
-        // band shifts by a fraction of a sample and the clear middle stays aligned.
-        const uint bandHeight = 16;
-        var band = GlassSurface.RefractAmbientBand(data, (int)bandHeight);
+        // Expand the row vertically in memory; keep a normal aspect ratio so the
+        // ImageBrush fills the toolbar without cropping its horizontal color flow.
+        const uint bandHeight = 3;
+        var band = new byte[data.Length * bandHeight];
+        for (var y = 0; y < bandHeight; y++) data.CopyTo(band, y * data.Length);
         using var bandStream = new InMemoryRandomAccessStream();
         var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, bandStream);
         encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore, width, bandHeight, 96, 96, band);
@@ -2155,7 +2156,7 @@ public sealed partial class MainWindow : Window
     private void UpdateDownloadsIndicator()
     {
         var hasDownloads = Store.Downloads.Count > 0;
-        UpdateToolbarCustomizationVisibility();
+        DownloadsButton.Visibility = hasDownloads ? Visibility.Visible : Visibility.Collapsed;
         var active = Store.Downloads.Any(d => d.Status.Contains("Downloading", StringComparison.OrdinalIgnoreCase));
         DownloadsProgressRing.IsActive = active;
         DownloadsProgressRing.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
@@ -2460,7 +2461,6 @@ public sealed partial class MainWindow : Window
     private void RegisterShortcuts()
     {
         AddAccel(VirtualKey.T, VirtualKeyModifiers.Control, () => _ = OpenProfileNewTabAsync());
-        AddAccel(VirtualKey.T, VirtualKeyModifiers.Menu | VirtualKeyModifiers.Shift, ShowToolbarCustomization);
         AddAccel(VirtualKey.N, VirtualKeyModifiers.Control, OpenAnotherProfileWindow);
         AddAccel(VirtualKey.T, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => _ = ReopenLastClosedTabAsync());
         AddAccel(VirtualKey.W, VirtualKeyModifiers.Control, () => { if (ActiveTab is not null) _ = CloseTabAsync(ActiveTab); });

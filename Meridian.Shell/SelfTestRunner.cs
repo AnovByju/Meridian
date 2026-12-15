@@ -48,23 +48,6 @@ internal static class SelfTestRunner
         {
             await WaitUntilAsync(() => window.Tabs.Count >= 1 && window.ActiveTab?.Engine.State.Uri is not null, 15000);
             var tab1 = window.ActiveTab!;
-            if (Environment.GetCommandLineArgs().Contains("--corner-smoke"))
-            {
-                await NavigateAndWaitAsync(tab1, server.Url("/chrome-color"));
-                await Task.Delay(350);
-                var measured = await window.CheckOpticalSurfacesAsync();
-                Record("AddressDropdownAnchorsToField", measured.Aligned);
-                Record("ContinuousCornersAppliedToSidebarAndDropdown", measured.Corners);
-                var original = window.AppWindow.Size;
-                var scale = (window.Content as Microsoft.UI.Xaml.FrameworkElement)?.XamlRoot?.RasterizationScale ?? 1.0;
-                window.AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(455 * scale), original.Height));
-                await Task.Delay(450);
-                var compact = await window.CheckOpticalSurfacesAsync();
-                Record("AddressDropdownStaysWithinNarrowWindow", compact.Aligned);
-                File.WriteAllLines(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "Meridian", "logs", "selftest.txt"), lines);
-                return results.Count(result => !result.Pass);
-            }
             Record("StartPageOnLaunch", window.Tabs.Count == 1 && tab1.Engine.State.Title == "Start Page", tab1.Engine.State.Title);
             await WaitUntilAsync(() => !tab1.Engine.State.IsLoading, 5000);
             Record("StartPageLoadingSettles", !tab1.Engine.State.IsLoading);
@@ -80,17 +63,6 @@ internal static class SelfTestRunner
             var optical = Lens(opticalPage);
             var blankLens = Lens(new byte[opticalPage.Length]);
             int RedAt(int x, byte[] buffer) => buffer[(40 * 80 + x) * 4 + 2];
-            var whitePixels = Enumerable.Repeat((byte)255, opticalPage.Length).ToArray();
-            var darkMaterial = Lens(whitePixels);
-            var lightMaterial = MainWindow.DrawOpticalRim(new byte[opticalPage.Length], 80, 80, 80, 80,
-                80, 80, 0, 0, 80, 80, 18, false);
-            var brightestDark = Enumerable.Range(0, darkMaterial.Length)
-                .Where(index => index % 4 != 3).Max(index => darkMaterial[index]);
-            var darkestLight = Enumerable.Range(0, lightMaterial.Length)
-                .Where(index => index % 4 != 3).Min(index => lightMaterial[index]);
-            Record("LiquidGlassKeepsContrastOverExtremeBackdrops",
-                brightestDark <= 130 && darkestLight >= 147 &&
-                RedAt(40, darkMaterial) > RedAt(40, blankLens) + 35);
             Record("LiquidGlassRimRefractsPagePixels",
                 Enumerable.Range(0, 9).Any(x => RedAt(x, optical) - RedAt(x, blankLens) > 10) &&
                 RedAt(40, optical) == RedAt(40, blankLens));
@@ -827,26 +799,6 @@ internal static class SelfTestRunner
             Record("LiquidGlassSurfacesUsePageFrame",
                 surfaces.Sidebar && surfaces.Dropdown || surfaces.Fallback,
                 $"sidebar={surfaces.Sidebar}, dropdown={surfaces.Dropdown}, system fallback={surfaces.Fallback}");
-            Record("AddressDropdownAnchorsToField", surfaces.Aligned);
-            Record("ContinuousCornersAppliedToSidebarAndDropdown", surfaces.Corners);
-
-            var opticsWindowSize = window.AppWindow.Size;
-            try
-            {
-                window.AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(455 * dpiScale), opticsWindowSize.Height));
-                await Task.Delay(400);
-                var compactSurfaces = await window.CheckOpticalSurfacesAsync();
-                Record("AddressDropdownStaysWithinNarrowWindow", compactSurfaces.Aligned);
-            }
-            finally { window.AppWindow.Resize(opticsWindowSize); }
-
-            var toolbar = window.VerifyToolbarCustomizationForTest();
-            Record("ToolbarCustomizationNormalizesLayout", toolbar.Model);
-            Record("ToolbarCustomizationAppliesWithoutHidingCoreControls", toolbar.Applied);
-            Record("ToolbarCustomizationResetRestoresDefaults", toolbar.Reset);
-            Record("ToolbarCustomizationPersistsInProfile", toolbar.Persisted);
-            Record("PictureInPictureEntersAndExitsWithLocalVideo",
-                await window.VerifyPictureInPictureWithLocalVideoAsync());
 
         }
         catch (Exception ex)

@@ -3,91 +3,40 @@
     x:Class="Meridian.Shell.SettingsWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Meridian Settings">
-    <Grid x:Name="SettingsRoot">
-        <Grid.Resources>
-            <ResourceDictionary>
-                <ResourceDictionary.ThemeDictionaries>
-                    <ResourceDictionary x:Key="Default">
-                        <LinearGradientBrush x:Key="SettingsWindowBackdrop" StartPoint="0,0" EndPoint="1,1">
-                            <GradientStop Color="#222838" Offset="0" />
-                            <GradientStop Color="#1B1C22" Offset="0.58" />
-                            <GradientStop Color="#212432" Offset="1" />
-                        </LinearGradientBrush>
-                        <AcrylicBrush x:Key="SettingsNavigationMaterial" TintColor="#292C37" TintOpacity="0.68" TintLuminosityOpacity="0.75" FallbackColor="#282B36" />
-                        <SolidColorBrush x:Key="SettingsCardMaterial" Color="#C622252D" />
-                        <SolidColorBrush x:Key="SettingsGlassRim" Color="#44F0F5FF" />
-                    </ResourceDictionary>
-                    <ResourceDictionary x:Key="Light">
-                        <LinearGradientBrush x:Key="SettingsWindowBackdrop" StartPoint="0,0" EndPoint="1,1">
-                            <GradientStop Color="#E7EFFB" Offset="0" />
-                            <GradientStop Color="#F2F3F6" Offset="0.58" />
-                            <GradientStop Color="#E9EDF8" Offset="1" />
-                        </LinearGradientBrush>
-                        <AcrylicBrush x:Key="SettingsNavigationMaterial" TintColor="#F9FBFF" TintOpacity="0.68" TintLuminosityOpacity="0.82" FallbackColor="#F6F9FE" />
-                        <SolidColorBrush x:Key="SettingsCardMaterial" Color="#E8FFFFFF" />
-                        <SolidColorBrush x:Key="SettingsGlassRim" Color="#5896A2BA" />
-                    </ResourceDictionary>
-                    <ResourceDictionary x:Key="HighContrast">
-                        <SolidColorBrush x:Key="SettingsWindowBackdrop" Color="{ThemeResource SystemColorWindowColor}" />
-                        <SolidColorBrush x:Key="SettingsNavigationMaterial" Color="{ThemeResource SystemColorWindowColor}" />
-                        <SolidColorBrush x:Key="SettingsCardMaterial" Color="{ThemeResource SystemColorWindowColor}" />
-                        <SolidColorBrush x:Key="SettingsGlassRim" Color="{ThemeResource SystemColorWindowTextColor}" />
-                    </ResourceDictionary>
-                </ResourceDictionary.ThemeDictionaries>
-                <Style x:Key="SettingsNavigationItem" TargetType="Button">
-                    <Setter Property="Width" Value="76" />
-                    <Setter Property="MinHeight" Value="61" />
-                    <Setter Property="Padding" Value="3,5" />
-                    <Setter Property="Background" Value="Transparent" />
-                    <Setter Property="BorderThickness" Value="0" />
-                    <Setter Property="CornerRadius" Value="13" />
-                    <Setter Property="HorizontalContentAlignment" Value="Center" />
-                    <Setter Property="VerticalContentAlignment" Value="Center" />
-                </Style>
-            </ResourceDictionary>
-        </Grid.Resources>
-        <Grid Background="{ThemeResource SettingsWindowBackdrop}">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
-            <Grid Grid.Row="0" Margin="25,17,25,11" ColumnSpacing="12">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="240" />
-                </Grid.ColumnDefinitions>
-                <TextBlock Text="Settings" FontSize="21" FontWeight="SemiBold" VerticalAlignment="Center" />
-                <TextBox x:Name="SettingsSearchBox" Grid.Column="1" PlaceholderText="Search settings"
-                         CornerRadius="11" AutomationProperties.Name="Search settings" TextChanged="OnSearchChanged" />
-            </Grid>
-            <Border x:Name="SettingsNavigationSurface" Grid.Row="1" Margin="20,0,20,7" CornerRadius="19"
-                    Background="{ThemeResource SettingsNavigationMaterial}" BorderBrush="{ThemeResource SettingsGlassRim}" BorderThickness="1">
-                <ScrollViewer HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto"
-                              VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" Padding="8,7">
-                    <StackPanel x:Name="PaneTabsPanel" Orientation="Horizontal" HorizontalAlignment="Center" Spacing="2">
-                        <Button Style="{StaticResource SettingsNavigationItem}" Tag="General" Click="OnPaneTabClick" />
-                        <Button Style="{StaticResource SettingsNavigationItem}" Tag="Appearance" Click="OnPaneTabClick" />
-                        <Button Style="{StaticResource SettingsNavigationItem}" Tag="Tabs" Click="OnPaneTabClick" />
-                        <Button Style="{StaticResource SettingsNavigationItem}" Tag="Search" Click="OnPaneTabClick" />
-                        <Button Style="{StaticResource SettingsNavigationItem}" Tag="Privacy" Click="OnPaneTabClick" />
-                        <Button Style="{StaticResource SettingsNavigationItem}" Tag="Websites" Click="OnPaneTabClick" />
-                        <Button Style="{StaticResource SettingsNavigationItem}" Tag="Extensions" Click="OnPaneTabClick" />
-                        <Button Style="{StaticResource SettingsNavigationItem}" Tag="Profiles" Click="OnPaneTabClick" />
-                        <Button Style="{StaticResource SettingsNavigationItem}" Tag="Advanced" Click="OnPaneTabClick" />
-                        <Button Style="{StaticResource SettingsNavigationItem}" Tag="About" Click="OnPaneTabClick" />
-                    </StackPanel>
-                </ScrollViewer>
-            </Border>
-            <ScrollViewer x:Name="SettingsPaneScroll" Grid.Row="2" Padding="20,9,20,20"
-                          HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-                <Border x:Name="SettingsContentSurface" HorizontalAlignment="Stretch" VerticalAlignment="Top" MaxWidth="826"
-                        CornerRadius="21" Background="{ThemeResource SettingsCardMaterial}"
-                        BorderBrush="{ThemeResource SettingsGlassRim}" BorderThickness="1">
-                    <StackPanel x:Name="PaneContentHost" Padding="23,20,23,23" MinWidth="500" Spacing="13" />
-                </Border>
-            </ScrollViewer>
+    Title="Settings">
+    <Grid x:Name="SettingsRoot" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" Padding="16,12,16,8" ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="220" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Meridian Settings" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <TextBox x:Name="SettingsSearchBox" Grid.Column="1" PlaceholderText="Search settings..." TextChanged="OnSearchChanged" />
         </Grid>
+
+        <StackPanel x:Name="PaneTabsPanel" Grid.Row="1" Orientation="Horizontal" Spacing="4" Padding="14,4,14,10" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+            <Button Tag="General" Click="OnPaneTabClick" Content="General" />
+            <Button Tag="Appearance" Click="OnPaneTabClick" Content="Appearance" />
+            <Button Tag="Tabs" Click="OnPaneTabClick" Content="Tabs" />
+            <Button Tag="Search" Click="OnPaneTabClick" Content="Search" />
+            <Button Tag="Privacy" Click="OnPaneTabClick" Content="Privacy" />
+            <Button Tag="Websites" Click="OnPaneTabClick" Content="Websites" />
+            <Button Tag="Extensions" Click="OnPaneTabClick" Content="Extensions" />
+            <Button Tag="Profiles" Click="OnPaneTabClick" Content="Profiles" />
+            <Button Tag="Advanced" Click="OnPaneTabClick" Content="Advanced" />
+            <Button Tag="About" Click="OnPaneTabClick" Content="About" />
+        </StackPanel>
+
+        <ScrollViewer Grid.Row="2" Padding="24,18">
+            <StackPanel x:Name="PaneContentHost" Spacing="14" MaxWidth="640" HorizontalAlignment="Left">
+                <!-- Populated dynamically per pane -->
+            </StackPanel>
+        </ScrollViewer>
     </Grid>
 </Window>
