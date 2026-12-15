@@ -59,6 +59,7 @@ internal static class SelfTestRunner
             Record("ToolbarButtonsAvoidAcrylicFill", window.ToolbarButtonsAvoidAcrylicFill);
             Record("TabBrushesAvoidAcrylic", window.TabBrushesAvoidAcrylic);
             Record("NavigationButtonsUseChevrons", window.NavigationButtonsUseChevrons);
+            Record("ChromeUsesBundledInter", window.ChromeUsesBundledTypefaceForTest);
             Record("RoundedFrameAndTrafficLightGeometry", window.WindowChromeMatchesReferenceForTest);
             Record("StartPageAddressUsesPlaceholder", window.FocusStartPageAddressForTest());
             window.FocusAddressBarForTest();
@@ -163,18 +164,18 @@ internal static class SelfTestRunner
                          .ToList())
                 window.Store.RemoveBookmark(duplicate);
             var originalGoogle = window.Store.AddBookmark("Google", "https://www.google.com");
-            await tab1.Engine.ExecuteScriptAsync(
+            await RunStartPageEditAsync(tab1, window.StartPageUri,
                 "(() => { const tile = document.querySelector('[data-favorite-url=\"https://www.wikipedia.org\"]'); tile.querySelector('.icon').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:20,clientY:20})); document.querySelector('#favoriteContextMenu [data-action=\"edit\"]').click(); const input = tile.querySelector('.favorite-name-input'); input.value='Wikipedia Edited'; input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true})); })()");
             await WaitUntilAsync(
                 () => window.Store.Bookmarks.Any(b =>
                     b.Url == "https://www.wikipedia.org" && b.Title == "Wikipedia Edited"),
                 3000);
-            await tab1.Engine.ExecuteScriptAsync(
+            await RunStartPageEditAsync(tab1, window.StartPageUri,
                 "(() => { const tile = document.querySelector('[data-favorite-url=\"https://www.google.com\"]'); tile.querySelector('.icon').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:20,clientY:20})); document.querySelector('#favoriteContextMenu [data-action=\"remove\"]').click(); })()");
             await WaitUntilAsync(
                 () => window.Store.Bookmarks.All(b => b.Url != "https://www.google.com"),
                 3000);
-            await tab1.Engine.ExecuteScriptAsync(
+            await RunStartPageEditAsync(tab1, window.StartPageUri,
                 "(() => { const icon = document.querySelector('[data-favorite-url=\"https://www.wikipedia.org\"] .icon'); icon.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:20,clientY:20})); document.querySelector('#favoriteContextMenu [data-action=\"add\"]').click(); const form=document.querySelector('#favoriteDialog form'); form.elements.title.value='Added Favorite'; form.elements.url.value='https://favorite-editor-test.example'; form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})); })()");
             await WaitUntilAsync(
                 () => window.Store.Bookmarks.Any(b =>
@@ -195,7 +196,7 @@ internal static class SelfTestRunner
             if (added is not null) window.Store.RemoveBookmark(added);
             await Task.Delay(500);
 
-            await tab1.Engine.ExecuteScriptAsync(
+            await RunStartPageEditAsync(tab1, window.StartPageUri,
                 "(() => { const checkbox = document.querySelector('[data-id=\"favorites\"] input'); checkbox.checked = false; checkbox.dispatchEvent(new Event('change', { bubbles: true })); })()");
             await WaitUntilAsync(
                 () => !StartPageManager.GetSections(window.Store).First(s => s.Id == "favorites").Enabled,
@@ -209,7 +210,7 @@ internal static class SelfTestRunner
             var beforeOrder = StartPageManager.GetSections(window.Store);
             var favoritesIndex = beforeOrder.FindIndex(s => s.Id == "favorites");
             var moveDirection = favoritesIndex < beforeOrder.Count - 1 ? 1 : -1;
-            await tab1.Engine.ExecuteScriptAsync(
+            await RunStartPageEditAsync(tab1, window.StartPageUri,
                 $"document.querySelector('[data-id=\"favorites\"] [data-move=\"{moveDirection}\"]').click()");
             await WaitUntilAsync(
                 () =>
@@ -224,11 +225,11 @@ internal static class SelfTestRunner
                 "host persisted section reorder");
             await Task.Delay(1000);
 
-            await tab1.Engine.ExecuteScriptAsync(
+            await RunStartPageEditAsync(tab1, window.StartPageUri,
                 "(() => { const toggle = document.getElementById('backgroundToggle'); toggle.checked = true; toggle.dispatchEvent(new Event('change', { bubbles: true })); })()");
             await WaitUntilAsync(() => window.Store.GetBoolSetting("startpage_bg_enabled", false), 3000);
             var backgroundBefore = window.Store.GetBoolSetting("startpage_bg_enabled", false);
-            var backgroundScript = await tab1.Engine.ExecuteScriptAsync(
+            var backgroundScript = await RunStartPageEditAsync(tab1, window.StartPageUri,
                 "(() => { const toggle = document.getElementById('backgroundToggle'); toggle.checked = false; toggle.dispatchEvent(new Event('change', { bubbles: true })); return {found:!!toggle,checked:toggle.checked}; })()");
             await WaitUntilAsync(
                 () => !window.Store.GetBoolSetting("startpage_bg_enabled", false),
@@ -238,7 +239,7 @@ internal static class SelfTestRunner
                 backgroundBefore && !window.Store.GetBoolSetting("startpage_bg_enabled", false),
                 $"before={backgroundBefore}, after={window.Store.GetBoolSetting("startpage_bg_enabled", false)}, script={backgroundScript}");
             await Task.Delay(1000);
-            await tab1.Engine.ExecuteScriptAsync(
+            await RunStartPageEditAsync(tab1, window.StartPageUri,
                 "document.querySelector('[data-bg-id=\"coastal-mist\"]').click()");
             await WaitUntilAsync(
                 () =>
@@ -259,6 +260,16 @@ internal static class SelfTestRunner
                 window.ToolbarTintColorForTest == Microsoft.UI.ColorHelper.FromArgb(255, 18, 52, 86));
             Record("ToolbarShowsPageBackdrop", window.ToolbarShowsPageBackdrop);
             Record("ToolbarAndTabStripHaveNoDivider", window.ToolbarChromeHasNoTabDivider);
+            byte[] ambientRow = Enumerable.Range(0, 32)
+                .SelectMany(x => x >= 27
+                    ? new byte[] { 255, 204, 128, 255 }
+                    : new byte[] { 30, 27, 24, 255 })
+                .ToArray();
+            var ambientTint = MainWindow.PrepareAmbientChromeBand(ambientRow);
+            Record("ToolbarAmbientBandRejectsBrightSiteButtons",
+                ambientTint == Microsoft.UI.ColorHelper.FromArgb(255, 24, 27, 30) &&
+                Enumerable.Range(0, 32).All(x => ambientRow[x * 4] == 30 &&
+                    ambientRow[x * 4 + 1] == 27 && ambientRow[x * 4 + 2] == 24));
 
             await NavigateAndWaitAsync(tab1, server.Url("/theme-aware"));
             await window.SetThemeAsync(Microsoft.UI.Xaml.ElementTheme.Dark);
@@ -715,6 +726,29 @@ internal static class SelfTestRunner
         Directory.CreateDirectory(Path.GetDirectoryName(outPath)!);
         File.WriteAllLines(outPath, lines);
         return results.All(r => r.Pass) ? 0 : 1;
+    }
+
+    private static async Task<string> RunStartPageEditAsync(BrowserTab tab, Uri uri, string script)
+    {
+        // Applying an edit persists it, then reloads the Start Page.
+        // Wait for the new DOM before issuing the next simulated user action.
+        var loaded = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnLoad(object? sender, LoadCompletedEventArgs args)
+        {
+            if (args.Uri == uri && args.Success) loaded.TrySetResult(true);
+        }
+
+        tab.Engine.LoadCompleted += OnLoad;
+        try
+        {
+            var result = await tab.Engine.ExecuteScriptAsync(script);
+            await loaded.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            return result;
+        }
+        finally
+        {
+            tab.Engine.LoadCompleted -= OnLoad;
+        }
     }
 
     private static async Task NavigateAndWaitAsync(BrowserTab tab, Uri uri)

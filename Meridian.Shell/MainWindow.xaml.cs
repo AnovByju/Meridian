@@ -64,6 +64,9 @@ public sealed partial class MainWindow : Window
         (ToolbarGlassSurface.Background as AcrylicBrush)?.TintColor;
     internal (ElementTheme Toolbar, ElementTheme Tabs, Brush Navigation, Brush Address) ChromePaletteForTest =>
         (TitleBarGrid.ActualTheme, TabStripContainer.ActualTheme, NewTabButton.Foreground, AddressBar.Foreground);
+    internal bool ChromeUsesBundledTypefaceForTest =>
+        AddressBar.FontFamily.Source.Contains("#Inter 18pt", StringComparison.Ordinal) &&
+        NewTabButton.FontFamily.Source.Contains("#Inter 18pt", StringComparison.Ordinal);
     internal bool ToolbarChromeHasNoTabDivider =>
         Grid.GetRowSpan(ToolbarGlassSurface) == 2 &&
         ToolbarGlassSurface.BorderThickness.Bottom == 0;
@@ -1714,6 +1717,46 @@ public sealed partial class MainWindow : Window
         return Blend(high);
     }
 
+    internal static Color PrepareAmbientChromeBand(byte[] row)
+    {
+        var original = (byte[])row.Clone();
+        var width = original.Length / 4;
+
+        byte Median(int start, int count, int channel)
+        {
+            Span<byte> values = stackalloc byte[count];
+            for (var i = 0; i < count; i++)
+                values[i] = original[(start + i) * 4 + channel];
+            values.Sort();
+            return values[count / 2];
+        }
+
+        var center = width / 3;
+        var middleCount = Math.Max(1, width - center * 2);
+        var tint = Color.FromArgb(255, Median(center, middleCount, 2),
+            Median(center, middleCount, 1), Median(center, middleCount, 0));
+        var palette = PickChromeTheme(tint);
+        var span = Math.Min(width, 13);
+
+        // Ignore narrow items (including sign-in buttons) and soften only broad
+        // shifts. The browser chrome must never echo bright page controls.
+        static byte Soften(byte sample, byte baseline) =>
+            (byte)(baseline + Math.Clamp((sample - baseline) / 4, -12, 12));
+
+        for (var x = 0; x < width; x++)
+        {
+            var start = Math.Clamp(x - span / 2, 0, width - span);
+            var safe = KeepChromeReadable(Color.FromArgb(255,
+                Soften(Median(start, span, 2), tint.R),
+                Soften(Median(start, span, 1), tint.G),
+                Soften(Median(start, span, 0), tint.B)), palette);
+            row[x * 4] = safe.B;
+            row[x * 4 + 1] = safe.G;
+            row[x * 4 + 2] = safe.R;
+        }
+        return tint;
+    }
+
     private static async Task<(Color? Tint, BitmapImage? Preview)> SamplePageChromeAsync(IBrowserTabEngine engine)
     {
         var preview = await engine.CapturePreviewAsync();
@@ -1745,27 +1788,7 @@ public sealed partial class MainWindow : Window
         var data = pixels.DetachPixelData();
         if (data.Length != width * 4) return (null, null);
 
-        var start = (int)width / 3;
-        var end = Math.Max(start + 1, (int)width - start);
-        var (red, green, blue) = (0, 0, 0);
-        for (var x = start; x < end; x++)
-        {
-            blue += data[x * 4];
-            green += data[x * 4 + 1];
-            red += data[x * 4 + 2];
-        }
-        var count = end - start;
-        var tint = Color.FromArgb(255, (byte)(red / count), (byte)(green / count), (byte)(blue / count));
-
-        var palette = PickChromeTheme(tint);
-        for (var x = 0; x < width; x++)
-        {
-            var i = x * 4;
-            var safe = KeepChromeReadable(Color.FromArgb(255, data[i + 2], data[i + 1], data[i]), palette);
-            data[i] = safe.B;
-            data[i + 1] = safe.G;
-            data[i + 2] = safe.R;
-        }
+        var tint = PrepareAmbientChromeBand(data);
 
         // Expand the row vertically in memory; keep a normal aspect ratio so the
         // ImageBrush fills the toolbar without cropping its horizontal color flow.
