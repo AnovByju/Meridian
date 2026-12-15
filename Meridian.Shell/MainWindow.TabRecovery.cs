@@ -10,6 +10,22 @@ namespace Meridian.Shell;
 
 public sealed partial class MainWindow
 {
+    private PrivateBrowsingWindow? _privateWindow;
+
+    private async Task OpenPrivateTabAsync()
+    {
+        if (_privateWindow is null)
+        {
+            var window = new PrivateBrowsingWindow(RootGrid.RequestedTheme,
+                Store.GetSetting("search_engine", "google"), Store.GetSetting("search_custom_url", ""));
+            _privateWindow = window;
+            window.Closed += (_, _) => { if (ReferenceEquals(_privateWindow, window)) _privateWindow = null; };
+        }
+        var current = _privateWindow;
+        current.Activate();
+        await current.AddTabAsync();
+    }
+
     private DispatcherQueueTimer? _historyHoldTimer;
     private Button? _historyHoldButton;
     private uint? _historyHoldPointer;
@@ -20,6 +36,13 @@ public sealed partial class MainWindow
         var menu = new MenuFlyout();
         menu.Opening += (_, _) => PopulateRecentlyClosedMenu(menu);
         NewTabButton.ContextFlyout = menu;
+        var newPrivateTab = new KeyboardAccelerator
+        {
+            Key = VirtualKey.N,
+            Modifiers = Windows.System.VirtualKeyModifiers.Control | Windows.System.VirtualKeyModifiers.Shift
+        };
+        newPrivateTab.Invoked += (sender, e) => { e.Handled = true; _ = OpenPrivateTabAsync(); };
+        RootGrid.KeyboardAccelerators.Add(newPrivateTab);
         _historyHoldTimer = DispatcherQueue.CreateTimer();
         _historyHoldTimer.Interval = TimeSpan.FromMilliseconds(450);
         _historyHoldTimer.IsRepeating = false;
@@ -86,9 +109,28 @@ public sealed partial class MainWindow
         return true;
     }
 
+    internal bool VerifyPrivateTabEntryForTest()
+    {
+        var menu = new MenuFlyout();
+        PopulateRecentlyClosedMenu(menu);
+        return ReferenceEquals(NewTabButton.ContextFlyout, null) == false &&
+            menu.Items.OfType<MenuFlyoutItem>().Any(item => item.IsEnabled && item.Text == "New Private Tab") &&
+            RootGrid.KeyboardAccelerators.Any(a => a.Key == VirtualKey.N &&
+                a.Modifiers == (Windows.System.VirtualKeyModifiers.Control | Windows.System.VirtualKeyModifiers.Shift));
+    }
+
     private void PopulateRecentlyClosedMenu(MenuFlyout menu)
     {
         menu.Items.Clear();
+        var privateTab = new MenuFlyoutItem
+        {
+            Text = "New Private Tab",
+            Icon = new FontIcon { Glyph = "\uE72E" },
+            KeyboardAcceleratorTextOverride = "Ctrl+Shift+N"
+        };
+        privateTab.Click += (_, _) => _ = OpenPrivateTabAsync();
+        menu.Items.Add(privateTab);
+        menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(DisabledMenuLabel("Recently Closed Tabs"));
         var items = _closedTabs.Take(12).ToArray();
         foreach (var entry in items)

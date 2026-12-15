@@ -399,6 +399,7 @@ internal static class SelfTestRunner
             Record("Forward", tab1.Engine.State.Title == "Page B", tab1.Engine.State.Title);
             var recovery = await window.VerifyTabRecoveryForTestAsync(tab1, pageA, pageB);
             Record("NewTabMenuReopensRecentlyClosed", recovery.Recent);
+            Record("PrivateTabMenuAndShortcutRegistered", window.VerifyPrivateTabEntryForTest());
             Record("BackHistorySelectsActualEntry", recovery.Back);
             Record("ForwardHistorySelectsActualEntry", recovery.Forward);
             Record("PrecisionTouchpadHistorySwipeRecognition", PrecisionHistorySwipeRecognizer.VerifyFixture());
