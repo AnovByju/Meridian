@@ -9,6 +9,8 @@ namespace Meridian.Shell;
 public sealed partial class MainWindow
 {
     private PrecisionTouchpadOverview? _precisionOverview;
+    private DispatcherTimer? _precisionBridgeTimer;
+    private int _precisionBridgeChecks;
     internal bool PrecisionTouchpadOverviewAttachedForTest => _precisionOverview?.IsEnabled == true;
 
     internal void RefreshPrecisionTouchpadOverview()
@@ -20,20 +22,49 @@ public sealed partial class MainWindow
             : Store.GetBoolSetting(setting, false);
         if (!enabled)
         {
+            _precisionBridgeTimer?.Stop();
             if (_precisionOverview?.Detach() == true)
                 _precisionOverview = null;
             return;
         }
-        if (_precisionOverview is not null)
-        {
-            _precisionOverview.AttachWinUiInputBridges();
+
+        _precisionOverview ??= PrecisionTouchpadOverview.TryAttach(
+            WinRT.Interop.WindowNative.GetWindowHandle(this), TouchpadOverviewTarget, QueueTouchpadOverview);
+        if (_precisionOverview is null)
             return;
+
+        if (_precisionBridgeTimer is null)
+        {
+            _precisionBridgeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+            _precisionBridgeTimer.Tick += (_, _) =>
+            {
+                _precisionOverview?.AttachWinUiInputBridges();
+                if (++_precisionBridgeChecks >= 12 || _precisionOverview is null)
+                    _precisionBridgeTimer.Stop();
+            };
+            RootGrid.Loaded += (_, _) => RefreshPrecisionInputBridges();
+            Activated += (_, e) =>
+            {
+                if (e.WindowActivationState != WindowActivationState.Deactivated)
+                    RefreshPrecisionInputBridges();
+            };
+            Closed += (_, _) => _precisionBridgeTimer.Stop();
         }
 
-        _precisionOverview = PrecisionTouchpadOverview.TryAttach(
-            WinRT.Interop.WindowNative.GetWindowHandle(this), TouchpadOverviewTarget, QueueTouchpadOverview);
-        RootGrid.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
-            () => _precisionOverview?.AttachWinUiInputBridges());
+        RefreshPrecisionInputBridges();
+    }
+
+    // The root HWND exists in the constructor, but WinUI can create or
+    // replace its native input children after XAML loads or the app activates.
+    private void RefreshPrecisionInputBridges()
+    {
+        if (_precisionOverview?.IsEnabled != true || _precisionBridgeTimer is null)
+            return;
+
+        _precisionOverview.AttachWinUiInputBridges();
+        _precisionBridgeChecks = 0;
+        if (!_precisionBridgeTimer.IsEnabled)
+            _precisionBridgeTimer.Start();
     }
 
     private TouchpadOverviewMode TouchpadOverviewTarget(int screenX, int screenY)
@@ -106,6 +137,7 @@ internal sealed class PrecisionTouchpadOverview
     private nint _device;
     private long _lastContactAt;
     private bool _enabled = true;
+    private bool _reportedNativeTouchpadFrame;
     internal bool IsEnabled => _enabled;
 
     private PrecisionTouchpadOverview(nint hwnd, RegisterWindow register, ReadFrame readFrame,
@@ -264,6 +296,12 @@ internal sealed class PrecisionTouchpadOverview
         {
             _recognizer.Cancel();
             return;
+        }
+
+        if (!_reportedNativeTouchpadFrame)
+        {
+            _reportedNativeTouchpadFrame = true;
+            Diagnostics.Log("INFO", "Precision touchpad received a native contact frame");
         }
 
         var first = _frame[0].Info;
