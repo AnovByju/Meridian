@@ -48,7 +48,12 @@ public sealed partial class MainWindow
                 if (e.WindowActivationState != WindowActivationState.Deactivated)
                     RefreshPrecisionInputBridges();
             };
-            Closed += (_, _) => _precisionBridgeTimer.Stop();
+            Closed += (_, _) =>
+            {
+                _precisionBridgeTimer.Stop();
+                if (_precisionOverview?.Detach() == true)
+                    _precisionOverview = null;
+            };
         }
 
         RefreshPrecisionInputBridges();
@@ -120,12 +125,14 @@ internal sealed class PrecisionTouchpadOverview
     private const uint PointerUpdate = 0x0245, PointerDown = 0x0246, PointerUp = 0x0247, PointerCaptureChanged = 0x024C;
     private const uint TouchpadType = 5;
     private const uint InContact = 0x00000004, Canceled = 0x00008000;
+    private const int RegisterTouchpadCapableThreadOrdinal = 2688;
     private const int RegisterTouchpadCapableWindowOrdinal = 2689, GetPointerFrameTouchpadInfoOrdinal = 2693;
     private const string PrecisionTouchpadSettings = @"Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad";
     private static readonly nuint SubclassId = 0x4D50; // MP
 
     private readonly nint _hwnd;
     private readonly RegisterWindow _register;
+    private RegisterThread? _registerThread;
     private readonly ReadFrame _readFrame;
     private readonly SubclassProcedure _callback;
     private readonly Func<int, int, TouchpadOverviewMode> _target;
@@ -173,6 +180,19 @@ internal sealed class PrecisionTouchpadOverview
             if (!feature.AttachWindow(hwnd))
                 return null;
 
+            // Real Precision Touchpads can deliver to WinUI's thread input site,
+            // even when synthetic input already reaches the subclassed HWNDs.
+            // This opt-in is balanced once per enabled browser window.
+            var registerThread = GetProcAddress(user32, RegisterTouchpadCapableThreadOrdinal);
+            if (registerThread != 0)
+            {
+                var registration = Marshal.GetDelegateForFunctionPointer<RegisterThread>(registerThread);
+                if (registration(true))
+                {
+                    feature._registerThread = registration;
+                    Diagnostics.Log("INFO", "Precision touchpad UI thread registered");
+                }
+            }
             feature.AttachWinUiInputBridges();
             Diagnostics.Log("INFO", "Precision touchpad overview attached");
             return feature;
@@ -223,7 +243,8 @@ internal sealed class PrecisionTouchpadOverview
 
             var className = name.ToString();
             if ((className == "InputNonClientPointerSource" ||
-                 className == "Microsoft.UI.Content.DesktopChildSiteBridge") &&
+                 className == "Microsoft.UI.Content.DesktopChildSiteBridge" ||
+                 className == "InputSiteWindowClass") &&
                 !_attachedWindows.Contains(window) && AttachWindow(window))
                 Diagnostics.Log("INFO", $"Precision touchpad input bridge attached: {className}");
 
@@ -241,10 +262,18 @@ internal sealed class PrecisionTouchpadOverview
         return true;
     }
 
+    private void ReleaseThreadRegistration()
+    {
+        var registration = _registerThread;
+        _registerThread = null;
+        registration?.Invoke(false);
+    }
+
     internal bool Detach()
     {
         _enabled = false;
         _recognizer.Cancel();
+        ReleaseThreadRegistration();
         foreach (var window in _attachedWindows.ToArray())
             DetachWindow(window);
 
@@ -258,6 +287,8 @@ internal sealed class PrecisionTouchpadOverview
             switch (message)
             {
                 case HandleDestroy:
+                    if (hwnd == _hwnd)
+                        ReleaseThreadRegistration();
                     DetachWindow(hwnd);
                     _attachedWindows.Remove(hwnd);
                     break;
@@ -386,6 +417,10 @@ internal sealed class PrecisionTouchpadOverview
     [UnmanagedFunctionPointer(CallingConvention.Winapi)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private delegate bool RegisterWindow(nint hwnd, [MarshalAs(UnmanagedType.Bool)] bool enable);
+
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private delegate bool RegisterThread([MarshalAs(UnmanagedType.Bool)] bool enable);
 
     [UnmanagedFunctionPointer(CallingConvention.Winapi)]
     [return: MarshalAs(UnmanagedType.Bool)]
