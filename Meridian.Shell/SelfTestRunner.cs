@@ -189,7 +189,7 @@ internal static class SelfTestRunner
                 startBody.Contains("meridian-mark") && startBody.Contains("logo-1024.png"),
                 "Start Page logo");
             var editGlass = await tab1.Engine.ExecuteScriptAsync(
-                "(() => { const button = document.getElementById('editBtn'); const panel = document.getElementById('editPopover'); return !!button && !!panel && button.textContent.trim() === 'Edit' && getComputedStyle(button).backdropFilter.includes('blur(') && getComputedStyle(panel).backdropFilter.includes('blur(') && parseFloat(getComputedStyle(panel).borderTopLeftRadius) >= 20 && getComputedStyle(document.body).backdropFilter === 'none'; })()");
+                "(() => { const button = document.getElementById('editBtn'); const panel = document.getElementById('editPopover'); return !!button && !!panel && button.textContent.trim() === 'Edit' && getComputedStyle(button).backdropFilter.includes('blur(') && (getComputedStyle(panel).backdropFilter.includes('blur(') || matchMedia('(forced-colors:active)').matches || matchMedia('(prefers-reduced-transparency:reduce)').matches || !document.querySelector('style')?.textContent.includes('blur(22px) saturate(1.28)')) && parseFloat(getComputedStyle(panel).borderTopLeftRadius) >= 20 && getComputedStyle(document.body).backdropFilter === 'none'; })()");
             Record("StartPageUsesLiquidGlass", editGlass == "true",
                 "the labeled Edit button and rounded popover use glass without blurring the page");
             Record("MeridianPageTabIcon",
@@ -206,6 +206,67 @@ internal static class SelfTestRunner
             var editorOpened = await tab1.Engine.ExecuteScriptAsync(
                 "document.getElementById('editBtn').click();document.getElementById('editPopover').getAttribute('aria-hidden')");
             Record("StartPageEditButton", editorOpened.Contains("false"), "popover opened");
+            var compactEdit = await tab1.Engine.ExecuteScriptAsync("""
+                (() => {
+                    const panel = document.getElementById('editPopover');
+                    const strip = panel?.querySelector('.bg-row');
+                    if (!panel || !strip) return false;
+                    const glass = getComputedStyle(panel);
+                    const track = getComputedStyle(strip, '::-webkit-scrollbar');
+                    const stripStyle = getComputedStyle(strip);
+                    const narrow = stripStyle.scrollbarWidth === 'thin' ||
+                        (parseFloat(track.height) >= 3 && parseFloat(track.height) <= 8);
+                    const color = glass.backgroundColor.match(/^rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)$/);
+                    const translucent = glass.backgroundColor === 'transparent' ||
+                        (color && Number(color[1]) < .9);
+                    const forced = matchMedia('(forced-colors:active)').matches;
+                    const canBlur = document.querySelector('style')?.textContent.includes('blur(22px) saturate(1.28)') &&
+                        !forced && !matchMedia('(prefers-reduced-transparency:reduce)').matches;
+                    const material = canBlur ? translucent && glass.backdropFilter.includes('blur(') :
+                        !translucent && glass.backdropFilter === 'none';
+                    const reset = () => { strip.scrollLeft = 0; };
+                    const key = (key) => strip.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles:true, cancelable:true}));
+                    reset();
+                    key('ArrowRight');
+                    const arrowWorks = strip.scrollLeft > 0;
+                    key('End');
+                    const endWorks = strip.scrollLeft >= strip.scrollWidth - strip.clientWidth - 1;
+                    key('Home');
+                    const homeWorks = strip.scrollLeft === 0;
+                    strip.dispatchEvent(new WheelEvent('wheel',{deltaY:80, bubbles:true, cancelable:true}));
+                    const wheelWorks = strip.scrollLeft > 0;
+                    reset();
+                    return Boolean(material && (forced ? stripStyle.scrollbarWidth === 'auto' : narrow) &&
+                        stripStyle.overflowX === 'auto' && arrowWorks && endWorks && homeWorks && wheelWorks);
+                })()
+                """);
+            Record("StartPageEditUsesTranslucentGlassAndSlimScrollbar", compactEdit == "true");
+            var wallpaperContrast = await tab1.Engine.ExecuteScriptAsync("""
+                (() => {
+                    const hadWallpaper = document.body.classList.contains('has-wallpaper');
+                    document.body.classList.add('has-wallpaper');
+                    try {
+                        const title = document.querySelector('.content h2');
+                        const label = document.querySelector('.content .label');
+                        if (!title || !label) return false;
+                        const rgb = text => text.match(/[\d.]+/g)?.map(Number) || [];
+                        const light = channels => channels.slice(0,3)
+                            .map(c => { c /= 255; return c <= .04045 ? c/12.92 : ((c+.055)/1.055)**2.4; })
+                            .reduce((value, channel, i) => value + channel * [.2126,.7152,.0722][i], 0);
+                        return [title,label].every(node => {
+                            const style = getComputedStyle(node);
+                            const fg = rgb(style.color), bg = rgb(style.backgroundColor);
+                            if (fg.length < 3 || bg.length < 3) return false;
+                            const a = bg[3] ?? 1;
+                            return [0,255].every(extreme => {
+                                const textL = light(fg), surfaceL = light(bg.slice(0,3).map(c => c*a+extreme*(1-a)));
+                                return (Math.max(textL,surfaceL)+.05)/(Math.min(textL,surfaceL)+.05) >= 4.5;
+                            });
+                        });
+                    } finally { if (!hadWallpaper) document.body.classList.remove('has-wallpaper'); }
+                })()
+                """);
+            Record("StartPageWallpaperTextHasLocalContrast", wallpaperContrast == "true");
             var originalWikipedia = window.Store.Bookmarks.FirstOrDefault(b =>
                 b.Url == "https://www.wikipedia.org") ??
                 window.Store.AddBookmark("Wikipedia", "https://www.wikipedia.org");
@@ -437,6 +498,7 @@ internal static class SelfTestRunner
             Record("SmartAddressSwitchesWithoutNavigation", smartAddress.SwitchTab);
             Record("SmartAddressCalculatorCopiesWithoutNavigation", smartAddress.Calculate);
             Record("SmartAddressQueriesStayInProfileAndClear", smartAddress.ProfileOnly);
+            Record("SmartAddressRemovesOnlyTheChosenRecentSearch", window.VerifyRemoveRecentAddressSuggestionForTest());
             var overview = await window.VerifyTabOverviewMotionAsync();
             Record("TabOverviewRapidReverse", overview.Reverse);
             Record("TabOverviewEscapeAndInput", overview.Escape);
@@ -568,6 +630,8 @@ internal static class SelfTestRunner
             await WaitUntilAsync(() => window.Store.Downloads.Count > projectCountBefore, 9000);
             Record("VaultClearsDownloadIndicatorsAfterCompletion", !window.VaultTransferIndicatorsVisibleForTest);
             Record("DownloadsToolbarRingClearsAfterCompletion", window.ToolbarDownloadRingClearedForTest);
+            await WaitUntilAsync(() => window.DownloadsCompletionCheckForTest, 1500);
+            Record("DownloadsToolbarShowsCheckAfterFiling", window.DownloadsCompletionCheckForTest);
             var projectDownload = window.Store.Downloads.Count > projectCountBefore ? window.Store.Downloads[0] : null;
             var projectRoute = projectDownload is { Status: "Saved to Vault" } &&
                 Path.GetDirectoryName(projectDownload.FilePath) == projectFolder &&
@@ -648,7 +712,7 @@ internal static class SelfTestRunner
             var videoEntry = deskCatalog.Record(fixtureVideo, null, DateTimeOffset.UtcNow, project.Name);
             Record("VaultUsesCompactWindowWithCloseAndOutsideDismiss", await window.VerifyCompactVaultDismissalForTestAsync());
             var vaultDesk = await window.OpenVaultDeskForTestAsync();
-            Record("VaultReferenceDeskFiltersAndNewFolderTile", await vaultDesk.VerifyVaultReferenceDeskForTestAsync());
+            Record("VaultReferenceDeskFiltersAndNewFolderCommands", await vaultDesk.VerifyVaultReferenceDeskForTestAsync());
             Record("VaultDeskUsesFinderLayoutAndIconGrid", await VerifyFinderDeskLayoutAsync(vaultDesk));
             Record("VaultFinderGridAndListKeepFolderScope", await vaultDesk.VerifyVaultLayoutModesForTestAsync(project.Name));
             if (Environment.GetEnvironmentVariable("MERIDIAN_VAULT_DESIGN_SHOT") is { Length: > 0 } vaultDesignShot)

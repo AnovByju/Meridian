@@ -4,6 +4,7 @@ using System.Text;
 using Meridian.Core.Data;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
@@ -32,6 +33,10 @@ public sealed partial class MainWindow
         if (_downloadsPopupInitialized) return;
         _downloadsPopupInitialized = true;
         DownloadsPopupSurface.SizeChanged += (_, _) => QueueDownloadsBackdrop();
+        DownloadsStatusGlyph.ActualThemeChanged += (_, _) =>
+        {
+            if (DownloadsStatusGlyph.Glyph == "\uE73E") DownloadsStatusGlyph.Foreground = DownloadCompletionAccent();
+        };
         Closed += (_, _) => StopDownloadsBackdrop();
         LoadDownloadsClearState();
         foreach (var key in Store.GetSetting(DownloadsDismissedSetting).Split(',', StringSplitOptions.RemoveEmptyEntries).Take(300))
@@ -42,6 +47,11 @@ public sealed partial class MainWindow
     private void OnVaultDownloadsOpening(object sender, object args)
     {
         _downloadsPopupOpen = true;
+        if (_downloadCompletionUnseen)
+        {
+            _downloadCompletionUnseen = false;
+            UpdateActiveVaultTransferPresentation();
+        }
         if (RootGrid.ActualWidth > 0) DownloadsPopupContent.Width = Math.Clamp(RootGrid.ActualWidth - 42, 188, 352);
         UpdateDownloadsPopupPalette();
         ObserveDownloadsBackdropSettings();
@@ -340,7 +350,27 @@ public sealed partial class MainWindow
         rowContents.Children.Add(badge);
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 1 };
         text.Children.Add(new TextBlock { Text = d.FileName, FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
-        text.Children.Add(new TextBlock { Text = row.Detail, FontSize = 11, Foreground = DownloadPopupBrush("TextFillColorSecondaryBrush"), TextTrimming = TextTrimming.CharacterEllipsis });
+        var fileExists = File.Exists(d.FilePath);
+        var completed = fileExists && d.Status == "Saved to Vault";
+        var details = new Grid { ColumnSpacing = 4 };
+        details.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        details.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        if (completed)
+        {
+            var tick = new FontIcon { Glyph = "\uE73E", FontSize = 10, Foreground = DownloadCompletionAccent() };
+            AutomationProperties.SetAccessibilityView(tick, AccessibilityView.Raw);
+            details.Children.Add(tick);
+        }
+        var detail = new TextBlock
+        {
+            Text = completed ? $"Completed · {row.Detail}" :
+                !fileExists && d.Status == "Saved to Vault" ? "File unavailable" : row.Detail,
+            FontSize = 11, Foreground = DownloadPopupBrush("TextFillColorSecondaryBrush"),
+            TextTrimming = TextTrimming.CharacterEllipsis
+        };
+        Grid.SetColumn(detail, 1);
+        details.Children.Add(detail);
+        text.Children.Add(details);
         Grid.SetColumn(text, 1);
         rowContents.Children.Add(text);
 
@@ -348,9 +378,9 @@ public sealed partial class MainWindow
         {
             Content = rowContents, Tag = d, CornerRadius = new CornerRadius(8), Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
             BorderThickness = new Thickness(0), Padding = new Thickness(2, 0, 2, 0), HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch, MinWidth = 0, IsEnabled = File.Exists(d.FilePath)
+            HorizontalContentAlignment = HorizontalAlignment.Stretch, MinWidth = 0, IsEnabled = fileExists
         };
-        AutomationProperties.SetName(open, $"Open {d.FileName}");
+        AutomationProperties.SetName(open, completed ? $"Open {d.FileName}, completed" : $"Open {d.FileName}");
         ToolTipService.SetToolTip(open, new TextBlock { Text = d.FileName, MaxWidth = 260, TextWrapping = TextWrapping.Wrap });
         ToolTipService.SetPlacement(open, Microsoft.UI.Xaml.Controls.Primitives.PlacementMode.Bottom);
         open.Click += OnOpenDownloadClick;
@@ -583,8 +613,10 @@ public sealed partial class MainWindow
             if (_downloadsPageAccent is { } accent) view.Progress.Foreground = accent;
             else view.Progress.ClearValue(Control.ForegroundProperty);
             var received = FormatReceivedBytes(transfer.Received);
-            view.Detail.Text = (transfer.Total is { } total ? $"{received} of {FormatReceivedBytes(total)}" : received) +
-                (transfer.Paused ? " · Paused" : "");
+            var status = transfer.Paused ? "Paused" : percent == 100 ? "Saving…" : "Downloading";
+            view.Detail.Text = transfer.Total is { } total
+                ? $"{status} · {received} of {FormatReceivedBytes(total)}"
+                : $"{status} · {received}";
             view.Pause.IsEnabled = transfer.Controls is not null;
             view.Cancel.IsEnabled = transfer.Controls is not null;
             view.PauseGlyph.Glyph = transfer.Paused ? "\uE768" : "\uE769";

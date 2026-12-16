@@ -186,7 +186,7 @@
                                     <TextBlock Margin="2,6,0,3" Text="{Binding SectionHeading}"
                                                Visibility="{Binding HeadingVisibility}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                AutomationProperties.AccessibilityView="Raw" />
-                                    <Grid x:Name="AddressSuggestionRow" Grid.Row="1" MinHeight="34" ColumnSpacing="9">
+                                    <Grid x:Name="AddressSuggestionRow" Grid.Row="1" MinHeight="34" ColumnSpacing="9" Background="Transparent" ContextRequested="OnAddressSuggestionContextRequested">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="*" />
@@ -255,7 +255,7 @@
             <Button x:Name="DownloadsButton" Width="34" Height="34" Padding="0" Background="Transparent" BorderThickness="0" CornerRadius="17" Visibility="Collapsed" AutomationProperties.Name="Downloads" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
                 <Grid>
                     <ProgressRing x:Name="DownloadsProgressRing" Width="26" Height="26" IsActive="False" IsIndeterminate="True" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" Visibility="Collapsed" />
-                    <FontIcon Glyph="&#xE896;" FontSize="14" />
+                    <FontIcon x:Name="DownloadsStatusGlyph" Glyph="&#xE896;" FontSize="14" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
                 </Grid>
                 <Button.Flyout>
                     <Flyout x:Name="DownloadsFlyout" Placement="BottomEdgeAlignedRight"

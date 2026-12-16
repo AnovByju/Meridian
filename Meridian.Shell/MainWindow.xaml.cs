@@ -300,8 +300,15 @@ public sealed partial class MainWindow : Window
         var sub = isDark ? "#b0b0b5" : "#55555a";
         var card = isDark ? "rgba(44,44,46,0.82)" : "rgba(255,255,255,0.84)";
         var popBg = isDark ? "rgba(38,38,40,0.92)" : "rgba(250,250,252,0.94)";
+        var editOpaque = isDark ? "#26262B" : "#FAFAFC";
+        var editFrost = isDark ? "rgba(23,24,31,.64)" : "rgba(248,250,253,.72)";
+        var editThumb = isDark ? "rgba(229,233,245,.47)" : "rgba(53,63,82,.48)";
+        var editThumbHover = isDark ? "rgba(241,245,255,.70)" : "rgba(37,48,70,.68)";
         var glassEdge = isDark ? "rgba(255,255,255,0.22)" : "rgba(255,255,255,0.72)";
-        var scrim = isDark ? "rgba(18,18,20,0.42)" : "rgba(255,255,255,0.28)";
+        // Keep almost all of the wallpaper unfiltered. Only the chrome edge needs a veil;
+        // the text below gets its own high-contrast surface rather than a page-wide dimmer.
+        var scrim = isDark ? "linear-gradient(180deg,rgba(18,18,20,.14),transparent 23%)"
+            : "linear-gradient(180deg,rgba(255,255,255,.09),transparent 23%)";
 
         var fontRegular = new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", "Fonts", "Inter_18pt-Regular.ttf")).AbsoluteUri;
         var fontBold = new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", "Fonts", "Inter_18pt-Bold.ttf")).AbsoluteUri;
@@ -326,6 +333,7 @@ public sealed partial class MainWindow : Window
         sb.Append($"body{{font-family:'Inter','Segoe UI Variable','Segoe UI',sans-serif;background:{bgColor};color:{fg};margin:0;min-height:100vh;position:relative;overflow-x:hidden;}}");
         sb.Append($"#bgLayer{{position:fixed;inset:0;background:{bgCss};z-index:0;transition:opacity 0.4s ease;}}");
         sb.Append($"#scrim{{position:fixed;inset:0;background:{scrim};opacity:{(bgEnabled ? 1 : 0)};z-index:1;pointer-events:none;transition:opacity 0.3s ease;}}");
+        AppendStartPageWallpaperContrastCss(sb, isDark);
         sb.Append(".content{position:relative;z-index:2;margin-left:12%;max-width:1000px;padding:132px 48px 96px 0;box-sizing:border-box;}");
         sb.Append(".meridian-mark{width:28px;height:28px;margin:0 0 18px 0;border-radius:50%;overflow:hidden;opacity:.88;box-shadow:0 3px 12px rgba(0,0,0,.16);}");
         sb.Append(".meridian-mark img{width:100%;height:100%;object-fit:cover;display:block;}");
@@ -364,12 +372,17 @@ public sealed partial class MainWindow : Window
         sb.Append(".favorite-dialog-actions .save{background:#0a84ff;color:#fff;}");
         sb.Append($".label{{font-size:12px;color:{sub};text-align:center;max-width:92px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;}}");
         sb.Append($".privacy{{background:{card};border-radius:16px;padding:18px 22px;max-width:720px;box-shadow:0 4px 14px rgba(0,0,0,0.08);display:flex;align-items:center;gap:14px;margin-bottom:36px;}}");
+        sb.Append($".privacy-detail{{color:{sub};}}");
         sb.Append($"#editBtn{{position:fixed;right:24px;bottom:20px;z-index:10;border:1px solid {glassEdge};border-radius:999px;padding:8px 18px;font-size:13px;font-weight:600;cursor:pointer;background:linear-gradient(145deg,rgba(255,255,255,.32),rgba(255,255,255,.06) 48%,rgba(151,192,255,.12)),{card};color:{fg};backdrop-filter:blur(24px) saturate(1.7);box-shadow:inset 0 1px 0 rgba(255,255,255,.58),0 8px 22px rgba(0,0,0,.18);transition:transform .24s cubic-bezier(.16,1,.3,1),box-shadow .24s cubic-bezier(.16,1,.3,1),border-color .24s cubic-bezier(.16,1,.3,1);}}");
         sb.Append("#editBtn:hover{background:linear-gradient(145deg,rgba(255,255,255,.42),rgba(255,255,255,.08)),rgba(128,128,128,0.28);transform:translateY(-1px) scale(1.025);}");
         sb.Append("#editBtn:active{transform:scale(.97);}");
         sb.Append("#editBtn:focus-visible{outline:2px solid #0a84ff;outline-offset:2px;}");
         sb.Append("#editBtn.active{background:linear-gradient(145deg,rgba(255,255,255,.32),rgba(255,255,255,.06)),rgba(10,132,255,.82);color:#fff;}");
-        sb.Append($"#editPopover{{position:fixed;right:24px;bottom:64px;z-index:11;box-sizing:border-box;width:min(264px,calc(100vw - 48px));max-height:calc(100vh - 76px);overflow:auto;background:{popBg};color:{fg};border:1px solid {glassEdge};border-radius:24px;padding:9px;backdrop-filter:blur(30px) saturate(1.4);box-shadow:0 10px 30px rgba(0,0,0,.22);opacity:0;transform-origin:right bottom;transform:translateY(6px) scale(.98);pointer-events:none;transition:opacity .18s ease,transform .18s ease;}}");
+        sb.Append($"#editPopover{{position:fixed;right:24px;bottom:64px;z-index:11;box-sizing:border-box;width:min(264px,calc(100vw - 48px));max-height:calc(100vh - 76px);overflow:auto;background:{editOpaque};--edit-thumb:{editThumb};--edit-thumb-hover:{editThumbHover};color:{fg};border:1px solid {glassEdge};border-radius:24px;padding:9px;box-shadow:0 10px 30px rgba(0,0,0,.22);opacity:0;transform-origin:right bottom;transform:translateY(6px) scale(.98);pointer-events:none;transition:opacity .18s ease,transform .18s ease;}}");
+        // The fallback is fully solid unless a compositor is available and Windows permits effects.
+        if (OpticalGlassAllowed())
+            sb.Append($"@supports (backdrop-filter:blur(1px)){{#editPopover{{background:{editFrost};backdrop-filter:blur(22px) saturate(1.28);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 12px 30px rgba(0,0,0,.24);}}}}");
+        sb.Append($"@media(prefers-reduced-transparency:reduce){{#editPopover{{background:{editOpaque};backdrop-filter:none;}}}}");
         sb.Append("#editPopover.open{opacity:1;transform:translateY(0) scale(1);pointer-events:auto;}");
         sb.Append("#editPopover[aria-hidden='true']{visibility:hidden;}");
         sb.Append(".pop-title{font-size:12px;font-weight:600;opacity:.75;margin:4px 5px 5px;}");
@@ -387,12 +400,16 @@ public sealed partial class MainWindow : Window
         sb.Append(".move-actions{display:flex;gap:2px;margin-left:auto;opacity:0;}.sec-row:hover .move-actions,.sec-row:focus-within .move-actions{opacity:1;}");
         sb.Append(".move-actions button{border:0;border-radius:6px;padding:2px 6px;color:inherit;background:rgba(128,128,128,0.14);cursor:pointer;}");
         sb.Append(".move-actions button:hover{background:rgba(128,128,128,0.28);}");
-        sb.Append(".bg-row{display:flex;gap:8px;overflow-x:auto;padding:6px 0;}");
+        sb.Append(".bg-row{display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;padding:6px 2px 8px;scroll-padding-inline:2px;scrollbar-width:thin;scrollbar-color:var(--edit-thumb) transparent;}");
+        sb.Append(".bg-row:hover,.bg-row:focus-within{scrollbar-color:var(--edit-thumb-hover) transparent;}");
+        sb.Append(".bg-row:focus-visible,.bg-thumb:focus-visible{outline:2px solid #0a84ff;outline-offset:-2px;}");
+        sb.Append("@supports not (scrollbar-width:thin){.bg-row::-webkit-scrollbar{height:5px;}.bg-row::-webkit-scrollbar-track{background:transparent;}.bg-row::-webkit-scrollbar-thumb{background:var(--edit-thumb);border-radius:999px;}.bg-row:hover::-webkit-scrollbar-thumb,.bg-row:focus-within::-webkit-scrollbar-thumb{background:var(--edit-thumb-hover);}}");
+        sb.Append("@media(forced-colors:active){#editPopover{background:Canvas;color:CanvasText;border-color:CanvasText;backdrop-filter:none;box-shadow:none;}.bg-row,.bg-row:hover,.bg-row:focus-within{scrollbar-color:auto;scrollbar-width:auto;}.bg-row:focus-visible,.bg-thumb:focus-visible{outline-color:Highlight;}}");
         sb.Append(".bg-thumb{width:102px;height:60px;border-radius:8px;flex:0 0 auto;cursor:pointer;border:2px solid transparent;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;background:rgba(128,128,128,0.18);font-size:18px;}");
         sb.Append(".bg-thumb.active{border-color:#0a84ff;}");
         sb.Append("@media (hover:hover) and (pointer:fine) and (forced-colors:none){");
         sb.Append("body button[data-pointer-spot]:enabled:hover:not(:active), #editBtn[data-pointer-spot]:enabled:hover:not(:active), .favorite-context-menu button[data-pointer-spot]:enabled:hover:not(:active), .move-actions button[data-pointer-spot]:enabled:hover:not(:active){background-image:radial-gradient(circle 33px at var(--spot-x) var(--spot-y),rgba(255,255,255,.07),rgba(255,255,255,.028) 50%,transparent);}}");
-        sb.Append("</style></head><body>");
+        sb.Append(bgEnabled ? "</style></head><body class='has-wallpaper'>" : "</style></head><body>");
         sb.Append("<div id='bgLayer'></div><div id='scrim'></div><div class='content'>");
         sb.Append($"<div class='meridian-mark' aria-label='Meridian'><img src='{logoUri}' alt='' /></div>");
 
@@ -499,7 +516,7 @@ public sealed partial class MainWindow : Window
             sb.Append($"<div class='sec-row' draggable='true' data-id='{sec.Id}'><input type='checkbox' {chk} aria-label='Show {title}' /><span class='sec-icon' aria-hidden='true'>{icon}</span><span>{title}</span><span class='move-actions'><button type='button' data-move='-1' aria-label='Move {title} up'>↑</button><button type='button' data-move='1' aria-label='Move {title} down'>↓</button></span></div>");
         }
         sb.Append("</div><div class='bg-option'><label><input id='backgroundToggle' type='checkbox' " + (bgEnabled ? "checked" : "") + " /> Background Image</label></div>");
-        sb.Append("<div class='bg-row'><div id='pickBg' class='bg-thumb' role='button' tabindex='0' aria-label='Choose custom background'>+</div>");
+        sb.Append("<div id='wallpaperScroller' class='bg-row' role='region' tabindex='0' aria-label='Wallpaper choices'><div id='pickBg' class='bg-thumb' role='button' tabindex='0' aria-label='Choose custom background'>+</div>");
         foreach (var id in new[] { "tahoe-dunes", "coastal-mist", "alpine-glow", "nordic-slate", "forest-canopy", "aurora-arc" })
         {
             var cls = bgEnabled && activeBgId == id ? "bg-thumb active" : "bg-thumb";
@@ -518,6 +535,45 @@ public sealed partial class MainWindow : Window
         return sb.ToString();
     }
 
+    private static void AppendStartPageWallpaperContrastCss(StringBuilder sb, bool isDark)
+    {
+        var surface = isDark ? "rgba(19,22,29,.78)" : "rgba(252,253,255,.86)";
+        var hover = isDark ? "rgba(37,43,55,.94)" : "rgba(255,255,255,.95)";
+        var solid = isDark ? "#191D27" : "#FDFDFF";
+        var ink = isDark ? "#F7F8FC" : "#182033";
+        var detail = isDark ? "#DFE6F2" : "#414C64";
+        var edge = isDark ? "rgba(230,240,255,.19)" : "rgba(40,65,105,.18)";
+        sb.Append($".has-wallpaper .content{{--wallpaper-text-surface:{surface};--wallpaper-text-hover:{hover};--wallpaper-text-solid:{solid};--wallpaper-text-ink:{ink};--wallpaper-text-detail:{detail};--wallpaper-text-edge:{edge};}}");
+        sb.Append("""
+            .has-wallpaper .content h2,.has-wallpaper .content .label,
+            .has-wallpaper .content .privacy,.has-wallpaper .content .suggestion-card,
+            .has-wallpaper .content .recently-closed-pill{
+                color:var(--wallpaper-text-ink);background:var(--wallpaper-text-surface);
+                box-shadow:inset 0 0 0 1px var(--wallpaper-text-edge),0 3px 9px #0002;
+            }
+            .has-wallpaper .content h2{width:fit-content;max-width:100%;box-sizing:border-box;padding:5px 10px;border-radius:10px;}
+            .has-wallpaper .content .label{box-sizing:border-box;padding:3px 7px;border-radius:8px;font-weight:600;}
+            .has-wallpaper .content .suggestion-site,.has-wallpaper .content .privacy .privacy-detail{color:var(--wallpaper-text-detail);}
+            .has-wallpaper .content .suggestion-card:hover,.has-wallpaper .content .suggestion-card:focus-visible,
+            .has-wallpaper .content .recently-closed-pill:hover,.has-wallpaper .content .recently-closed-pill:focus-visible,
+            .has-wallpaper .content .favorite-link:hover .label,.has-wallpaper .content .favorite-link:focus-visible .label{
+                background:var(--wallpaper-text-hover);
+            }
+            @media(prefers-reduced-transparency:reduce), (prefers-contrast:more){
+                .has-wallpaper .content{--wallpaper-text-surface:var(--wallpaper-text-solid);--wallpaper-text-hover:var(--wallpaper-text-solid);}
+            }
+            @media(prefers-reduced-motion:reduce){
+                #bgLayer,#scrim,.has-wallpaper .content .suggestion-card,.has-wallpaper .content .recently-closed-pill{transition:none;}
+            }
+            @media(forced-colors:active){
+                #bgLayer,#scrim{display:none;}
+                .has-wallpaper .content h2,.has-wallpaper .content .label,.has-wallpaper .content .privacy,
+                .has-wallpaper .content .suggestion-card,.has-wallpaper .content .recently-closed-pill{
+                    background:Canvas;color:CanvasText;box-shadow:none;
+                }
+            }
+            """);
+    }
     private static string BuildEditorScript() => """
         <script>
         (() => {
@@ -810,6 +866,32 @@ public sealed partial class MainWindow : Window
               post({ type: "reopenClosed", uri: anchor.dataset.reopenUri });
             })
           );
+          const wallpaperScroller = document.getElementById("wallpaperScroller");
+          wallpaperScroller.addEventListener("wheel", event => {
+            // Keep native sideways trackpad and Shift+wheel scrolling. Let the containing
+            // popover scroll vertically when the wallpaper row reaches its end.
+            if (event.ctrlKey || event.shiftKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+            const maximum = wallpaperScroller.scrollWidth - wallpaperScroller.clientWidth;
+            const before = wallpaperScroller.scrollLeft;
+            if (maximum <= 0 || (event.deltaY < 0 && before <= 0) ||
+                (event.deltaY > 0 && before >= maximum - 1)) return;
+            const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? wallpaperScroller.clientWidth : 1;
+            wallpaperScroller.scrollLeft = Math.max(0, Math.min(maximum, before + event.deltaY * unit));
+            event.preventDefault();
+          }, { passive: false });
+          wallpaperScroller.addEventListener("keydown", event => {
+            if (event.target !== wallpaperScroller || event.altKey || event.ctrlKey || event.metaKey) return;
+            let next = wallpaperScroller.scrollLeft;
+            switch (event.key) {
+              case "ArrowLeft": next -= 110; break;
+              case "ArrowRight": next += 110; break;
+              case "Home": next = 0; break;
+              case "End": next = wallpaperScroller.scrollWidth; break;
+              default: return;
+            }
+            wallpaperScroller.scrollLeft = next;
+            event.preventDefault();
+          });
           const setOpen = open => {
             popover.classList.toggle("open", open);
             popover.setAttribute("aria-hidden", String(!open));
@@ -859,6 +941,7 @@ public sealed partial class MainWindow : Window
             post({ type: "reorderSection", id, index });
           };
           const applyBackground = () => {
+            document.body.classList.toggle("has-wallpaper", state.backgroundEnabled);
             backgroundToggle.checked = state.backgroundEnabled;
             scrimLayer.style.opacity = state.backgroundEnabled ? "1" : "0";
             document.querySelectorAll(".bg-thumb[data-bg-id]").forEach(thumb =>

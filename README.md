@@ -4,7 +4,7 @@ Meridian is a Windows browser built with WinUI 3, .NET 8, and WebView2.
 
 ## Everyday use
 
-- **Downloads:** Click **Downloads** in the toolbar to see recent downloads grouped by date or use search to find an entry. In-progress downloads show a blue progress bar and toolbar ring, received bytes, and pause, resume, and cancel controls. Downloads and Vault use the bundled Meridian file icons. **Clear** hides completed entries without deleting files or canceling active downloads. **Undo** stays available until used and restores those entries. To open Vault, click **Downloads** in the sidebar. The Finder-style Desk opens as a compact panel with Grid and List views, file-type filters, and folder shortcuts. Close it with the red button, Escape, or by clicking outside it. While Vault is open, the address bar searches your local Vault files.
+- **Downloads:** Click **Downloads** in the toolbar to see recent downloads grouped by date or use search to find an entry. In-progress downloads show a blue progress bar and toolbar ring, received bytes, and pause, resume, and cancel controls. A checkmark signals a completed download until you open Downloads. Downloads and Vault use the bundled Meridian file icons. **Clear** hides completed entries without deleting files or canceling active downloads. **Undo** stays available until used and restores those entries. To open Vault, click **Downloads** in the sidebar. The Finder-style Desk opens as a compact panel with Grid and List views, file-type filters, and folder shortcuts. Close it with the red button, Escape, or by clicking outside it. Right-click the empty Desk area or use its actions menu to create a folder, or press **Ctrl+Shift+N** while the Desk has focus. While Vault is open, the address bar searches your local Vault files.
 - **Right-click menus:** Meridian uses light frosted glass in light mode and dark smoke in dark mode, with system colors in high-contrast mode.
 - **All Tabs:** Click a tab preview or press Enter on a selected preview to switch to that tab with the same smooth fade as the toolbar and pinch gesture. Ctrl-click toggles individual tabs, Shift-click selects a range, and right-click offers **Close Selected Tabs**.
 - **Full-screen video:** In supported full-screen video players, Meridian hides the pointer after a brief idle period. Move the pointer, pause playback, or exit full screen to bring it back. This does not change Windows cursor settings.
@@ -27,3 +27,5 @@ node tools/reader_test.js
 ```
 
 The reader test requires `jsdom` (`npm i jsdom`).
+
+In the address bar, right-click a recent search and choose **Remove suggestion** to remove that one search from the local suggestion list.

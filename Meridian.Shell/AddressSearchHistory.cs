@@ -31,6 +31,17 @@ internal sealed class AddressSearchHistory(string profileRoot, bool safeMode)
         }
     }
 
+    internal bool Remove(string query)
+    {
+        if (safeMode || !IsValid(query)) return false;
+        lock (Gate)
+        {
+            if (Entries.RemoveAll(entry => entry.Query.Equals(query, StringComparison.OrdinalIgnoreCase)) == 0)
+                return false;
+            Save();
+            return true;
+        }
+    }
     internal void Clear(TimeSpan? maxAge)
     {
         if (safeMode) return;

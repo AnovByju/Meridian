@@ -146,6 +146,59 @@ public sealed partial class MainWindow
             source.IsSuggestionListOpen = false;
     }
 
+    private void OnAddressSuggestionContextRequested(UIElement sender, Microsoft.UI.Xaml.Input.ContextRequestedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: AddressSuggestion { Kind: AddressKind.RecentSearch } suggestion })
+            return;
+
+        var menu = new MenuFlyout
+        {
+            MenuFlyoutPresenterStyle = (Style)Application.Current.Resources["MeridianContextMenuPresenterStyle"]
+        };
+        var remove = new MenuFlyoutItem { Text = "Remove suggestion", Icon = new SymbolIcon(Symbol.Remove) };
+        remove.Click += (_, _) => RemoveRecentAddressSuggestion(suggestion);
+        menu.Items.Add(remove);
+        e.Handled = true;
+        // Anchor to the address bar, which survives if the suggestion popup loses focus.
+        if (e.TryGetPosition(AddressBar, out var point))
+            menu.ShowAt(AddressBar, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions { Position = point });
+        else
+            menu.ShowAt(AddressBar);
+    }
+
+    private bool RemoveRecentAddressSuggestion(AddressSuggestion item)
+    {
+        if (item.Kind != AddressKind.RecentSearch || !Store.RecentSearches.Remove(item.Value)) return false;
+        if (AddressBar.IsSuggestionListOpen || _isAddressEditing)
+            PublishAddressResults(AddressBar, GetAddressSuggestions(AddressBar.Text));
+        return true;
+    }
+
+    internal bool VerifyRemoveRecentAddressSuggestionForTest()
+    {
+        const string prefix = "Meridian remove suggestion fixture";
+        var first = prefix + " first";
+        var second = prefix + " second";
+        Store.RecentSearches.Record(first);
+        Store.RecentSearches.Record(second);
+        var before = GetAddressSuggestions(prefix);
+        try
+        {
+            var target = before.FirstOrDefault(item => item.Kind == AddressKind.RecentSearch && item.Value == first);
+            if (target is null || !RemoveRecentAddressSuggestion(target)) return false;
+            var after = GetAddressSuggestions(prefix);
+            var reopened = new AddressSearchHistory(Store.RootDir, safeMode: false).Match(prefix);
+            return after.Any(item => item.Kind == AddressKind.RecentSearch && item.Value == second) &&
+                !after.Any(item => item.Kind == AddressKind.RecentSearch && item.Value == first) &&
+                reopened.SequenceEqual(new[] { second }) &&
+                !RemoveRecentAddressSuggestion(target with { Kind = AddressKind.History });
+        }
+        finally
+        {
+            Store.RecentSearches.Remove(first);
+            Store.RecentSearches.Remove(second);
+        }
+    }
     private async Task SubmitSmartAddressAsync(string input, AddressSuggestion? suggestion, Action<string>? copyForTest = null)
     {
         AddressBar.IsSuggestionListOpen = false;

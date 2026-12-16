@@ -147,6 +147,8 @@ public sealed partial class MainWindow
 
     private void ReportVaultDownload(string fileName, string filePath, string status)
     {
+        if (status == "Saved to Vault" && !_downloadsPopupOpen)
+            _downloadCompletionUnseen = true;
         Store.Downloads.Insert(0, new DownloadItem(fileName, filePath, "") { Status = status });
         UpdateDownloadsIndicator();
         if (status == "Saved to Vault")

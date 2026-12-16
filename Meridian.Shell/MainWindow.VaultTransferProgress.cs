@@ -13,6 +13,7 @@ public sealed partial class MainWindow
     private readonly SortedDictionary<long, VaultTransferProgress> _vaultTransferProgress = new();
     private long _vaultTransferProgressSequence;
     private int _vaultTransferProgressPosted;
+    private bool _downloadCompletionUnseen;
 
     private void SetVaultTransferProgressActive(long id, string fileName, bool active)
     {
@@ -99,11 +100,25 @@ public sealed partial class MainWindow
         DownloadsProgressRing.Value = percent ?? 0;
         DownloadsProgressRing.IsActive = visible;
         DownloadsProgressRing.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-        var status = transfer?.Paused == true ? "Paused" : "Downloading";
+        var status = transfer?.Paused == true ? "Paused" : percent == 100 ? "Saving" : "Downloading";
         var amount = percent is { } p ? $", {(p / 100d).ToString("P0", CultureInfo.CurrentCulture)}" : "";
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(DownloadsButton,
-            transfer is null ? "Downloads" : $"Downloads, {status}: {transfer.FileName}{amount}");
+            transfer is not null ? $"Downloads, {status}: {transfer.FileName}{amount}" :
+                _downloadCompletionUnseen ? "Downloads, download completed" : "Downloads");
+        var completed = transfer is null && _downloadCompletionUnseen;
+        DownloadsStatusGlyph.Glyph = completed ? "\uE73E" : "\uE896";
+        if (completed) DownloadsStatusGlyph.Foreground = DownloadCompletionAccent();
+        else DownloadsStatusGlyph.ClearValue(Microsoft.UI.Xaml.Controls.IconElement.ForegroundProperty);
     }
+
+    private Microsoft.UI.Xaml.Media.Brush DownloadCompletionAccent() =>
+        _isHighContrast ? DownloadPopupBrush("SystemControlForegroundBaseHighBrush") :
+            RootGrid.ActualTheme == ElementTheme.Dark ? DownloadCompletedDark : DownloadCompletedLight;
+
+    private static readonly Microsoft.UI.Xaml.Media.SolidColorBrush DownloadCompletedLight =
+        new(Windows.UI.Color.FromArgb(255, 22, 103, 58));
+    private static readonly Microsoft.UI.Xaml.Media.SolidColorBrush DownloadCompletedDark =
+        new(Windows.UI.Color.FromArgb(255, 148, 233, 173));
 
     private Microsoft.UI.Xaml.Media.Brush DownloadProgressAccent() =>
         _isHighContrast
@@ -138,4 +153,8 @@ public sealed partial class MainWindow
         SidebarDownloadFileName.Text.Equals(fileName, StringComparison.Ordinal) &&
         SidebarDownloadProgressBar.Visibility == Visibility.Visible &&
         SidebarDownloadProgressBar.Value == percent;
+
+    internal bool DownloadsCompletionCheckForTest =>
+        DownloadsStatusGlyph.Glyph == "\uE73E" && ToolbarDownloadRingClearedForTest &&
+        Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(DownloadsButton) == "Downloads, download completed";
 }
