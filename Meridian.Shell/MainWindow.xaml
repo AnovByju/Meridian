@@ -308,18 +308,6 @@
                                         Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
                                         AutomationProperties.Name="Clear downloads list" ToolTipService.ToolTip="Clear this list without deleting files" />
                             </Grid>
-                            <Border HorizontalAlignment="Left" CornerRadius="13" Padding="2" Margin="3,1,0,1"
-                                    Background="{ThemeResource ControlFillColorSecondaryBrush}"
-                                    BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
-                                <StackPanel Orientation="Horizontal" Spacing="1">
-                                    <Button x:Name="DownloadsRecentModeButton" Content="Downloads" Click="OnDownloadsRecentMode"
-                                            FontSize="12" Height="24" MinHeight="0" CornerRadius="10" Padding="9,0"
-                                            Background="Transparent" BorderThickness="0" />
-                                    <Button x:Name="DownloadsHistoryModeButton" Content="History" Click="OnDownloadsHistoryMode"
-                                            FontSize="12" Height="24" MinHeight="0" CornerRadius="10" Padding="9,0"
-                                            Background="Transparent" BorderThickness="0" />
-                                </StackPanel>
-                            </Border>
                             <TextBlock x:Name="DownloadsEmptyText" Text="No downloads yet." Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                        FontSize="12" Margin="5,5,5,8" Visibility="Collapsed" />
                             <ScrollViewer x:Name="DownloadsList" MaxHeight="286" VerticalScrollMode="Enabled" VerticalScrollBarVisibility="Auto"

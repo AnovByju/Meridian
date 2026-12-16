@@ -2318,7 +2318,7 @@ public sealed partial class MainWindow : Window
 
     private void OnClearDownloadsClick(object sender, RoutedEventArgs e)
     {
-        ClearDownloadsPopup();
+        ToggleClearDownloadsPopup();
     }
 
     private void UpdateDownloadsIndicator()

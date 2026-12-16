@@ -29,7 +29,7 @@
                         <GradientStop Offset="0" Color="#1887BDFF" /><GradientStop Offset="1" Color="#060A84FF" />
                     </LinearGradientBrush>
                     <AcrylicBrush x:Key="MeridianMenuGlass" TintColor="#323943" TintOpacity="0.58" TintLuminosityOpacity="0.92" FallbackColor="#292F39" />
-                    <AcrylicBrush x:Key="MeridianContextGlass" TintColor="#263442" TintOpacity="0.28" TintLuminosityOpacity="0.82" FallbackColor="#26313F" />
+                    <AcrylicBrush x:Key="MeridianContextGlass" TintColor="#273747" TintOpacity="0.22" TintLuminosityOpacity="0.66" FallbackColor="#26313F" />
                     <SolidColorBrush x:Key="MeridianContextRim" Color="#60C6DAF1" />
                     <AcrylicBrush x:Key="MeridianDownloadsSurface" TintColor="#242529" TintOpacity="0.72" TintLuminosityOpacity="0.90" FallbackColor="#25262A" />
                     <SolidColorBrush x:Key="MeridianDownloadsRim" Color="#526D717A" />
@@ -66,7 +66,7 @@
                         <GradientStop Offset="0" Color="#150A84FF" /><GradientStop Offset="1" Color="#041B7EFA" />
                     </LinearGradientBrush>
                     <AcrylicBrush x:Key="MeridianMenuGlass" TintColor="#F4F7FA" TintOpacity="0.68" TintLuminosityOpacity="0.94" FallbackColor="#F4F6FA" />
-                    <AcrylicBrush x:Key="MeridianContextGlass" TintColor="#F7FAFD" TintOpacity="0.29" TintLuminosityOpacity="0.86" FallbackColor="#F2F6FA" />
+                    <AcrylicBrush x:Key="MeridianContextGlass" TintColor="#F7FAFD" TintOpacity="0.23" TintLuminosityOpacity="0.73" FallbackColor="#F2F6FA" />
                     <SolidColorBrush x:Key="MeridianContextRim" Color="#B9FFFFFF" />
                     <AcrylicBrush x:Key="MeridianDownloadsSurface" TintColor="#F8F9FB" TintOpacity="0.68" TintLuminosityOpacity="0.91" FallbackColor="#F7F8FA" />
                     <SolidColorBrush x:Key="MeridianDownloadsRim" Color="#6D9AABC1" />
@@ -161,11 +161,15 @@
                  opaque fallback when Windows disables transparency or the backdrop is unavailable. -->
             <Style x:Key="MeridianContextMenuPresenterStyle" TargetType="MenuFlyoutPresenter"
                    BasedOn="{StaticResource DefaultMenuFlyoutPresenterStyle}">
+                <!-- The WinUI base style already supplies a system backdrop. Do not stack two materials. -->
+                <Setter Property="SystemBackdrop" Value="{x:Null}" />
                 <Setter Property="Background" Value="{ThemeResource MeridianContextGlass}" />
-                <Setter Property="CornerRadius" Value="15" />
+                <Setter Property="CornerRadius" Value="12" />
                 <Setter Property="BorderThickness" Value="1" />
                 <Setter Property="BorderBrush" Value="{ThemeResource MeridianContextRim}" />
-                <Setter Property="Padding" Value="5" />
+                <Setter Property="Padding" Value="3" />
+                <Setter Property="MinWidth" Value="168" />
+                <Setter Property="MaxHeight" Value="430" />
             </Style>
             <CornerRadius x:Key="ToolbarButtonCornerRadius">6</CornerRadius>
             <CornerRadius x:Key="TabPillCornerRadius">8</CornerRadius>

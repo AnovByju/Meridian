@@ -128,6 +128,7 @@ public sealed partial class WebView2TabEngine
             if (kind == CoreWebView2ContextMenuItemKind.Submenu)
             {
                 var submenu = new MenuFlyoutSubItem { Text = label, IsEnabled = item.IsEnabled };
+                CompactPageMenuRow(submenu);
                 if (accessKey is not null) submenu.AccessKey = accessKey;
                 if (!TryBuildWebMenu(item.Children, submenu.Items, select, depth + 1, ref remaining))
                     return false;
@@ -145,6 +146,7 @@ public sealed partial class WebView2TabEngine
                 },
                 _ => new MenuFlyoutItem()
             };
+            CompactPageMenuRow(row);
             row.Text = label;
             row.IsEnabled = item.IsEnabled;
             if (accessKey is not null) row.AccessKey = accessKey;
@@ -157,6 +159,19 @@ public sealed partial class WebView2TabEngine
         return true;
     }
 
+    private static void CompactPageMenuRow(MenuFlyoutItemBase row)
+    {
+        // Keep the native item template, focus visuals and UI Automation contract.
+        // The larger system density remains available in contrast themes.
+        try
+        {
+            if (new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast) return;
+        }
+        catch { return; }
+
+        row.Padding = new Thickness(9, 3, 9, 3);
+        row.MinHeight = 30;
+    }
     internal static (string Label, string? AccessKey) ReadWebMenuLabel(string text)
     {
         var label = new StringBuilder(text.Length);

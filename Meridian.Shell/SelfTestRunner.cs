@@ -820,7 +820,7 @@ internal static class SelfTestRunner
             Record("FileIconPackRendersInBothThemes", downloadPopup.Icons);
             Record("DownloadsPopupSearchAndClearUseGlassInBothThemes", downloadPopup.GlassHeader);
             Record("DownloadsPopupSearchAndClearStayCompactAndAligned", downloadPopup.CompactHeader);
-            Record("DownloadsAndHistoryClearOnlyTheCurrentList", downloadPopup.ScopedClear);
+            Record("DownloadsClearCanBeUndoneAfterReopening", downloadPopup.PersistentUndo);
             if (downloadTab.Engine is Engine.WebView2TabEngine imageEngine)
             {
                 const string imageName = "meridian-inline-image.png";

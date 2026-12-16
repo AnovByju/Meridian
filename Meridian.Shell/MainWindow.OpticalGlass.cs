@@ -200,7 +200,14 @@ public sealed partial class MainWindow
                 Math.Abs(panel.ActualWidth - pw) < 2 && Math.Abs(panel.ActualHeight - ph) < 2)
             {
                 if (ReferenceEquals(panel, SidebarPanel)) PresentSidebarOpticalFrame(image);
-                else panel.Background = new ImageBrush { ImageSource = image, Stretch = Stretch.Fill };
+                else panel.Background = new ImageBrush
+                {
+                    ImageSource = image,
+                    Stretch = Stretch.Fill,
+                    // Let a thin layer of the live page show through the frosted capture
+                    // on Downloads only. Other surfaces retain their existing material.
+                    Opacity = downloadsTone.HasValue ? .94 : 1
+                };
             }
         }
         catch (Exception ex)
@@ -236,10 +243,12 @@ public sealed partial class MainWindow
                     sum += weights[kx + 2] * weights[ky + 2] * (int)Sample(px, py, c);
                 }
                 var page = sum / 256.0;
-                var wash = dark ? .42 : .40;
+                var wash = dark ? .60 : .64;
+                var upper = Math.Max(0, 1 - (y + .5) / h / .26);
+                var cornerLight = upper * upper * (1 - (x + .5) / w);
                 // Cap the brightest dark swirls and the darkest light swirls for text contrast.
-                var color = tint[c] + (page - tint[c]) * wash;
-                pixels[index + c] = (byte)Math.Clamp(color, dark ? 22 : 171, dark ? 100 : 254);
+                var color = tint[c] + (page - tint[c]) * wash + (dark ? 11 : 15) * cornerLight;
+                pixels[index + c] = (byte)Math.Clamp(color, dark ? 20 : 191, dark ? 84 : 254);
             }
             pixels[index + 3] = 255;
         }
