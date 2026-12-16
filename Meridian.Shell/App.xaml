@@ -29,6 +29,7 @@
                         <GradientStop Offset="0" Color="#1887BDFF" /><GradientStop Offset="1" Color="#060A84FF" />
                     </LinearGradientBrush>
                     <AcrylicBrush x:Key="MeridianContextGlass" TintColor="#353638" TintOpacity="0.28" TintLuminosityOpacity="0.73" FallbackColor="#2C2D2F" />
+                    <local:PopupGaussianBrush x:Key="MeridianContextGaussian" FallbackColor="#2C2D2F" />
                     <LinearGradientBrush x:Key="MeridianContextRim" StartPoint="0,0" EndPoint="1,1">
                         <GradientStop Offset="0" Color="#AEDFE0E3" />
                         <GradientStop Offset="0.46" Color="#558F9195" />
@@ -64,6 +65,7 @@
                         <GradientStop Offset="0" Color="#150A84FF" /><GradientStop Offset="1" Color="#041B7EFA" />
                     </LinearGradientBrush>
                     <AcrylicBrush x:Key="MeridianContextGlass" TintColor="#F8F8F8" TintOpacity="0.27" TintLuminosityOpacity="0.76" FallbackColor="#F4F4F5" />
+                    <local:PopupGaussianBrush x:Key="MeridianContextGaussian" FallbackColor="#F4F4F5" />
                     <LinearGradientBrush x:Key="MeridianContextRim" StartPoint="0,0" EndPoint="1,1">
                         <GradientStop Offset="0" Color="#F2FFFFFF" />
                         <GradientStop Offset="0.46" Color="#98C8C9CC" />
@@ -95,6 +97,7 @@
                     <SolidColorBrush x:Key="MeridianSelectionRim" Color="{ThemeResource SystemColorHighlightColor}" />
                     <SolidColorBrush x:Key="MeridianSelectionWash" Color="Transparent" />
                     <SolidColorBrush x:Key="MeridianContextGlass" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="MeridianContextGaussian" Color="{ThemeResource SystemColorWindowColor}" />
                     <SolidColorBrush x:Key="MeridianContextRim" Color="{ThemeResource SystemColorWindowTextColor}" />
                     <SolidColorBrush x:Key="MeridianDownloadsSurface" Color="{ThemeResource SystemColorWindowColor}" />
                     <SolidColorBrush x:Key="MeridianDownloadsRim" Color="{ThemeResource SystemColorWindowTextColor}" />
@@ -158,7 +161,7 @@
                    BasedOn="{StaticResource DefaultMenuFlyoutPresenterStyle}">
                 <!-- The WinUI base style already supplies a system backdrop. Do not stack two materials. -->
                 <Setter Property="SystemBackdrop" Value="{x:Null}" />
-                <Setter Property="Background" Value="{ThemeResource MeridianContextGlass}" />
+                <Setter Property="Background" Value="{ThemeResource MeridianContextGaussian}" />
                 <Setter Property="CornerRadius" Value="12" />
                 <Setter Property="BorderThickness" Value="1" />
                 <Setter Property="BorderBrush" Value="{ThemeResource MeridianContextRim}" />

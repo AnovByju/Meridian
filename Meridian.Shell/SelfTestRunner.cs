@@ -1291,6 +1291,7 @@ internal static class SelfTestRunner
             Record("AddressDropdownFollowsDarkAppearance", addressGlass.Dark);
             Record("AddressDropdownGlassStaysBelowAddressField", addressGlass.Position);
             Record("AddressDropdownStaysAnchoredWhileTyping", addressGlass.RowsStable);
+            Record("ContextMenuGaussianBrushConnectsInBothThemes", await window.VerifySharedPopupGaussianForTestAsync());
             Record("AddressDropdownFrostAndOpaqueFallback", MainWindow.VerifyAddressFrostAlphaForTest());
             Record("AddressDropdownExpandsSymmetricallyWithoutOverflowing", MainWindow.AddressMenuWidth(430, 1200) == 462 &&
                 MainWindow.AddressMenuWidth(760, 1200) == 792 && MainWindow.AddressMenuWidth(420, 430) == 414 && MainWindow.AddressMenuWidth(300, 430, 160) == 304);

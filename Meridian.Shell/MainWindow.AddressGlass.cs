@@ -75,7 +75,7 @@ public sealed partial class MainWindow
         }
         // Synchronous translucent tint over the live backdrop. No backdrop
         // initialization or image swap can expose a black frame during reveal.
-        panel.Background = CreateAddressFirstPaint(dark, OpticalGlassAllowed());
+        panel.Background = new PopupGaussianBrush { FallbackColor = dark ? Color.FromArgb(255, 44, 45, 47) : Color.FromArgb(255, 244, 244, 245) };
         var rim = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 1) };
         rim.GradientStops.Add(new GradientStop { Offset = 0, Color = Color.FromArgb(dark ? (byte)131 : (byte)222, 255, 255, 255) });
         rim.GradientStops.Add(new GradientStop { Offset = .48, Color = Color.FromArgb(dark ? (byte)65 : (byte)111, 185, 185, 185) });

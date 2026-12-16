@@ -102,7 +102,7 @@ public sealed partial class MainWindow
                 for (var i = 0; i < 40; i++)
                 {
                     ObserveOpticalPopup();
-                    if (_opticalPopup?.Child is Border { Background: LinearGradientBrush } && AddressMenuIsAligned) return (sidebar, true, false);
+                    if (_opticalPopup?.Child is Border { Background: PopupGaussianBrush { IsGaussianActive: true } } && AddressMenuIsAligned) return (sidebar, true, false);
                     await Task.Delay(60);
                 }
                 return (sidebar, false, false);
