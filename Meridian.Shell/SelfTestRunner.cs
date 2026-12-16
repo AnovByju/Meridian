@@ -404,10 +404,13 @@ internal static class SelfTestRunner
             Record("NewTabMenuReopensRecentlyClosed", recovery.Recent);
             Record("PrivateTabMenuAndShortcutRegistered", window.VerifyPrivateTabEntryForTest());
             Record("ProfileMenuOffersPrivateWindow", window.ProfileMenuOffersPrivateWindowForTest);
+            Record("PrivateAddressUsesDuckDuckGoAndLeavesDirectUrlsAlone",
+                PrivateBrowsingWindow.ResolvePrivateAddress("Meridian private fixture").Host == "duckduckgo.com" &&
+                PrivateBrowsingWindow.ResolvePrivateAddress("https://example.test/a").AbsoluteUri == "https://example.test/a");
             Record("BackHistorySelectsActualEntry", recovery.Back);
             Record("ForwardHistorySelectsActualEntry", recovery.Forward);
             Record("PrecisionTouchpadHistorySwipeRecognition", PrecisionHistorySwipeRecognizer.VerifyFixture());
-            Record("AddressFieldRetainsReloadWithoutCopyUrlButton", window.AddressHasOnlyReloadActionForTest);
+            Record("AddressFieldHasNoActionButtons", window.AddressHasNoActionButtonsForTest);
 
             var tab2 = await window.OpenTabAsync(pageA, activate: true);
             await WaitUntilAsync(() => tab2.Engine.State.Title == "Page A", 5000);
@@ -429,6 +432,8 @@ internal static class SelfTestRunner
             if (overview.Snapshot is { } snapshot)
                 Record("TabOverviewSnapshotFlightBothDirections", snapshot);
             Record("TabOverviewGlassInLightAndDark", window.VerifyTabOverviewGlassForTest());
+            Record("OverviewPinchFadeKeepsThePageWithoutSnapshotZoom", await window.VerifyOverviewPinchFadeAsync());
+            Record("OverviewNewTabTileFollowsCardsInFullContentArea", await window.VerifyOverviewNewTabTileAsync());
             Record("TabStripUsesSharedRoundedTrack", window.TabStripUsesSharedTrackForTest);
 
             window.ReorderTab(0, 1);

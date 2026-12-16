@@ -19,8 +19,7 @@ public sealed partial class MainWindow
         var needsTab = _privateWindow is null;
         if (_privateWindow is null)
         {
-            var window = new PrivateBrowsingWindow(RootGrid.RequestedTheme,
-                Store.GetSetting("search_engine", "google"), Store.GetSetting("search_custom_url", ""));
+            var window = new PrivateBrowsingWindow(RootGrid.RequestedTheme);
             _privateWindow = window;
             window.Closed += (_, _) => { if (ReferenceEquals(_privateWindow, window)) _privateWindow = null; };
         }

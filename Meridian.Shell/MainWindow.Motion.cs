@@ -113,7 +113,6 @@ public sealed partial class MainWindow
             (open || physicallyVisible);
         _sidebarTargetOpen = open;
         _sidebarExitKeepsLayout = useMotion && !open && _appliedVerticalTabs;
-        if (open) SidebarGlass.SetLiveBackdrop(SidebarPanel, CanShowLiveGlassBackdrop());
         SidebarPanel.IsHitTestVisible = open;
         if (!open) ReturnSidebarFocus();
         ++_sidebarMotionRevision;

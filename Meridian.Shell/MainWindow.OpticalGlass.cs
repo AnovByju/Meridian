@@ -21,7 +21,6 @@ public sealed partial class MainWindow
     {
         ++_opticalSidebarRevision;
         ClearSidebarOpticalFrame();
-        SidebarGlass.SetLiveBackdrop(SidebarPanel, false);
         if (_opticalPopup?.IsOpen == true) AddressBar.IsSuggestionListOpen = false;
     }
 
@@ -84,7 +83,6 @@ public sealed partial class MainWindow
     {
         var ticket = ++_opticalSidebarRevision;
         if (!IsSidebarVisible) return;
-        SidebarGlass.SetLiveBackdrop(SidebarPanel, CanShowLiveGlassBackdrop());
         _ = SetOpticalGlassAsync(SidebarPanel, () => IsSidebarVisible && ticket == _opticalSidebarRevision);
     }
 
@@ -166,7 +164,9 @@ public sealed partial class MainWindow
             data.Seek(0);
             var decoder = await BitmapDecoder.CreateAsync(data);
             if (decoder.PixelWidth == 0 || decoder.PixelHeight == 0) return;
-            var scale = Math.Min(1, 480.0 / Math.Max(decoder.PixelWidth, decoder.PixelHeight));
+            // These full panels should carry page color, not a second readable page.
+            var backdropLimit = ReferenceEquals(panel, SidebarPanel) || ReferenceEquals(panel, TabOverviewRefraction) ? 24.0 : 480.0;
+            var scale = Math.Min(1, backdropLimit / Math.Max(decoder.PixelWidth, decoder.PixelHeight));
             var sw = (uint)Math.Max(1, Math.Round(scale * decoder.PixelWidth));
             var sh = (uint)Math.Max(1, Math.Round(scale * decoder.PixelHeight));
             var decoded = await decoder.GetPixelDataAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore,

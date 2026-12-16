@@ -134,7 +134,7 @@ public sealed partial class MainWindow : Window
     internal bool ToolbarButtonsHaveAccessibleNames => new FrameworkElement[]
     {
         SidebarButton, ProfileButton, SidebarCloseButton, SidebarStartPageButton, SidebarHistoryButton,
-        SidebarDownloadsButton, BackButton, ForwardButton, ReloadStopButton, DownloadsButton,
+        SidebarDownloadsButton, BackButton, ForwardButton, DownloadsButton,
         ShareButton, NewTabButton, TabOverviewButton, ExtensionsButton, SettingsButton
     }.All(element => !string.IsNullOrWhiteSpace(
         Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(element)));
@@ -239,7 +239,7 @@ public sealed partial class MainWindow : Window
         InitializeBrowserMotion();
         foreach (var button in new Button[]
         {
-            SidebarButton, BackButton, ForwardButton, ReloadStopButton, DownloadsButton,
+            SidebarButton, BackButton, ForwardButton, DownloadsButton,
             ShareButton, NewTabButton, TabOverviewButton, ProfileButton, SidebarCloseButton,
             SidebarStartPageButton, SidebarHistoryButton, SidebarDownloadsButton, SidebarVerticalTabsButton,
             PictureInPictureButton, ExtensionsButton, SettingsButton
@@ -1720,7 +1720,6 @@ public sealed partial class MainWindow : Window
         UpdateChromeForActiveTab(tab);
         BackButton.IsEnabled = s.CanGoBack;
         ForwardButton.IsEnabled = s.CanGoForward;
-        ReloadStopIcon.Glyph = s.IsLoading ? "\uE711" : "\uE72C";
         if (s.IsLoading)
             StartAddressLoadingAnimation();
         else
@@ -2251,18 +2250,13 @@ public sealed partial class MainWindow : Window
 
     private void OnTabOverviewSearchChanged(object sender, TextChangedEventArgs e)
     {
-        var q = TabOverviewSearchBox.Text.Trim();
-        TabOverviewGrid.ItemsSource = string.IsNullOrEmpty(q)
-            ? Tabs.ToList()
-            : Tabs.Where(t => t.Title.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
+        RefreshOverviewTiles();
     }
 
     private void OnTabOverviewItemClick(object sender, ItemClickEventArgs e)
     {
-        if (e.ClickedItem is BrowserTab tab)
-        {
-            SetTabOverviewOpen(false, tab);
-        }
+        if (e.ClickedItem is BrowserTab tab) SetTabOverviewOpen(false, tab);
+        else if (ReferenceEquals(e.ClickedItem, OverviewTileTemplateSelector.NewTabMarker)) _ = OpenNewTabFromOverviewAsync();
     }
 
     private void OnTabOverviewKeyDown(object sender, KeyRoutedEventArgs e)
@@ -2274,6 +2268,11 @@ public sealed partial class MainWindow : Window
         else if (e.Key == VirtualKey.Enter && TabOverviewGrid.SelectedItem is BrowserTab tab)
         {
             SetTabOverviewOpen(false, tab);
+            e.Handled = true;
+        }
+        else if (e.Key == VirtualKey.Enter && ReferenceEquals(TabOverviewGrid.SelectedItem, OverviewTileTemplateSelector.NewTabMarker))
+        {
+            _ = OpenNewTabFromOverviewAsync();
             e.Handled = true;
         }
     }
@@ -2313,12 +2312,7 @@ public sealed partial class MainWindow : Window
     {
         if (!SkipNavigationClickAfterHold(ForwardButton)) NavigateHistoryWithMotion(ActiveTab, forward: true);
     }
-    private void OnReloadStopClick(object sender, RoutedEventArgs e)
-    {
-        if (ActiveTab is null) return;
-        if (ActiveTab.Engine.State.IsLoading) ActiveTab.Engine.Stop();
-        else ActiveTab.Engine.Reload();
-    }
+    private void ReloadCurrentPage() => ActiveTab?.Engine.Reload();
 
     private static TextBox? FindAddressEditor(DependencyObject parent)
     {
@@ -2334,7 +2328,7 @@ public sealed partial class MainWindow : Window
     private void UpdateAddressTextAlignment()
     {
         const int trailing = 30;
-        AddressBar.Margin = new Thickness(0, 0, trailing, 0);
+        AddressBar.Margin = new Thickness(0);
         AddressBar.Opacity = _isAddressEditing ? 1 : 0;
         AddressReadout.Visibility = _isAddressEditing ? Visibility.Collapsed : Visibility.Visible;
         AddressReadout.Margin = new Thickness(trailing, 0, trailing, 0);
@@ -2357,7 +2351,9 @@ public sealed partial class MainWindow : Window
 
     internal string AddressTextAlignmentForTest =>
         $"visibility={AddressReadout.Visibility}, vertical={AddressReadout.VerticalAlignment}, textAlign={AddressReadout.TextAlignment}, margins={AddressReadout.Margin.Left:F0}/{AddressReadout.Margin.Right:F0}, length={AddressReadout.Text.Length}";
-    internal bool AddressHasOnlyReloadActionForTest => AddressActionsPanel.Children.Count == 1 && ReferenceEquals(AddressActionsPanel.Children[0], ReloadStopButton);
+    internal bool AddressHasNoActionButtonsForTest =>
+        AddressFieldBorder.Child is Grid field && !field.Children.OfType<Control>().Any(child => child is Button) &&
+        AddressBar.Margin.Right == 0;
     internal bool AddressTextIsCenteredForTest =>
         AddressReadout is { Visibility: Visibility.Visible, VerticalAlignment: VerticalAlignment.Center, TextAlignment: TextAlignment.Center } &&
         Math.Abs(AddressReadout.Margin.Left - AddressReadout.Margin.Right) < 0.5 &&
@@ -2432,7 +2428,7 @@ public sealed partial class MainWindow : Window
             (existing[..start] + text + existing[(start + length)..], start + text.Length);
     }
 
-    internal void InvokeAddressRefreshForTest() => OnReloadStopClick(ReloadStopButton, new RoutedEventArgs());
+    internal void InvokeAddressRefreshForTest() => ReloadCurrentPage();
 
     private void OnAddressBarTextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
     {
@@ -2685,7 +2681,7 @@ public sealed partial class MainWindow : Window
         AddAccel(VirtualKey.T, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => _ = ReopenLastClosedTabAsync());
         AddAccel(VirtualKey.W, VirtualKeyModifiers.Control, () => { if (ActiveTab is not null) _ = CloseTabAsync(ActiveTab); });
         AddAccel(VirtualKey.L, VirtualKeyModifiers.Control, () => AddressBar.Focus(FocusState.Keyboard));
-        AddAccel(VirtualKey.R, VirtualKeyModifiers.Control, () => ActiveTab?.Engine.Reload());
+        AddAccel(VirtualKey.R, VirtualKeyModifiers.Control, ReloadCurrentPage);
         AddAccel(VirtualKey.F, VirtualKeyModifiers.Control, () => { FindBar.Visibility = Visibility.Visible; FindBox.Focus(FocusState.Keyboard); });
         AddAccel(VirtualKey.H, VirtualKeyModifiers.Control, () => { HistoryList.ItemsSource = Store.SearchHistory(HistorySearchBox.Text).ToList(); HistoryFlyout.ShowAt(NavPill); });
         AddAccel(VirtualKey.D, VirtualKeyModifiers.Control, () => OnAddBookmarkClick(this, new RoutedEventArgs()));

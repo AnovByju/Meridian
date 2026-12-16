@@ -17,6 +17,7 @@ public sealed partial class MainWindow
 {
     private static readonly TimeSpan OverviewOpenDuration = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan OverviewCloseDuration = TimeSpan.FromMilliseconds(270);
+    private static readonly TimeSpan OverviewPinchFadeDuration = TimeSpan.FromMilliseconds(165);
     private static readonly Vector3 OverviewRestingScale = new(0.974f, 0.974f, 1);
     private const float OverviewCloseGlassHoldEnd = 0.53f;
     private const float OverviewCloseGlassFadeEnd = 0.97f;
@@ -111,7 +112,7 @@ public sealed partial class MainWindow
 
     private void SetTabOverviewOpen(bool open) => SetTabOverviewOpen(open, null);
 
-    private void SetTabOverviewOpen(bool open, BrowserTab? select, bool preservePageInput = false)
+    private void SetTabOverviewOpen(bool open, BrowserTab? select, bool preservePageInput = false, bool pinchClose = false)
     {
         if (open == IsTabOverviewOpen || (open && Tabs.Count == 0)) return;
         if (open) CloseVaultList();
@@ -129,7 +130,7 @@ public sealed partial class MainWindow
                 _preOverviewFocus = new(focused);
 
             UpdateTabOverviewPalette((ToolbarGlassSurface.Background as AcrylicBrush)?.TintColor);
-            TabOverviewGrid.ItemsSource = Tabs.ToList();
+            RefreshOverviewTiles();
             TabOverviewSearchBox.Text = "";
             TabOverviewOverlay.Visibility = Visibility.Visible;
             TabOverviewOverlay.IsHitTestVisible = true;
@@ -156,7 +157,7 @@ public sealed partial class MainWindow
             TabOverviewOverlay.IsHitTestVisible = false;
             var destinationTab = select ?? ActiveTab;
             // Resolve the current card before selecting another tab can refresh the viewport.
-            if (destinationTab is { PreviewImage: { } preview })
+            if (!pinchClose && destinationTab is { PreviewImage: { } preview })
             {
                 var interrupted = previousFlight is { Opening: true } opening && ReferenceEquals(opening.Tab, destinationTab)
                     ? CurrentFlightBounds(opening) : (Rect?)null;
@@ -166,7 +167,7 @@ public sealed partial class MainWindow
             RestoreFocusAfterOverview(select);
         }
 
-        AnimateTabOverview(open, wasCollapsed, revision);
+        AnimateTabOverview(open, wasCollapsed, revision, pinchClose);
     }
 
     private void OnOverviewOutsidePointerPressed(object sender, PointerRoutedEventArgs e)
@@ -243,6 +244,7 @@ public sealed partial class MainWindow
                 var layer = new Canvas { IsHitTestVisible = false };
                 AutomationProperties.SetAccessibilityView(layer, AccessibilityView.Raw);
                 Grid.SetRow(layer, Grid.GetRow(TabOverviewOverlay));
+                Grid.SetRowSpan(layer, Grid.GetRowSpan(TabOverviewOverlay));
                 Canvas.SetZIndex(layer, 40);
                 RootGrid.Children.Add(layer);
                 _overviewFlightLayer = layer;
@@ -371,7 +373,7 @@ public sealed partial class MainWindow
         _overviewFlightLayer?.Children.Clear();
     }
 
-    private void AnimateTabOverview(bool open, bool wasCollapsed, int revision)
+    private void AnimateTabOverview(bool open, bool wasCollapsed, int revision, bool pinchClose)
     {
         if (!MotionTokens.ShouldAnimate(Store))
         {
@@ -392,8 +394,8 @@ public sealed partial class MainWindow
                 visual.Scale = OverviewRestingScale;
             }
 
-            var duration = open ? OverviewOpenDuration : OverviewCloseDuration;
-            var ease = open
+            var duration = open ? OverviewOpenDuration : pinchClose ? OverviewPinchFadeDuration : OverviewCloseDuration;
+            var ease = open || pinchClose
                 ? comp.CreateCubicBezierEasingFunction(new Vector2(0.19f, 1), new Vector2(0.3f, 1))
                 : comp.CreateCubicBezierEasingFunction(new Vector2(0.35f, 0), new Vector2(0.64f, 1));
             var opacity = comp.CreateScalarKeyFrameAnimation();
@@ -411,7 +413,7 @@ public sealed partial class MainWindow
             var scale = comp.CreateVector3KeyFrameAnimation();
             scale.InsertExpressionKeyFrame(0, "this.StartingValue");
             // The card moves on close, not the grid behind it.
-            scale.InsertKeyFrame(1, open || zoomingBack ? Vector3.One : OverviewRestingScale, ease);
+            scale.InsertKeyFrame(1, open || zoomingBack || pinchClose ? Vector3.One : OverviewRestingScale, ease);
             scale.Duration = duration;
 
             var batch = comp.CreateScopedBatch(CompositionBatchTypes.Animation);
@@ -462,9 +464,8 @@ public sealed partial class MainWindow
         var readable = pageColor is { } tint ? KeepChromeReadable(tint, theme) : baseTone;
         static byte Mix(byte tone, byte page) => (byte)((tone * 3 + page) / 4);
         var materialTone = Color.FromArgb(255, Mix(baseTone.R, readable.R), Mix(baseTone.G, readable.G), Mix(baseTone.B, readable.B));
-        // Show the live, already-painted page through the wash immediately. If
-        // there is no usable page yet, use the solid version of the same palette.
-        var washAlpha = CanShowLiveGlassBackdrop() ? dark ? (byte)193 : (byte)207 : (byte)255;
+        // Start with the same opaque base that remains under the blurred page sample.
+        const byte washAlpha = 255;
         var fill = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0.86, 1) };
         Color Shade(Color tone, int n) => Color.FromArgb(washAlpha,
             (byte)Math.Clamp(tone.R + n, 0, 255), (byte)Math.Clamp(tone.G + n, 0, 255), (byte)Math.Clamp(tone.B + n, 0, 255));
@@ -537,7 +538,9 @@ public sealed partial class MainWindow
             UpdateTabOverviewPalette(Color.FromArgb(255, 244, 246, 252));
             var light = TabOverviewOverlay.Background as LinearGradientBrush;
             return darkApplied && dark is { } && dark.GradientStops[1].Color.R >= 20 && dark.GradientStops[1].Color.R < 80 &&
+                dark.GradientStops.All(stop => stop.Color.A == 255) &&
                 light is { } && light.GradientStops[1].Color.R > 200 &&
+                light.GradientStops.All(stop => stop.Color.A == 255) &&
                 TabOverviewOverlay.RequestedTheme == ElementTheme.Light &&
                 TabOverviewOverlay.BorderBrush is LinearGradientBrush && TabOverviewTint.Background is LinearGradientBrush;
         }
@@ -579,6 +582,62 @@ public sealed partial class MainWindow
             return;
 
         e.Handled = true;
-        OnTabOverviewCloseClick(sender, e);
+        SetTabOverviewOpen(false, select: null, pinchClose: true);
     }
+
+    internal async Task<bool> VerifyOverviewPinchFadeAsync()
+    {
+        var tab = ActiveTab;
+        SetTabOverviewOpen(true);
+        await Task.Delay(OverviewOpenDuration + TimeSpan.FromMilliseconds(60));
+        var exits = _overviewSnapshotExitCount;
+        SetTabOverviewOpen(false, select: null, pinchClose: true);
+        var inputReleased = !TabOverviewOverlay.IsHitTestVisible && _overviewFlight is null;
+        await Task.Delay(OverviewPinchFadeDuration + TimeSpan.FromMilliseconds(80));
+        return inputReleased && _overviewSnapshotExitCount == exits && ReferenceEquals(ActiveTab, tab) &&
+            TabOverviewOverlay.Visibility == Visibility.Collapsed;
+    }
+    private void RefreshOverviewTiles()
+    {
+        var query = TabOverviewSearchBox?.Text.Trim() ?? "";
+        var selected = TabOverviewGrid.SelectedItem;
+        var tiles = Tabs.Where(tab => query.Length == 0 || tab.Title.Contains(query, StringComparison.OrdinalIgnoreCase))
+            .Cast<object>().Append(OverviewTileTemplateSelector.NewTabMarker).ToArray();
+        TabOverviewGrid.ItemsSource = tiles;
+        if (selected is not null && tiles.Contains(selected)) TabOverviewGrid.SelectedItem = selected;
+    }
+
+    private async Task OpenNewTabFromOverviewAsync()
+    {
+        if (!IsTabOverviewOpen) return;
+        SetTabOverviewOpen(false, select: null, pinchClose: true);
+        try { await OpenProfileNewTabAsync(); }
+        catch (Exception ex) { Diagnostics.Log("WARN", $"Overview could not open a tab: {ex.GetType().Name}"); }
+    }
+
+    internal async Task<bool> VerifyOverviewNewTabTileAsync()
+    {
+        var total = Tabs.Count;
+        SetTabOverviewOpen(true);
+        var hasTile = TabOverviewGrid.Items.Count == total + 1 &&
+            ReferenceEquals(TabOverviewGrid.Items.LastOrDefault(), OverviewTileTemplateSelector.NewTabMarker) &&
+            Grid.GetRow(TabOverviewOverlay) == 1 && Grid.GetRowSpan(TabOverviewOverlay) == 4;
+        await OpenNewTabFromOverviewAsync();
+        var opened = Tabs.Count == total + 1 && !IsTabOverviewOpen;
+        if (opened && ActiveTab is { } tab) await CloseTabAsync(tab);
+        return hasTile && opened;
+    }
+}
+
+public sealed class OverviewTileTemplateSelector : DataTemplateSelector
+{
+    internal static readonly object NewTabMarker = new();
+    public DataTemplate? PageTile { get; set; }
+    public DataTemplate? NewTabTile { get; set; }
+
+    protected override DataTemplate SelectTemplateCore(object item) =>
+        (ReferenceEquals(item, NewTabMarker) ? NewTabTile : PageTile)!;
+
+    protected override DataTemplate SelectTemplateCore(object item, DependencyObject container) =>
+        SelectTemplateCore(item);
 }

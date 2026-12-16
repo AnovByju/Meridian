@@ -14,8 +14,7 @@ internal sealed class PrivateBrowsingWindow : Window
     private static readonly Lazy<Windows.UI.ViewManagement.AccessibilitySettings> Accessibility = new(() => new());
     private const string LandingCopy = "Meridian won't save your browsing history or restore these tabs. Site data is separate from your regular windows. Downloads can remain on this device, and websites and your network may still see your activity.";
     private string? _data;
-    private readonly string? _searchEngine;
-    private readonly string? _searchTemplate;
+    private const string PrivateSearchEngine = "duckduckgo";
     private readonly TabView _tabs = new() { Height = 42, IsAddTabButtonVisible = true, CanReorderTabs = true };
     private readonly Grid _pageSlot = new();
     private readonly TextBox _address = new() { PlaceholderText = "Search or enter website name" };
@@ -26,6 +25,8 @@ internal sealed class PrivateBrowsingWindow : Window
     private Task<CoreWebView2Environment>? _environment;
     private bool _closing;
     private int _pendingTabs;
+
+    internal static Uri ResolvePrivateAddress(string text) => AddressBarParser.Resolve(text, PrivateSearchEngine, null);
 
     private sealed class Page(TabViewItem tab, Grid host, Border landing, TextBlock title, TextBlock details)
     {
@@ -41,10 +42,8 @@ internal sealed class PrivateBrowsingWindow : Window
         internal bool Closed { get; set; }
     }
 
-    internal PrivateBrowsingWindow(ElementTheme theme, string? searchEngine, string? searchTemplate)
+    internal PrivateBrowsingWindow(ElementTheme theme)
     {
-        _searchEngine = searchEngine;
-        _searchTemplate = searchTemplate;
         Title = "Meridian - Private Browsing";
         AppIcon.Apply(this);
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1000, 710));
@@ -188,7 +187,7 @@ internal sealed class PrivateBrowsingWindow : Window
     {
         if (_closing || Selected is not { } page || string.IsNullOrWhiteSpace(text))
             return Task.FromResult<CoreWebView2?>(null);
-        var address = AddressBarParser.Resolve(text, _searchEngine, _searchTemplate);
+        var address = ResolvePrivateAddress(text);
         return CanNavigate(address) ? NavigatePageAsync(page, address) : Task.FromResult<CoreWebView2?>(null);
     }
 

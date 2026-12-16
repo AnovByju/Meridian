@@ -140,7 +140,7 @@ public sealed partial class MainWindow
             }
             else if (mode == TouchpadOverviewMode.Close && IsTabOverviewOpen)
             {
-                SetTabOverviewOpen(false);
+                SetTabOverviewOpen(false, select: null, pinchClose: true);
                 Diagnostics.Log("INFO", "Precision touchpad closed tab overview");
             }
         });

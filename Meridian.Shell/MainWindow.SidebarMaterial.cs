@@ -12,15 +12,8 @@ public sealed partial class MainWindow
     private Image? _sidebarPendingOpticalFrame;
     private Image? _sidebarOutgoingOpticalFrame;
     private Storyboard? _sidebarOpticalBlend;
-    // The independent live base supplies most of the material. The sampled frame
-    // adds the small optical correction rather than replacing what was already visible.
+    // The opaque gradient blocks live text; the soft sample contributes only page color.
     private const double SidebarOpticalOpacity = 0.36;
-
-    private bool CanShowLiveGlassBackdrop() =>
-        OpticalGlassAllowed() &&
-        ActiveTab is { Engine.State: { IsLoading: false, Uri.Scheme: "http" or "https" or "file" } } tab &&
-        tab.Engine.Surface is FrameworkElement { IsLoaded: true, Visibility: Visibility.Visible,
-            ActualWidth: >= 8, ActualHeight: >= 8 };
 
     private bool HasSidebarOpticalFrame => _sidebarVisibleOpticalFrame is not null;
 
