@@ -36,7 +36,15 @@ public sealed partial class VaultListView : UserControl
         return RefreshAsync();
     }
 
-    internal void FocusSearch() => SearchBox.Focus(FocusState.Programmatic);
+    private string _searchText = "";
+    internal void SetToolbarSearch(string text)
+    {
+        text = text.Trim();
+        if (string.Equals(_searchText, text, StringComparison.Ordinal)) return;
+        _searchText = text;
+        if (_isOpen) _ = StartQuery(debounce: true, append: false);
+    }
+    internal string? DisplayedQueryForTest => _displayedQuery;
 
     internal void Hide()
     {
@@ -45,11 +53,6 @@ public sealed partial class VaultListView : UserControl
     }
 
     internal Task RefreshAsync() => StartQuery(debounce: false, append: false);
-
-    private void OnSearchTextChanged(object sender, TextChangedEventArgs args)
-    {
-        if (_isOpen) _ = StartQuery(debounce: true, append: false);
-    }
 
     private void OnLoadMoreClick(object sender, RoutedEventArgs args)
     {
@@ -62,7 +65,7 @@ public sealed partial class VaultListView : UserControl
         _queryCancellation?.Cancel();
         var current = new CancellationTokenSource();
         _queryCancellation = current;
-        var query = SearchBox.Text.Trim();
+        var query = _searchText;
         if (!append) LoadMoreButton.Visibility = Visibility.Collapsed;
         LoadMoreButton.IsEnabled = false;
         _pending = ReadFilesAsync(catalog, query, debounce, append, current);
@@ -78,7 +81,7 @@ public sealed partial class VaultListView : UserControl
             var offset = append ? _nextOffset : 0;
             var entries = await Task.Run(() => catalog.Search(query, PageSize + 1, offset), current.Token);
             if (!_isOpen || !ReferenceEquals(_queryCancellation, current) || current.IsCancellationRequested ||
-                !string.Equals(SearchBox.Text.Trim(), query, StringComparison.Ordinal)) return;
+                !string.Equals(_searchText, query, StringComparison.Ordinal)) return;
 
             if (!append) _rows.Clear();
             var existing = new HashSet<string>(_rows.Select(row => row.FullPath), StringComparer.OrdinalIgnoreCase);
@@ -97,7 +100,7 @@ public sealed partial class VaultListView : UserControl
         catch (Exception ex)
         {
             if (!_isOpen || !ReferenceEquals(_queryCancellation, current) || current.IsCancellationRequested ||
-                !string.Equals(SearchBox.Text.Trim(), query, StringComparison.Ordinal)) return;
+                !string.Equals(_searchText, query, StringComparison.Ordinal)) return;
             if (!append) _rows.Clear();
             _hasMore = false;
             LoadMoreButton.Visibility = Visibility.Collapsed;
@@ -146,7 +149,7 @@ public sealed partial class VaultListView : UserControl
 
     internal async Task SetSearchForTestAsync(string text)
     {
-        SearchBox.Text = text;
+        SetToolbarSearch(text);
         // The WinUI TextChanged notification can arrive after a dispatcher
         // yield. Measure the actual results for this query, never the prior task.
         var expected = text.Trim();

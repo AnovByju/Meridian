@@ -57,7 +57,7 @@ public sealed partial class MainWindow
             ShowVaultContent(_vaultDesk, wasOpen, animate);
             if (focusSearch) DispatcherQueue.TryEnqueue(() =>
             {
-                if (IsVaultListOpen && ReferenceEquals(VaultHost.Child, _vaultDesk)) _vaultDesk.FocusDesk();
+                if (IsVaultListOpen && ReferenceEquals(VaultHost.Child, _vaultDesk)) VaultToolbarSearchBox.Focus(FocusState.Programmatic);
             });
             await _vaultDesk.ShowAsync(VaultCatalog, showFolders || !wasOpen);
         }
@@ -69,16 +69,71 @@ public sealed partial class MainWindow
                 _vaultList = new VaultListView();
                 _vaultList.CloseRequested += () => CloseVaultList(focusSource: true);
                 _vaultList.SourceRequested += uri => _ = OpenVaultSourceAsync(uri);
-                _vaultList.DeskRequested += () => _ = ShowVaultListAsync(useDesk: true);
+                _vaultList.DeskRequested += () =>
+                {
+                    _vaultSearchReturnedFromDesk = false;
+                    VaultToolbarSearchBox.Text = "";
+                    _ = ShowVaultListAsync(useDesk: true);
+                };
                 _vaultList.DeleteFileRequested += DeleteVaultFileAsync;
             }
             ShowVaultContent(_vaultList, wasOpen, animate);
             if (focusSearch) DispatcherQueue.TryEnqueue(() =>
             {
-                if (IsVaultListOpen && ReferenceEquals(VaultHost.Child, _vaultList)) _vaultList.FocusSearch();
+                if (IsVaultListOpen && ReferenceEquals(VaultHost.Child, _vaultList)) VaultToolbarSearchBox.Focus(FocusState.Programmatic);
             });
+            _vaultList.SetToolbarSearch(VaultToolbarSearchBox.Text);
             await _vaultList.ShowAsync(VaultCatalog);
         }
+    }
+
+    private bool _vaultSearchReturnedFromDesk;
+
+    private async void OnVaultToolbarSearchChanged(object sender, TextChangedEventArgs e)
+    {
+        if (!IsVaultListOpen) return;
+        var query = VaultToolbarSearchBox.Text.Trim();
+        if (ReferenceEquals(VaultHost.Child, _vaultDesk) && query.Length > 0)
+        {
+            _vaultSearchReturnedFromDesk = true;
+            await ShowVaultListAsync(focusSearch: false);
+        }
+        else if (ReferenceEquals(VaultHost.Child, _vaultList))
+        {
+            if (query.Length == 0 && _vaultSearchReturnedFromDesk)
+            {
+                _vaultSearchReturnedFromDesk = false;
+                await ShowVaultListAsync(focusSearch: false, useDesk: true);
+            }
+            else _vaultList?.SetToolbarSearch(query);
+        }
+    }
+
+    private void OnVaultToolbarSearchKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        if (e.Key != Windows.System.VirtualKey.Escape) return;
+        if (VaultToolbarSearchBox.Text.Length > 0) VaultToolbarSearchBox.Text = "";
+        else CloseVaultList(focusSource: true);
+        e.Handled = true;
+    }
+
+    internal async Task<bool> VerifyVaultToolbarSearchAsync(string fileName)
+    {
+        var tab = ActiveTab;
+        await ShowVaultListAsync(focusSearch: false, useDesk: true, showFolders: true);
+        var usedAddress = VaultToolbarSearchBox.Visibility == Visibility.Visible &&
+            AddressBrowsingContent.Visibility == Visibility.Collapsed;
+        VaultToolbarSearchBox.Text = fileName;
+        for (var i = 0; i < 110 && _vaultList?.DisplayedQueryForTest != fileName; i++) await Task.Delay(15);
+        var found = ReferenceEquals(VaultHost.Child, _vaultList) &&
+            _vaultList?.VisibleRowsForTest.Any(row => row.Name == fileName) == true;
+        VaultToolbarSearchBox.Text = "";
+        for (var i = 0; i < 60 && !ReferenceEquals(VaultHost.Child, _vaultDesk); i++) await Task.Delay(15);
+        var back = ReferenceEquals(VaultHost.Child, _vaultDesk);
+        CloseVaultList();
+        return usedAddress && found && back && ReferenceEquals(tab, ActiveTab) &&
+            AddressBrowsingContent.Visibility == Visibility.Visible &&
+            VaultToolbarSearchBox.Visibility == Visibility.Collapsed;
     }
 
     private void ShowVaultContent(FrameworkElement view, bool wasOpen, bool animate)
@@ -86,6 +141,9 @@ public sealed partial class MainWindow
         var changed = !ReferenceEquals(VaultHost.Child, view);
         if (changed) VaultHost.Child = view;
         _vaultShown = true;
+        AddressBar.IsSuggestionListOpen = false;
+        AddressBrowsingContent.Visibility = Visibility.Collapsed;
+        VaultToolbarSearchBox.Visibility = Visibility.Visible;
         if (!wasOpen) VaultMotion.Show(animate);
         else if (changed && animate) MotionTokens.RevealChromeOpacity(view, .90f, TimeSpan.FromMilliseconds(125));
     }
@@ -94,6 +152,10 @@ public sealed partial class MainWindow
     {
         if (!IsVaultListOpen) return false;
         _vaultShown = false;
+        _vaultSearchReturnedFromDesk = false;
+        VaultToolbarSearchBox.Text = "";
+        VaultToolbarSearchBox.Visibility = Visibility.Collapsed;
+        AddressBrowsingContent.Visibility = IsTabOverviewOpen ? Visibility.Collapsed : Visibility.Visible;
         _vaultList?.Hide();
         _vaultDesk?.Hide();
         VaultMotion.Hide(focusSource && AllowsBrowserMotion());

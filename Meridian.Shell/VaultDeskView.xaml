@@ -31,7 +31,7 @@
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                 <Button Content="Recent" Click="OnRecentClick" Style="{StaticResource VaultToolbarButton}" AutomationProperties.Name="Recent downloads and active project" />
-                <Button x:Name="SearchListButton" Content="List &amp; Search" Click="OnListClick" Style="{StaticResource VaultToolbarButton}" />
+                <Button x:Name="SearchListButton" Content="File List" Click="OnListClick" Style="{StaticResource VaultToolbarButton}" />
                 <Button Content="Done" Click="OnDoneClick" Style="{StaticResource VaultToolbarButton}" AutomationProperties.Name="Close Vault Desk" />
             </StackPanel>
         </Grid>
@@ -79,12 +79,15 @@
                                 Background="{ThemeResource VaultGlassCard}"
                                 BorderBrush="{ThemeResource VaultGlassRim}" BorderThickness="1">
                             <Grid RowSpacing="6">
-                                <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                                <FontIcon Glyph="&#xE8B7;" FontSize="27" HorizontalAlignment="Left"
-                                          VerticalAlignment="Top" Foreground="{ThemeResource VaultGlassIcon}" />
-                                <TextBlock Text="{Binding Name}" Grid.Row="1" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Text="{Binding Details}" Grid.Row="2" FontSize="12"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                                <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                                <FontIcon Glyph="&#xE8B7;" FontSize="36" HorizontalAlignment="Center"
+                                          VerticalAlignment="Center" Foreground="{ThemeResource VaultGlassIcon}" />
+                                <Grid Grid.Row="1" ColumnSpacing="9">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding Details}" Grid.Column="1" FontSize="12" VerticalAlignment="Center"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </Grid>
                             </Grid>
                         </Border>
                     </DataTemplate>

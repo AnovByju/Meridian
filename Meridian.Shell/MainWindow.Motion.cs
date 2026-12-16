@@ -112,6 +112,7 @@ public sealed partial class MainWindow
         var useMotion = animate && SidebarPanel.XamlRoot is not null && (AllowsBrowserMotion() || (_isSelfTest && verifyAnimatedPath)) &&
             (open || physicallyVisible);
         _sidebarTargetOpen = open;
+        UpdateToolbarCustomizationVisibility();
         _sidebarExitKeepsLayout = useMotion && !open && (_appliedVerticalTabs || _sidebarDocked);
         SidebarPanel.IsHitTestVisible = open;
         if (!open) ReturnSidebarFocus();

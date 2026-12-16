@@ -134,8 +134,13 @@ public sealed partial class MainWindow
                 _preOverviewFocus = new(focused);
 
             UpdateTabOverviewPalette((ToolbarGlassSurface.Background as AcrylicBrush)?.TintColor);
-            RefreshOverviewTiles();
+            _overviewExpandedStacks.Clear();
+            AddressBar.IsSuggestionListOpen = false;
+            AddressBrowsingContent.Visibility = Visibility.Collapsed;
+            TabOverviewSearchBox.Visibility = Visibility.Visible;
             TabOverviewSearchBox.Text = "";
+            RefreshOverviewTiles();
+            RefreshOverviewShelf();
             TabOverviewOverlay.Visibility = Visibility.Visible;
             TabOverviewOverlay.IsHitTestVisible = true;
             TabOverviewGrid.SelectedItem = ActiveTab;
@@ -159,6 +164,8 @@ public sealed partial class MainWindow
         else
         {
             TabOverviewOverlay.IsHitTestVisible = false;
+            TabOverviewSearchBox.Visibility = Visibility.Collapsed;
+            AddressBrowsingContent.Visibility = Visibility.Visible;
             var destinationTab = select ?? ActiveTab;
             // Resolve the current card before selecting another tab can refresh the viewport.
             if (!useSurfaceMotion && destinationTab is { PreviewImage: { } preview })
@@ -184,7 +191,7 @@ public sealed partial class MainWindow
 
         for (DependencyObject? current = element; current is not null; current = VisualTreeHelper.GetParent(current))
         {
-            if (ReferenceEquals(current, TabOverviewButton) || current is GridViewItem or Button or TextBox
+            if (ReferenceEquals(current, TabOverviewButton) || ReferenceEquals(current, TabOverviewShelf) || current is GridViewItem or Button or TextBox
                 or Microsoft.UI.Xaml.Controls.Primitives.ScrollBar or Microsoft.UI.Xaml.Controls.Primitives.Thumb)
                 return;
             if (ReferenceEquals(current, TabOverviewOverlay))
@@ -197,7 +204,7 @@ public sealed partial class MainWindow
     private bool IsInsideTabOverview(DependencyObject element)
     {
         for (DependencyObject? current = element; current is not null; current = VisualTreeHelper.GetParent(current))
-            if (ReferenceEquals(current, TabOverviewOverlay)) return true;
+            if (ReferenceEquals(current, TabOverviewOverlay) || ReferenceEquals(current, TabOverviewSearchBox)) return true;
         return false;
     }
 
@@ -343,7 +350,7 @@ public sealed partial class MainWindow
 
     private static Image? FindPreviewImage(DependencyObject node)
     {
-        if (node is Image image && image.ActualWidth > 0 && image.ActualHeight > 0) return image;
+        if (node is Image { Name: "OverviewPreviewImage" } image && image.ActualWidth > 0 && image.ActualHeight > 0) return image;
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
             if (FindPreviewImage(VisualTreeHelper.GetChild(node, i)) is { } found) return found;
         return null;
@@ -621,14 +628,99 @@ public sealed partial class MainWindow
             !IsTabOverviewOpen && TabOverviewOverlay.Visibility == Visibility.Collapsed;
     }
 
+    private readonly HashSet<string> _overviewExpandedStacks = new(StringComparer.Ordinal);
+    private string OverviewStackKey(BrowserTab tab) =>
+        tab.Engine.State.Uri is { } uri ? $"{tab.IsPinned}:{uri.AbsoluteUri}" : "";
+
     private void RefreshOverviewTiles()
     {
-        var query = TabOverviewSearchBox?.Text.Trim() ?? "";
-        var selected = TabOverviewGrid.SelectedItem;
-        var tiles = Tabs.Where(tab => query.Length == 0 || tab.Title.Contains(query, StringComparison.OrdinalIgnoreCase))
-            .Cast<object>().Append(OverviewTileTemplateSelector.NewTabMarker).ToArray();
-        TabOverviewGrid.ItemsSource = tiles;
-        if (selected is not null && tiles.Contains(selected)) TabOverviewGrid.SelectedItem = selected;
+        if (!IsTabOverviewOpen || TabOverviewGrid is null) return;
+        var query = TabOverviewSearchBox.Text.Trim();
+        var selected = TabOverviewGrid.SelectedItem as BrowserTab ?? ActiveTab;
+        foreach (var tab in Tabs) tab.OverviewStackLabel = "";
+        var matches = Tabs.Where(tab => query.Length == 0 ||
+            tab.Title.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+            (tab.Engine.State.Uri?.AbsoluteUri.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)).ToArray();
+        var groups = query.Length == 0
+            ? matches.Where(t => OverviewStackKey(t).Length != 0).GroupBy(OverviewStackKey, StringComparer.Ordinal)
+                .Where(g => g.Count() > 1).ToDictionary(g => g.Key, g => g.ToArray(), StringComparer.Ordinal)
+            : new Dictionary<string, BrowserTab[]>(StringComparer.Ordinal);
+        var shown = new List<object>();
+        foreach (var tab in matches)
+        {
+            var key = OverviewStackKey(tab);
+            if (groups.TryGetValue(key, out var group))
+            {
+                var representative = group.Contains(ActiveTab) ? ActiveTab : group[0];
+                var expanded = _overviewExpandedStacks.Contains(key);
+                if (ReferenceEquals(tab, representative))
+                    tab.OverviewStackLabel = expanded ? "−" : $"×{group.Length}";
+                if (!expanded && !ReferenceEquals(tab, representative)) continue;
+            }
+            shown.Add(tab);
+        }
+        TabOverviewNoResults.Visibility = shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (query.Length == 0) shown.Add(OverviewTileTemplateSelector.NewTabMarker);
+        TabOverviewGrid.ItemsSource = shown;
+        if (selected is not null && shown.Contains(selected)) TabOverviewGrid.SelectedItem = selected;
+        else if (shown.OfType<BrowserTab>().FirstOrDefault() is { } first) TabOverviewGrid.SelectedItem = first;
+    }
+
+    private void OnOverviewStackClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: BrowserTab tab }) return;
+        var key = OverviewStackKey(tab);
+        if (!_overviewExpandedStacks.Add(key)) _overviewExpandedStacks.Remove(key);
+        RefreshOverviewTiles();
+    }
+
+    private async void OnCloseOverviewTabClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: BrowserTab tab }) return;
+        await CloseTabAsync(tab);
+        if (IsTabOverviewOpen)
+        {
+            RefreshOverviewTiles();
+            RefreshOverviewShelf();
+        }
+    }
+
+    private void RefreshOverviewShelf()
+    {
+        TabOverviewRecentlyClosed.Children.Clear();
+        foreach (var entry in _closedTabs.Take(8))
+        {
+            var label = new TextBlock { Text = TabHistoryLabel(entry.Title, entry.Uri.AbsoluteUri),
+                FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 174 };
+            var button = new Button { Content = label, CornerRadius = new CornerRadius(13), Padding = new Thickness(9, 3, 9, 3) };
+            AutomationProperties.SetName(button, $"Restore {entry.Title}");
+            button.Click += async (_, _) =>
+            {
+                await ReopenRecentEntryAsync(entry);
+                if (!IsTabOverviewOpen) return;
+                RefreshOverviewTiles();
+                RefreshOverviewShelf();
+                _ = RefreshTabOverviewPreviewsAsync(_tabOverviewRevision, allowActiveFlight: false);
+            };
+            TabOverviewRecentlyClosed.Children.Add(button);
+        }
+        if (TabOverviewRecentlyClosed.Children.Count == 0)
+            TabOverviewRecentlyClosed.Children.Add(new TextBlock { Text = "No recently closed tabs", FontSize = 12,
+                Opacity = .72, Margin = new Thickness(0, 5, 0, 5), VerticalAlignment = VerticalAlignment.Center });
+    }
+
+    internal async Task<bool> VerifyOverviewReferenceForTestAsync()
+    {
+        SetTabOverviewOpen(true);
+        var chrome = AddressFieldBorder.Child is Grid addressGrid && addressGrid.Children.Contains(TabOverviewSearchBox) &&
+            TabOverviewSearchBox.Visibility == Visibility.Visible && AddressBrowsingContent.Visibility == Visibility.Collapsed;
+        TabOverviewSearchBox.Text = "meridian-overview-no-tab-has-this-title-9ceaf";
+        for (var i = 0; i < 30 && TabOverviewGrid.Items.Count != 0; i++) await Task.Delay(14);
+        var empty = TabOverviewGrid.Items.Count == 0 && TabOverviewNoResults.Visibility == Visibility.Visible;
+        var shelf = TabOverviewRecentlyClosed.Children.Count > 0;
+        SetTabOverviewOpen(false);
+        return chrome && empty && shelf && AddressBrowsingContent.Visibility == Visibility.Visible &&
+            TabOverviewSearchBox.Visibility == Visibility.Collapsed;
     }
 
     private async Task OpenNewTabFromOverviewAsync()
@@ -643,7 +735,7 @@ public sealed partial class MainWindow
     {
         var total = Tabs.Count;
         SetTabOverviewOpen(true);
-        var hasTile = TabOverviewGrid.Items.Count == total + 1 &&
+        var hasTile = TabOverviewGrid.Items.OfType<BrowserTab>().Count() <= total &&
             ReferenceEquals(TabOverviewGrid.Items.LastOrDefault(), OverviewTileTemplateSelector.NewTabMarker) &&
             Grid.GetRow(TabOverviewOverlay) == 1 && Grid.GetRowSpan(TabOverviewOverlay) == 4;
         await OpenNewTabFromOverviewAsync();

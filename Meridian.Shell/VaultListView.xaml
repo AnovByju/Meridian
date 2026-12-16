@@ -26,9 +26,6 @@
                 <Button Content="Done" Click="OnDoneClick" CornerRadius="8" AutomationProperties.Name="Close Vault" Padding="10,5" MinHeight="30" Background="{ThemeResource VaultGlassAction}" BorderBrush="{ThemeResource VaultGlassInnerRim}" />
             </StackPanel>
         </Grid>
-        <TextBox x:Name="SearchBox" Grid.Row="1" PlaceholderText="Search by name, type, project, or website"
-                 TextChanged="OnSearchTextChanged" MaxLength="512" CornerRadius="9"
-                 AutomationProperties.Name="Search Vault files" />
         <TextBlock x:Name="StatusLine" Grid.Row="2" TextWrapping="Wrap"
                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.LiveSetting="Polite" />
         <ListView x:Name="FilesList" Grid.Row="3" SelectionMode="None" Padding="0" Background="Transparent"

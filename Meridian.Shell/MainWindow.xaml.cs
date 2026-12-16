@@ -227,6 +227,7 @@ public sealed partial class MainWindow : Window
         GlassSurface.ApplyLiquidGlass(SidebarPill);
         GlassSurface.ApplyLiquidGlass(NavPill, useSoftRim: true);
         GlassSurface.ApplyLiquidGlass(RightActionsPill);
+        GlassSurface.ApplyLiquidGlass(TabOverviewShelf, useSoftRim: true);
         GlassSurface.ApplyLiquidGlass(AddressFieldBorder);
         AddressFieldBorder.ActualThemeChanged += (_, _) =>
         {
@@ -2365,7 +2366,7 @@ public sealed partial class MainWindow : Window
     internal string AddressTextAlignmentForTest =>
         $"visibility={AddressReadout.Visibility}, vertical={AddressReadout.VerticalAlignment}, textAlign={AddressReadout.TextAlignment}, margins={AddressReadout.Margin.Left:F0}/{AddressReadout.Margin.Right:F0}, length={AddressReadout.Text.Length}";
     internal bool AddressHasRefreshAndGlassForTest =>
-        AddressFieldBorder.Child is Grid field && field.Children.OfType<Button>().SingleOrDefault() == AddressRefreshButton &&
+        AddressBrowsingContent.Children.OfType<Button>().SingleOrDefault() == AddressRefreshButton &&
         AddressBar.Margin.Right >= AddressRefreshButton.Width &&
         (AddressFieldBorder.Background is LinearGradientBrush address && RightActionsPill.Background is LinearGradientBrush toolbar &&
             address.GradientStops.Count == 3 &&
@@ -2702,7 +2703,7 @@ public sealed partial class MainWindow : Window
         AddAccel(VirtualKey.Q, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, QuitAndSaveWindows);
         AddAccel(VirtualKey.T, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => _ = ReopenLastClosedTabAsync());
         AddAccel(VirtualKey.W, VirtualKeyModifiers.Control, () => { if (ActiveTab is not null) _ = CloseTabAsync(ActiveTab); });
-        AddAccel(VirtualKey.L, VirtualKeyModifiers.Control, () => AddressBar.Focus(FocusState.Keyboard));
+        AddAccel(VirtualKey.L, VirtualKeyModifiers.Control, () => (IsTabOverviewOpen ? (Control)TabOverviewSearchBox : IsVaultListOpen ? VaultToolbarSearchBox : AddressBar).Focus(FocusState.Keyboard));
         AddAccel(VirtualKey.R, VirtualKeyModifiers.Control, ReloadCurrentPage);
         AddAccel(VirtualKey.F, VirtualKeyModifiers.Control, () => { FindBar.Visibility = Visibility.Visible; FindBox.Focus(FocusState.Keyboard); });
         AddAccel(VirtualKey.H, VirtualKeyModifiers.Control, () => { HistoryList.ItemsSource = Store.SearchHistory(HistorySearchBox.Text).ToList(); HistoryFlyout.ShowAt(NavPill); });
@@ -2865,6 +2866,19 @@ internal sealed partial class BrowserTab : INotifyPropertyChanged
         }
     }
     public Visibility TabDividerVisibility => _showsTabDivider ? Visibility.Visible : Visibility.Collapsed;
+    private string _overviewStackLabel = "";
+    public string OverviewStackLabel
+    {
+        get => _overviewStackLabel;
+        set
+        {
+            if (_overviewStackLabel == value) return;
+            _overviewStackLabel = value;
+            Changed(nameof(OverviewStackLabel));
+            Changed(nameof(OverviewStackVisibility));
+        }
+    }
+    public Visibility OverviewStackVisibility => _overviewStackLabel.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     public Visibility SelectedVisibility => IsSelected ? Visibility.Visible : Visibility.Collapsed;
     public Brush SelectedBrush => _selectedBrush;
     public Brush SelectedOutlineBrush { get; private set; } = new SolidColorBrush(Color.FromArgb(255, 111, 117, 126));

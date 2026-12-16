@@ -438,6 +438,7 @@ internal static class SelfTestRunner
             Record("OverviewPinchBothWaysKeepsThePageWithoutSnapshotZoom", await window.VerifyOverviewPinchFadeAsync());
             Record("OverviewToolbarButtonUsesSurfaceMotionBothWays", await window.VerifyOverviewToolbarMotionAsync());
             Record("OverviewNewTabTileFollowsCardsInFullContentArea", await window.VerifyOverviewNewTabTileAsync());
+            Record("OverviewReferenceAddressSearchAndRecoveryShelf", await window.VerifyOverviewReferenceForTestAsync());
             Record("TabStripUsesSharedRoundedTrack", window.TabStripUsesSharedTrackForTest);
 
             window.ReorderTab(0, 1);
@@ -600,6 +601,7 @@ internal static class SelfTestRunner
 
 
 
+            Record("VaultToolbarSearchUsesRealFilesAndReturnsToDesk", await window.VerifyVaultToolbarSearchAsync("vault-project.txt"));
             var deskCatalog = new Meridian.Core.Data.VaultDownloadCatalog(Path.Combine(window.Store.RootDir, "vault.sqlite3"));
             var fixtureImage = Path.Combine(projectFolder, "desk-image.png");
             var fixturePalette = Path.Combine(projectFolder, "desk-colors.gpl");

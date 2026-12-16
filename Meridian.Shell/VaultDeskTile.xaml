@@ -8,12 +8,12 @@
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </UserControl.Resources>
-    <Border Width="220" Height="188" Margin="4" CornerRadius="15" Padding="8"
+    <Border Width="220" Height="188" Margin="4" CornerRadius="15"
             Background="{ThemeResource VaultGlassCard}"
             BorderBrush="{ThemeResource VaultGlassRim}" BorderThickness="1">
         <Grid RowSpacing="5">
             <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-            <Border CornerRadius="10" Background="{ThemeResource VaultGlassInset}" BorderBrush="{ThemeResource VaultGlassInnerRim}" BorderThickness="1"
+            <Border CornerRadius="14,14,0,0" Background="{ThemeResource VaultGlassInset}"
                     CanDrag="True" DragStarting="OnFileDragStarting" DropCompleted="OnFileDropCompleted"
                     PointerEntered="OnPreviewEnter" PointerExited="OnPreviewExit" PointerCanceled="OnPreviewExit">
                 <Grid>
@@ -29,11 +29,15 @@
                                         AreTransportControlsEnabled="False" Stretch="UniformToFill" />
                 </Grid>
             </Border>
-            <TextBlock x:Name="FileName" Grid.Row="1" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-            <Grid Grid.Row="2" ColumnSpacing="4">
+            <Grid Grid.Row="1" ColumnSpacing="7" Margin="9,1,9,0">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                <TextBlock x:Name="FileKind" FontSize="11" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                <TextBlock x:Name="FileName" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                           ToolTipService.ToolTip="{Binding Name}" />
+                <TextBlock x:Name="FileKind" Grid.Column="1" FontSize="11" VerticalAlignment="Center"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </Grid>
+            <Grid Grid.Row="2" ColumnSpacing="4" Margin="9,0,9,7">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="3">
                     <Button x:Name="PreviewButton" Content="Play" FontSize="10" Padding="5,3" CornerRadius="8"
                             Visibility="Collapsed" Click="OnPreviewClick" AutomationProperties.Name="Play preview" Background="{ThemeResource VaultGlassAction}" BorderBrush="{ThemeResource VaultGlassInnerRim}" />

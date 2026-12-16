@@ -267,7 +267,7 @@ public sealed partial class MainWindow
             : Math.Max(0, AppWindow.TitleBar.LeftInset + AppWindow.TitleBar.RightInset) / Math.Max(1, rasterization);
         var fixedWidth = caption + Math.Max(86, NavPill.ActualWidth) + NewTabButton.Width + 42;
         const double sidebarWidth = 49;
-        var sidebarVisible = _toolbarLayout.Allows("sidebar", false) && (width <= 0 || width >= fixedWidth + sidebarWidth);
+        var sidebarVisible = !_sidebarTargetOpen && _toolbarLayout.Allows("sidebar", false) && (width <= 0 || width >= fixedWidth + sidebarWidth);
         var capacity = width <= 0 ? ToolbarLayout.OptionalActions.Length
             : Math.Clamp((int)((width - fixedWidth - (sidebarVisible ? sidebarWidth : 0)) / 36), 0, ToolbarLayout.OptionalActions.Length);
         SidebarPill.Visibility = sidebarVisible ? Visibility.Visible : Visibility.Collapsed;
