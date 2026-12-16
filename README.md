@@ -29,3 +29,5 @@ node tools/reader_test.js
 The reader test requires `jsdom` (`npm i jsdom`).
 
 In the address bar, right-click a recent search and choose **Remove suggestion** to remove that one search from the local suggestion list.
+
+In **Findings**, right-click a file or folder for contextual actions such as Get Info, preview, copy, a ZIP archive, rename, local backup, and Windows shortcuts. Move and rename validate the target and keep the catalog in step; reviewing a batch prefix rename or moving a file out requires confirmation. Sharing uses the Windows picker, and editor shortcuts appear only for supported installed apps. Ordinary browser context menus keep browser actions.

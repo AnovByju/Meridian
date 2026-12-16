@@ -129,9 +129,9 @@
                             <ResourceDictionary.ThemeDictionaries>
                                 <ResourceDictionary x:Key="Default">
                                     <LinearGradientBrush x:Key="AutoSuggestBoxSuggestionsListBackground" StartPoint="0,0" EndPoint="0.69,1">
-                                        <GradientStop Offset="0" Color="#F0374354" />
-                                        <GradientStop Offset="0.43" Color="#E0283646" />
-                                        <GradientStop Offset="1" Color="#E8202D3C" />
+                                        <GradientStop Offset="0" Color="#F23A4C62" />
+                                        <GradientStop Offset="0.43" Color="#DC26364A" />
+                                        <GradientStop Offset="1" Color="#E6212F42" />
                                     </LinearGradientBrush>
                                     <SolidColorBrush x:Key="AutoSuggestBoxSuggestionsListBorderBrush" Color="#9DE5E8EE" />
                                     <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="#1659B7" />
@@ -143,9 +143,9 @@
                                 </ResourceDictionary>
                                 <ResourceDictionary x:Key="Light">
                                     <LinearGradientBrush x:Key="AutoSuggestBoxSuggestionsListBackground" StartPoint="0,0" EndPoint="0.69,1">
-                                        <GradientStop Offset="0" Color="#F0FAFDFF" />
-                                        <GradientStop Offset="0.43" Color="#E0F2F9FF" />
-                                        <GradientStop Offset="1" Color="#E8E5EFFA" />
+                                        <GradientStop Offset="0" Color="#F2FDFEFF" />
+                                        <GradientStop Offset="0.43" Color="#DCF0F8FF" />
+                                        <GradientStop Offset="1" Color="#E6E6F0FC" />
                                     </LinearGradientBrush>
                                     <SolidColorBrush x:Key="AutoSuggestBoxSuggestionsListBorderBrush" Color="#DAFFFFFF" />
                                     <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="#0864C5" />
@@ -549,10 +549,16 @@
             </InfoBar.ActionButton>
         </InfoBar>
         <Border x:Name="TabHandoffLayer" Grid.Row="0" Grid.RowSpan="5" IsHitTestVisible="False" />
-        <Border x:Name="TabOverviewOverlay" Grid.Row="1" Grid.RowSpan="4" Visibility="Collapsed" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" ManipulationMode="Scale" ManipulationCompleted="OnOverviewPinchCompleted">
+        <Border x:Name="TabOverviewInputShield" Grid.Row="1" Grid.RowSpan="4" Background="Transparent"
+                Visibility="Collapsed" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"
+                ManipulationMode="Scale" ManipulationCompleted="OnOverviewPinchCompleted" />
+        <Border x:Name="TabOverviewOverlay" Grid.Row="1" Grid.RowSpan="4" Visibility="Collapsed"
+                Margin="8,3,8,8" CornerRadius="18" BorderThickness="1"
+                Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                ManipulationMode="Scale" ManipulationCompleted="OnOverviewPinchCompleted">
             <Grid>
-                <Border x:Name="TabOverviewRefraction" IsHitTestVisible="False" />
-                <Border x:Name="TabOverviewTint" IsHitTestVisible="False" />
+                <Border x:Name="TabOverviewRefraction" CornerRadius="17" IsHitTestVisible="False" />
+                <Border x:Name="TabOverviewTint" CornerRadius="17" IsHitTestVisible="False" />
                 <Grid RowSpacing="12" Padding="25,18,25,13">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -642,12 +648,12 @@
                                             <Image x:Name="OverviewPreviewImage" Source="{Binding PreviewImage}" Stretch="UniformToFill" />
                                         </Grid>
                                     </Border>
-                                    <Border Grid.Row="1" CornerRadius="10" BorderThickness="2" x:Name="OverviewSelectionRim" BorderBrush="{ThemeResource MeridianSelectionRim}" Background="{ThemeResource MeridianSelectionWash}" Visibility="{Binding SelectedVisibility}" IsHitTestVisible="False" />
-                                    <Border Grid.Row="1" CornerRadius="10" BorderThickness="2"
+                                    <Border Grid.RowSpan="2" CornerRadius="14" BorderThickness="2" x:Name="OverviewSelectionRim" BorderBrush="{ThemeResource MeridianSelectionRim}" Background="{ThemeResource MeridianSelectionWash}" Visibility="{Binding SelectedVisibility}" IsHitTestVisible="False" />
+                                    <Border Grid.RowSpan="2" CornerRadius="14" BorderThickness="2"
                                             BorderBrush="{ThemeResource MeridianOverviewBatchBlue}"
                                             Visibility="{Binding OverviewBatchSelectionVisibility}" IsHitTestVisible="False">
                                         <Border Width="23" Height="23" CornerRadius="12" HorizontalAlignment="Left" VerticalAlignment="Top"
-                                                Margin="6" Background="{ThemeResource MeridianOverviewBatchBlue}">
+                                                Margin="6,36,6,6" Background="{ThemeResource MeridianOverviewBatchBlue}">
                                             <FontIcon Glyph="&#xE73E;" FontSize="12" Foreground="{ThemeResource MeridianOverviewBatchCheck}" />
                                         </Border>
                                     </Border>

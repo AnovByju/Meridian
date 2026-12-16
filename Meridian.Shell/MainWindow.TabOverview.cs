@@ -158,6 +158,8 @@ public sealed partial class MainWindow
             DispatcherQueue.TryEnqueue(CenterOverviewSearchText);
             TabOverviewSearchBox.Text = "";
             RefreshOverviewTiles();
+            TabOverviewInputShield.Visibility = Visibility.Visible;
+            TabOverviewInputShield.IsHitTestVisible = true;
             TabOverviewOverlay.Visibility = Visibility.Visible;
             TabOverviewOverlay.IsHitTestVisible = true;
             DispatcherQueue.TryEnqueue(UpdateOverviewCardLayout);
@@ -182,6 +184,8 @@ public sealed partial class MainWindow
         else
         {
             TabOverviewOverlay.IsHitTestVisible = false;
+            TabOverviewInputShield.IsHitTestVisible = false;
+            TabOverviewInputShield.Visibility = Visibility.Collapsed;
             TabOverviewSearchBox.Visibility = Visibility.Collapsed;
             AddressBrowsingContent.Visibility = Visibility.Visible;
             var destinationTab = select ?? ActiveTab;
@@ -735,7 +739,8 @@ public sealed partial class MainWindow
         var gestureOpen = IsTabOverviewOpen && _overviewFlight is null && _overviewSnapshotEnterCount == enters;
         var exits = _overviewSnapshotExitCount;
         SetTabOverviewOpen(false, select: null, pinchClose: true);
-        var inputReleased = !TabOverviewOverlay.IsHitTestVisible && _overviewFlight is null;
+        var inputReleased = !TabOverviewOverlay.IsHitTestVisible && !TabOverviewInputShield.IsHitTestVisible &&
+            TabOverviewInputShield.Visibility == Visibility.Collapsed && _overviewFlight is null;
         await Task.Delay(OverviewPinchFadeDuration + TimeSpan.FromMilliseconds(80));
         return gestureOpen && inputReleased && _overviewSnapshotExitCount == exits && ReferenceEquals(ActiveTab, tab) &&
             TabOverviewOverlay.Visibility == Visibility.Collapsed;

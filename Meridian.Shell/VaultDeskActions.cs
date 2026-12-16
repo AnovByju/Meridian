@@ -89,6 +89,22 @@ public sealed partial class VaultDeskTile
 public sealed partial class VaultListView
 {
     internal event Func<VaultDownloadEntry, Task<VaultActionResult>>? DeleteFileRequested;
+    internal Action<MenuFlyout, int, FindingsTarget?>? FindingsMenuRequested { get; set; }
+
+    internal void ShowFindingsMessage(string message) { if (_isOpen) StatusLine.Text = message; }
+
+    private void OnFindingsCatalogContextOpening(object sender, object e)
+    {
+        if (sender is not MenuFlyout menu) return;
+        FindingsMenuRequested?.Invoke(menu, 0, null);
+        var row = (menu.Target as FrameworkElement)?.DataContext as VaultListRow;
+        if (menu.Items.FirstOrDefault() is MenuFlyoutItem delete)
+        {
+            delete.Tag = row;
+            delete.IsEnabled = row is not null;
+        }
+        if (row is not null) FindingsMenuRequested?.Invoke(menu, 0, new FindingsTarget(row.Entry, null));
+    }
 
     private async void OnDeleteListFileClick(object sender, RoutedEventArgs e)
     {

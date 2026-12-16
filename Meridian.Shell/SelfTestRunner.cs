@@ -429,6 +429,7 @@ internal static class SelfTestRunner
                     .split(',').every(layer => layer.trim() === '50% 50%'))()
                 """);
             Record("StartPageWallpaperRemainsCenteredAfterPresetChange", centeredWallpaper == "true");
+            Record("StartPageWallpaperContinuesUnderDockedSidebar", await window.VerifyStartPageWallpaperUnderSidebarAsync());
 
             await NavigateAndWaitAsync(tab1, server.Url("/chrome-color"));
             await WaitUntilAsync(
@@ -785,6 +786,23 @@ internal static class SelfTestRunner
             Record("VaultFinderGridAndListKeepFolderScope", await vaultDesk.VerifyVaultLayoutModesForTestAsync(project.Name));
             Record("FindingsSortingUsesTheCurrentFolderAndFiles", await vaultDesk.VerifyFindingsSortingForTestAsync(project.Name));
             Record("FindingsContextTargetsFolderAndSupportsSorting", await vaultDesk.VerifyFindingsFolderContextForTestAsync(project.Name));
+            Record("FindingsMenusOfferApplicableFileAndFolderActions", FindingsContextCommands.VerifyMenuGroupsForTest());
+            var disposableCopy = Path.Combine(window.Store.RootDir, "findings-action-copy-check");
+            Directory.CreateDirectory(disposableCopy);
+            var copiedFixture = FindingsCopyTools.CopyTo(vaultRoot, fixtureImage, disposableCopy);
+            var zippedFixture = FindingsCopyTools.CompressZip(vaultRoot, fixtureImage, disposableCopy);
+            using (var archive = System.IO.Compression.ZipFile.OpenRead(zippedFixture))
+                Record("FindingsCopyAndZipKeepOriginalFixture", File.Exists(fixtureImage) &&
+                    (await File.ReadAllBytesAsync(fixtureImage)).SequenceEqual(await File.ReadAllBytesAsync(copiedFixture)) &&
+                    archive.Entries.Any(entry => entry.Name == "desk-image.png"));
+            var movingFixture = FindingsCopyTools.Duplicate(vaultRoot, fixtureImage);
+            var moveRecord = deskCatalog.Record(movingFixture, null, DateTimeOffset.UtcNow, project.Name);
+            var shownDestination = VaultRelocation.PreviewMoveFileOut(deskCatalog, vaultRoot, moveRecord, disposableCopy);
+            var movedFixture = VaultRelocation.MoveFileOut(deskCatalog, vaultRoot, moveRecord, disposableCopy,
+                confirmedPath: shownDestination);
+            Record("FindingsExplicitExternalMoveUpdatesCatalogWithoutChangingOriginal",
+                movedFixture == shownDestination && File.Exists(movedFixture) && File.Exists(fixtureImage) &&
+                !File.Exists(movingFixture) && deskCatalog.ReadRecent(500).All(row => row.FullPath != movingFixture));
             if (Environment.GetEnvironmentVariable("MERIDIAN_VAULT_DESIGN_SHOT") is { Length: > 0 } vaultDesignShot)
                 Record("VaultReferenceCapturesNativeDesk", await vaultDesk.CaptureReferenceDeskForTestAsync(vaultDesignShot));
             Record("VaultNativeSidebarCanCloseAndReopen", vaultDesk.VerifyNativeVaultSidebarForTest());

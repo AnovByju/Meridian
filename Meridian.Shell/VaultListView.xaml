@@ -68,6 +68,11 @@
             <ListView.ItemTemplate>
                 <DataTemplate>
                     <Grid ColumnSpacing="10" Padding="10,5" CornerRadius="10" Background="{ThemeResource VaultGlassCard}" BorderBrush="{ThemeResource VaultGlassInnerRim}" BorderThickness="1">
+                        <Grid.ContextFlyout>
+                            <MenuFlyout MenuFlyoutPresenterStyle="{StaticResource MeridianContextMenuPresenterStyle}" Opening="OnFindingsCatalogContextOpening">
+                                <MenuFlyoutItem x:Name="CatalogContextDelete" Text="Delete file…" Click="OnDeleteListFileClick" />
+                            </MenuFlyout>
+                        </Grid.ContextFlyout>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />

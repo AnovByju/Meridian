@@ -23,6 +23,20 @@ public static class VaultRecycle
         if (firstComponent.Equals(".incoming", StringComparison.OrdinalIgnoreCase))
             throw new IOException("Vault incoming files cannot be recycled.");
 
+        VerifyLocalPathChain(candidate, directory);
+        if (directory) VerifyDescendants(candidate);
+        return candidate;
+    }
+
+    internal static string GetSafeExistingLocalPath(string path, bool directory)
+    {
+        var canonical = NormalizeLocal(path);
+        VerifyLocalPathChain(canonical, directory);
+        return canonical;
+    }
+
+    private static void VerifyLocalPathChain(string candidate, bool directory)
+    {
         var chain = new Stack<string>();
         for (string? current = candidate; current is not null; current = Path.GetDirectoryName(current))
             chain.Push(current);
@@ -34,9 +48,7 @@ public static class VaultRecycle
         }
 
         if (SafeAttributes(candidate).HasFlag(FileAttributes.Directory) != directory)
-            throw new IOException("The Vault item changed type.");
-        if (directory) VerifyDescendants(candidate);
-        return candidate;
+            throw new IOException("The item changed type.");
     }
 
     internal static bool MoveToRecycleBin(string vaultRoot, string candidatePath, bool directory)

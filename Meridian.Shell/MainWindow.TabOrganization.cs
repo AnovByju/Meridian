@@ -145,7 +145,7 @@ public sealed partial class MainWindow
         SidebarBody.Padding = dock ? new Thickness(10, 43, 10, 17) : new Thickness(10, 9, 10, 17);
         SidebarDockBacking.Width = SidebarDockInset;
         if (dock) UpdateSidebarBackingTint(_chromePageTint);
-        SidebarDockBacking.Visibility = dock ? Visibility.Visible : Visibility.Collapsed;
+        if (!dock) SidebarDockBacking.Visibility = Visibility.Collapsed;
         TrafficLightsOverlay.Margin = new Thickness(dock ? SidebarPanel.Margin.Left + 12 : 12, 0, 0, 0);
         foreach (var button in new[] { SidebarNewTabButton, SidebarCloseButton })
         {
@@ -164,7 +164,8 @@ public sealed partial class MainWindow
         Canvas.SetZIndex(TitleBarGrid, dock ? 3 : 0); // Keep the lights and drag strip over the sidebar's glass.
         if (!_appliedVerticalTabs) TabStripContainer.Margin = new Thickness(12 + SidebarDockInset, 2, 12, 4);
         FindBar.Margin = new Thickness(SidebarDockInset, 0, 0, 0);
-        TabOverviewOverlay.Margin = new Thickness(SidebarDockInset, 0, 0, 0);
+        TabOverviewInputShield.Margin = new Thickness(SidebarDockInset, 0, 0, 0);
+        TabOverviewOverlay.Margin = new Thickness(SidebarDockInset + 8, 3, 8, 8);
         UpdateVerticalTabViewport(TabStripContainer.Visibility);
         UpdateTitleBarInsets();
     }
@@ -261,7 +262,7 @@ public sealed partial class MainWindow
         var inSidebar = _appliedVerticalTabs && tabsVisibility == Visibility.Visible;
         SidebarTabsSection.Visibility = inSidebar ? Visibility.Visible : Visibility.Collapsed;
         SidebarTabQuickList.Visibility = inSidebar ? Visibility.Collapsed : Visibility.Visible;
-        WebViewHost.Margin = new Thickness(_sidebarDocked ? SidebarDockInset : inSidebar ? SidebarPanel.Width + 24 : 0, 0, 0, 0);
+        UpdateStartPageSidebarWallpaper();
     }
 
     internal async Task<bool> VerifyReferenceSidebarForTestAsync()
@@ -275,8 +276,10 @@ public sealed partial class MainWindow
             return SidebarTabsCaption.Text == "Tabs" &&
                 ReferenceEquals(SidebarTabQuickList.ItemsSource, Tabs) &&
                 SidebarNewTabButton.IsEnabled && SidebarDownloadsButton.IsEnabled &&
-                (!expectsDock || Grid.GetRow(SidebarPanel) == 0 && WebViewHost.Margin.Left >= SidebarPanel.Width &&
-                    SidebarDockBacking.Visibility == Visibility.Visible &&
+                (!expectsDock || Grid.GetRow(SidebarPanel) == 0 &&
+                    (StartPageWallpaperUsesFullViewport
+                        ? WebViewHost.Margin.Left == 0 && SidebarDockBacking.Visibility == Visibility.Collapsed
+                        : WebViewHost.Margin.Left >= SidebarPanel.Width && SidebarDockBacking.Visibility == Visibility.Visible) &&
                     SidebarDockHeader.Children.Contains(SidebarNewTabButton) && SidebarDockHeader.Children.Contains(SidebarCloseButton) &&
                     SidebarDockHeader.Visibility == Visibility.Visible && TrafficLightsOverlay.Margin.Left > 12 &&
                     SidebarDockInset - SidebarPanel.Width - SidebarPanel.Margin.Left <= 2);

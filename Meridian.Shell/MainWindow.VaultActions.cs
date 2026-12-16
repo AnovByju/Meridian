@@ -128,6 +128,7 @@ public sealed partial class MainWindow
                 return new(false, "That project is no longer available.");
             var folder = project is null ? Path.Combine(VaultRoot, "Unsorted") : VaultFolderPath(project);
             using var lease = VaultFolderLease.StartWrite(folder);
+            VaultRelocation.EnsureCurrentRoute(VaultCatalog, project);
             var image = paste ? await VaultImageCapture.ReadClipboardBitmapAsync(CancellationToken.None) : null;
             Uri? sourcePage = null;
             if (image is null && (data ?? (paste ? Clipboard.GetContent() : null)) is { } view)

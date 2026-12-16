@@ -67,6 +67,7 @@ public sealed partial class VaultDeskView : UserControl
 
     internal event Action? CloseRequested;
     internal event Action? SearchRequested;
+    internal Action<MenuFlyout, int, FindingsTarget?>? FindingsMenuRequested { get; set; }
     internal event Action? ListRequested;
     internal event Func<Task<VaultProject?>>? NewFolderRequested;
     internal event Action<FrameworkElement>? RecentRequested;
@@ -327,6 +328,10 @@ public sealed partial class VaultDeskView : UserControl
         return LoadAsync(append: false, motion: changed ? (backwards ? -1 : 1) : 0);
     }
 
+    internal Task ShowFindingsFolderAsync(string? name) => NavigateToFolderAsync(name);
+    internal string? CurrentFindingsFolder => _project;
+    internal void ShowFindingsMessage(string message) { if (_isOpen) Status.Text = message; }
+
     private void OnProjectsClick(object sender, RoutedEventArgs e) => _ = NavigateToFolderAsync(null);
 
     private async void OnProjectClick(object sender, ItemClickEventArgs e)
@@ -337,9 +342,12 @@ public sealed partial class VaultDeskView : UserControl
 
     private void OnFolderContextOpening(object sender, object e)
     {
-        if (sender is MenuFlyout menu)
-            ConfigureFolderContext(menu, (menu.Target as FrameworkElement)?.DataContext as VaultDeskProjectCard,
-                DeleteProjectRequested is not null);
+        if (sender is not MenuFlyout menu) return;
+        var target = (menu.Target as FrameworkElement)?.DataContext as VaultDeskProjectCard;
+        FindingsMenuRequested?.Invoke(menu, 0, null);
+        ConfigureFolderContext(menu, target, DeleteProjectRequested is not null);
+        if (_isOpen && !_draggingFile && target is not null)
+            FindingsMenuRequested?.Invoke(menu, 2, new FindingsTarget(null, target));
     }
 
     private void ConfigureFolderContext(MenuFlyout menu, VaultDeskProjectCard? target, bool canRequestDelete)
@@ -480,7 +488,7 @@ public sealed partial class VaultDeskView : UserControl
                 var existing = new HashSet<string>(_files.Select(tile => tile.Item.FullPath), StringComparer.OrdinalIgnoreCase);
                 foreach (var item in next.Files.Take(PageSize))
                     if (existing.Add(item.FullPath)) _files.Add(new VaultDeskTileModel(item, _media, Reveal, OpenSource,
-                        BeginFileDrag, EndFileDrag, ShowFileDragUnavailable, RunTileDeleteAsync));
+                        BeginFileDrag, EndFileDrag, ShowFileDragUnavailable, RunTileDeleteAsync, FindingsMenuRequested));
                 _offset = offset + Math.Min(next.Files.Count, PageSize);
                 MoreButton.Visibility = next.Files.Count > PageSize ? Visibility.Visible : Visibility.Collapsed;
                 Status.Text = _files.Count == 0 ? (type is null ? "No files in this project yet." : "No files match this type.") : "";
@@ -837,4 +845,5 @@ public sealed record VaultDeskProjectCard(string Name, int Count, bool IsActive,
 
 internal sealed record VaultDeskTileModel(VaultDownloadEntry Item, VaultDeskMediaPreview Media,
     Action<string> Reveal, Action<Uri> OpenSource, Func<bool> BeginFileDrag,
-    Action<DataPackageOperation> EndFileDrag, Action FileDragUnavailable, Func<VaultDownloadEntry, Task> Delete);
+    Action<DataPackageOperation> EndFileDrag, Action FileDragUnavailable, Func<VaultDownloadEntry, Task> Delete,
+    Action<MenuFlyout, int, FindingsTarget?>? ConfigureMenu = null);

@@ -58,7 +58,11 @@ public sealed partial class MainWindow
             // can claim its final name, with a move that cannot overwrite.
             var stagingPath = Path.Combine(stagingDirectory, Guid.NewGuid().ToString("N") + Path.GetExtension(fileName));
             IDisposable? pending = VaultFolderLease.StartWrite(destination);
-            try { Directory.CreateDirectory(destination); }
+            try
+            {
+                VaultRelocation.EnsureCurrentRoute(catalog, project);
+                Directory.CreateDirectory(destination);
+            }
             catch { pending.Dispose(); throw; }
 
             var sourcePage = request.SourcePageUri;
@@ -88,12 +92,21 @@ public sealed partial class MainWindow
                 try
                 {
                     var lease = VaultFolderLease.StartWrite(destination);
-                    if (!Directory.Exists(destination)) { lease.Dispose(); return false; }
-                    if (Interlocked.CompareExchange(ref pending, lease, null) is not null) lease.Dispose();
+                    try
+                    {
+                        VaultRelocation.EnsureCurrentRoute(catalog, project);
+                        if (!Directory.Exists(destination)) { lease.Dispose(); return false; }
+                        if (Interlocked.CompareExchange(ref pending, lease, null) is not null) lease.Dispose();
+                    }
+                    catch
+                    {
+                        lease.Dispose();
+                        throw;
+                    }
                     UpdateTransfer(true);
                     return true;
                 }
-                catch (IOException) { return false; }
+                catch (Exception ex) when (ex is IOException or Microsoft.Data.Sqlite.SqliteException) { return false; }
             };
             request.OnCompleted = () =>
             {

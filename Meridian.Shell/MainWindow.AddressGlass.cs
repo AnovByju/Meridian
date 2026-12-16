@@ -113,11 +113,11 @@ public sealed partial class MainWindow
         // Keep enough tint for stable text contrast even over bright or dark
         // pages, with a lighter edge and a softer translucent center.
         brush.GradientStops.Add(new GradientStop { Offset = 0, Color = dark
-            ? Color.FromArgb(Alpha(240), 55, 67, 84) : Color.FromArgb(Alpha(240), 250, 253, 255) });
+            ? Color.FromArgb(Alpha(242), 58, 76, 98) : Color.FromArgb(Alpha(242), 253, 254, 255) });
         brush.GradientStops.Add(new GradientStop { Offset = .43, Color = dark
-            ? Color.FromArgb(Alpha(224), 40, 54, 70) : Color.FromArgb(Alpha(224), 242, 249, 255) });
+            ? Color.FromArgb(Alpha(220), 38, 54, 74) : Color.FromArgb(Alpha(220), 240, 248, 255) });
         brush.GradientStops.Add(new GradientStop { Offset = 1, Color = dark
-            ? Color.FromArgb(Alpha(232), 32, 45, 60) : Color.FromArgb(Alpha(232), 229, 239, 250) });
+            ? Color.FromArgb(Alpha(230), 33, 47, 66) : Color.FromArgb(Alpha(230), 230, 240, 252) });
         return brush;
     }
 

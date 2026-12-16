@@ -139,6 +139,9 @@ public sealed partial class MainWindow
                 if (char.IsHighSurrogate(stem[^1])) stem = stem[..^1];
                 var folder = stem.TrimEnd(' ', '.') + suffix;
                 var path = Path.Combine(root, folder);
+                // Share the physical folder gate with rename/move across profiles.
+                using var lease = VaultFolderLease.TryStartRecycle(path);
+                if (lease is null) continue;
                 if (Directory.Exists(path) || File.Exists(path) ||
                     projects.Any(p => p.FolderName.Equals(folder, StringComparison.OrdinalIgnoreCase)))
                     continue;

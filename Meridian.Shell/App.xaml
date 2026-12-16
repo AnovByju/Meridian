@@ -28,16 +28,14 @@
                     <LinearGradientBrush x:Key="MeridianSelectionWash" StartPoint="0,0" EndPoint="1,1">
                         <GradientStop Offset="0" Color="#1887BDFF" /><GradientStop Offset="1" Color="#060A84FF" />
                     </LinearGradientBrush>
-                    <AcrylicBrush x:Key="MeridianMenuGlass" TintColor="#323943" TintOpacity="0.58" TintLuminosityOpacity="0.92" FallbackColor="#292F39" />
-                    <AcrylicBrush x:Key="MeridianContextGlass" TintColor="#273747" TintOpacity="0.22" TintLuminosityOpacity="0.66" FallbackColor="#26313F" />
-                    <SolidColorBrush x:Key="MeridianContextRim" Color="#60C6DAF1" />
+                    <AcrylicBrush x:Key="MeridianContextGlass" TintColor="#283C57" TintOpacity="0.24" TintLuminosityOpacity="0.67" FallbackColor="#26374D" />
+                    <LinearGradientBrush x:Key="MeridianContextRim" StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Offset="0" Color="#A6D8E8FC" />
+                        <GradientStop Offset="0.46" Color="#5490B0D4" />
+                        <GradientStop Offset="1" Color="#435E7798" />
+                    </LinearGradientBrush>
                     <AcrylicBrush x:Key="MeridianDownloadsSurface" TintColor="#242529" TintOpacity="0.72" TintLuminosityOpacity="0.90" FallbackColor="#25262A" />
                     <SolidColorBrush x:Key="MeridianDownloadsRim" Color="#526D717A" />
-                    <LinearGradientBrush x:Key="MeridianMenuRim" StartPoint="0,0" EndPoint="1,1">
-                        <GradientStop Offset="0" Color="#6FFFFFFF" />
-                        <GradientStop Offset="0.48" Color="#36AEC5DE" />
-                        <GradientStop Offset="1" Color="#47435B7A" />
-                    </LinearGradientBrush>
                     <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#18D8E4F3" />
                     <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="#2CC7D5E7" />
                     <SolidColorBrush x:Key="ToggleMenuFlyoutItemBackgroundPointerOver" Color="#18D8E4F3" />
@@ -65,16 +63,14 @@
                     <LinearGradientBrush x:Key="MeridianSelectionWash" StartPoint="0,0" EndPoint="1,1">
                         <GradientStop Offset="0" Color="#150A84FF" /><GradientStop Offset="1" Color="#041B7EFA" />
                     </LinearGradientBrush>
-                    <AcrylicBrush x:Key="MeridianMenuGlass" TintColor="#F4F7FA" TintOpacity="0.68" TintLuminosityOpacity="0.94" FallbackColor="#F4F6FA" />
-                    <AcrylicBrush x:Key="MeridianContextGlass" TintColor="#F7FAFD" TintOpacity="0.23" TintLuminosityOpacity="0.73" FallbackColor="#F2F6FA" />
-                    <SolidColorBrush x:Key="MeridianContextRim" Color="#B9FFFFFF" />
+                    <AcrylicBrush x:Key="MeridianContextGlass" TintColor="#F6FAFF" TintOpacity="0.24" TintLuminosityOpacity="0.73" FallbackColor="#F1F6FD" />
+                    <LinearGradientBrush x:Key="MeridianContextRim" StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Offset="0" Color="#F2FFFFFF" />
+                        <GradientStop Offset="0.46" Color="#98C1D4ED" />
+                        <GradientStop Offset="1" Color="#6693ACCA" />
+                    </LinearGradientBrush>
                     <AcrylicBrush x:Key="MeridianDownloadsSurface" TintColor="#F8F9FB" TintOpacity="0.68" TintLuminosityOpacity="0.91" FallbackColor="#F7F8FA" />
                     <SolidColorBrush x:Key="MeridianDownloadsRim" Color="#6D9AABC1" />
-                    <LinearGradientBrush x:Key="MeridianMenuRim" StartPoint="0,0" EndPoint="1,1">
-                        <GradientStop Offset="0" Color="#D0FFFFFF" />
-                        <GradientStop Offset="0.48" Color="#73AEC5DE" />
-                        <GradientStop Offset="1" Color="#33435B7A" />
-                    </LinearGradientBrush>
                     <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#163F5069" />
                     <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="#273F5069" />
                     <SolidColorBrush x:Key="ToggleMenuFlyoutItemBackgroundPointerOver" Color="#163F5069" />
@@ -98,12 +94,10 @@
                     <SolidColorBrush x:Key="MeridianOverviewControlInk" Color="{ThemeResource SystemColorWindowTextColor}" />
                     <SolidColorBrush x:Key="MeridianSelectionRim" Color="{ThemeResource SystemColorHighlightColor}" />
                     <SolidColorBrush x:Key="MeridianSelectionWash" Color="Transparent" />
-                    <SolidColorBrush x:Key="MeridianMenuGlass" Color="{ThemeResource SystemColorWindowColor}" />
                     <SolidColorBrush x:Key="MeridianContextGlass" Color="{ThemeResource SystemColorWindowColor}" />
                     <SolidColorBrush x:Key="MeridianContextRim" Color="{ThemeResource SystemColorWindowTextColor}" />
                     <SolidColorBrush x:Key="MeridianDownloadsSurface" Color="{ThemeResource SystemColorWindowColor}" />
                     <SolidColorBrush x:Key="MeridianDownloadsRim" Color="{ThemeResource SystemColorWindowTextColor}" />
-                    <SolidColorBrush x:Key="MeridianMenuRim" Color="{ThemeResource SystemColorWindowTextColor}" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
             <ResourceDictionary.MergedDictionaries>
@@ -151,10 +145,11 @@
             </Style>
             <!-- Style the native presenter; do not replace menu items, focus behavior or templates. -->
             <Style TargetType="MenuFlyoutPresenter" BasedOn="{StaticResource DefaultMenuFlyoutPresenterStyle}">
-                <Setter Property="Background" Value="{ThemeResource MeridianMenuGlass}" />
+                <Setter Property="SystemBackdrop" Value="{x:Null}" />
+                <Setter Property="Background" Value="{ThemeResource MeridianContextGlass}" />
                 <Setter Property="CornerRadius" Value="16" />
                 <Setter Property="BorderThickness" Value="1" />
-                <Setter Property="BorderBrush" Value="{ThemeResource MeridianMenuRim}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource MeridianContextRim}" />
                 <Setter Property="Padding" Value="5" />
             </Style>
             <!-- Use this only for contextual commands, not toolbar dropdowns. Acrylic uses the

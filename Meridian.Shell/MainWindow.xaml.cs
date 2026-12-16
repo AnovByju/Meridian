@@ -576,6 +576,18 @@ public sealed partial class MainWindow : Window
                     color:#161a23;background:transparent;box-shadow:none;
                 }
             }
+            @media(forced-colors:none) and (prefers-contrast:no-preference){
+                .has-wallpaper.has-open-wallpaper-labels .content h2,.has-wallpaper.has-open-wallpaper-labels .content .label,
+                .has-wallpaper.has-open-wallpaper-labels .content .favorite-link:hover .label,
+                .has-wallpaper.has-open-wallpaper-labels .content .favorite-link:focus-visible .label{
+                    color:#101b2d;background:transparent;box-shadow:none;
+                    text-shadow:0 1px 2px #fffe,0 0 4px #fffb;
+                }
+                .start-dark.has-wallpaper.has-open-wallpaper-labels .content h2,
+                .start-dark.has-wallpaper.has-open-wallpaper-labels .content .label{
+                    color:#f9fbff;text-shadow:0 1px 3px #09121bef,0 0 5px #09121bbd;
+                }
+            }
             @media(prefers-reduced-transparency:reduce), (prefers-contrast:more){
                 .has-wallpaper .content{--wallpaper-text-surface:var(--wallpaper-text-solid);--wallpaper-text-hover:var(--wallpaper-text-solid);}
             }
@@ -962,6 +974,7 @@ public sealed partial class MainWindow : Window
             const revision = ++wallpaperContrastRevision;
             document.body.classList.toggle("has-light-wallpaper",
               state.backgroundEnabled && thumb?.dataset.lightWallpaper === "true");
+            document.body.classList.remove("has-open-wallpaper-labels");
             if (!state.backgroundEnabled || thumb?.dataset.lightWallpaper === "true" || !customSource) return;
             const local = customSource.startsWith("https://meridian.backgrounds/");
             if (!local && !/^data:image\/[a-z0-9.+-]+;base64,/i.test(customSource)) return;
@@ -971,30 +984,44 @@ public sealed partial class MainWindow : Window
               if (revision !== wallpaperContrastRevision) return;
               try {
                 // Examine only a small, in-memory color sample of the already selected wallpaper.
-                // Dark patches, sharp contrast, translucent pixels, or sampling errors keep the backing.
+                // A handful of illustrated details may be dark; dark/busy surfaces or failed reads keep the backing.
                 const canvas = document.createElement("canvas");
                 canvas.width = canvas.height = 72;
                 const ctx = canvas.getContext("2d", { willReadFrequently: true });
                 if (!ctx) return;
                 ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
                 const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-                document.body.classList.toggle("has-light-wallpaper", isUniformLightWallpaper(pixels));
+                const mode = wallpaperLabelMode(pixels);
+                document.body.classList.toggle("has-light-wallpaper", mode === "uniform");
+                document.body.classList.toggle("has-open-wallpaper-labels", mode === "open");
               } catch { /* A failed read leaves the contrast backing in place. */ }
             };
             image.src = customSource;
           };
-          const isUniformLightWallpaper = pixels => {
-            let darkest = 255, brightest = 0;
-            if (!pixels.length) return false;
+          const wallpaperLabelMode = pixels => {
+            if (!pixels.length || pixels.length % 4 !== 0) return "backed";
+            let darkest = 255, brightest = 0, shadowCount = 0;
+            const lightness = [];
+            const linear = byte => {
+              const value = byte / 255;
+              return value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4;
+            };
+            const table = Array.from({length:256}, (_, i) => linear(i));
             for (let i = 0; i < pixels.length; i += 4) {
-              if (pixels[i + 3] < 250) return false;
-              const light = pixels[i] * .2126 + pixels[i + 1] * .7152 + pixels[i + 2] * .0722;
-              if (light < 196) return false;
-              darkest = Math.min(darkest, light);
-              brightest = Math.max(brightest, light);
-              if (brightest - darkest > 44) return false;
+              if (pixels[i + 3] < 250) return "backed";
+              const [r, g, b] = [pixels[i], pixels[i + 1], pixels[i + 2]];
+              const brightness = r * .2126 + g * .7152 + b * .0722;
+              darkest = Math.min(darkest, brightness);
+              brightest = Math.max(brightest, brightness);
+              const luminance = table[r] * .2126 + table[g] * .7152 + table[b] * .0722;
+              if (luminance < .10) shadowCount++;
+              lightness.push(luminance);
             }
-            return true;
+            if (darkest >= 196 && brightest - darkest <= 44) return "uniform";
+            lightness.sort((a, b) => a - b);
+            const q = fraction => lightness[Math.floor((lightness.length - 1) * fraction)];
+            return q(.25) >= .17 && q(.50) >= .23 && shadowCount <= lightness.length * .12
+              ? "open" : "backed";
           };
           const applyBackground = () => {
             document.body.classList.toggle("has-wallpaper", state.backgroundEnabled);
@@ -1906,6 +1933,7 @@ public sealed partial class MainWindow : Window
         var isStartPage = IsStartPageUri(tab.Engine.State.Uri);
         Grid.SetRow(WebViewHost, isStartPage ? 0 : 4);
         Grid.SetRowSpan(WebViewHost, isStartPage ? 5 : 1);
+        UpdateStartPageSidebarWallpaper();
         UpdateToolbarBackdropVisibility(isStartPage);
     }
 
@@ -2399,6 +2427,7 @@ public sealed partial class MainWindow : Window
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         try
         {
+            FindingsWindowsIntegration.CancelPendingShare(hwnd);
             _shareDataTransferManager ??= DataTransferManagerInterop.GetForWindow(hwnd);
             _shareDataTransferManager.DataRequested -= OnShareDataRequested;
             _shareDataTransferManager.DataRequested += OnShareDataRequested;

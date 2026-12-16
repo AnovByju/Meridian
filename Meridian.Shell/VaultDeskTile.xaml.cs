@@ -183,6 +183,8 @@ public sealed partial class VaultDeskTile : UserControl
         ContextReveal.IsEnabled = item is not null;
         ContextSource.IsEnabled = item?.SourcePageUri is not null;
         ContextDelete.IsEnabled = item is not null;
+        if (sender is MenuFlyout menu)
+            _model?.ConfigureMenu?.Invoke(menu, 3, item is null ? null : new FindingsTarget(item, null));
     }
     private void OnRevealClick(object sender, RoutedEventArgs e)
     {
