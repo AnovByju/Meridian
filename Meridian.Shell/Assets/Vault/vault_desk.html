@@ -92,6 +92,30 @@ main{flex:1;padding:14px 14px 14px 0;display:flex;flex-direction:column;gap:14px
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.thumb.art{overflow:hidden;color:white;background:var(--tilebg)}
+.thumb.art svg{width:100%;height:100%;display:block}
+.thumb.art .play{position:absolute;background:#172237b8;color:#fff;font-size:11px}
+.art-label{position:absolute;right:8px;bottom:7px;background:#131b2add;padding:3px 5px;border-radius:4px;font-size:9px;font-weight:700;letter-spacing:.06em;color:white}
+.thumb.font{flex-direction:column;line-height:1.05}
+.thumb.font small{font:10px system-ui;letter-spacing:.12em;margin-top:6px;color:var(--muted)}
+
+/* Meridian chrome: neutral material, softly selected rows, color reserved for content. */
+:root{--bg:#eef0f3;--panel:rgba(250,251,253,.76);--line:rgba(36,48,64,.10);--shadow:0 5px 16px #18243912;--chip:rgba(55,68,83,.09);--chip-h:rgba(55,68,83,.18)}
+@media(prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){--bg:#171a20;--panel:rgba(39,43,51,.84);--line:rgba(220,230,245,.10);--shadow:0 5px 16px #0005;--chip:rgba(220,230,245,.10);--chip-h:rgba(220,230,245,.18)}
+}
+body{background:radial-gradient(85vw 70vh at 12% 0%,var(--chip),transparent),var(--bg);font-family:Inter,"Segoe UI",system-ui,sans-serif}
+.glass{backdrop-filter:blur(22px) saturate(118%);-webkit-backdrop-filter:blur(22px) saturate(118%)}
+.nav.active,.chip.on{background:var(--chip-h);color:var(--text)}
+.nav.active{box-shadow:inset 2px 0 var(--accent)}
+.card:hover{transform:translateY(-2px)}
+.tile:hover{transform:translateY(-2px)}
+.card,.tile{animation-duration:.24s}
+#tiles.show{animation-duration:.19s}
+.cover{height:86px;color:var(--text);background:var(--tilebg)!important;text-shadow:none;font-size:0;align-items:center;justify-content:center}
+.cover::before{content:"";width:38px;height:25px;border-radius:5px;background:var(--chip-h);box-shadow:inset 0 0 0 1px var(--line);clip-path:polygon(0 0,42% 0,51% 22%,100% 22%,100% 100%,0 100%)}
+@media(max-width:720px){.top{display:none}}
+
 </style>
 </head>
 <body>
@@ -104,11 +128,9 @@ main{flex:1;padding:14px 14px 14px 0;display:flex;flex-direction:column;gap:14px
   <div class="nav" data-f="font">Fonts</div>
   <div class="nav" data-f="code">Code</div>
   <div class="sp"></div>
-  <button class="theme" id="theme">Switch theme</button>
 </aside>
 <main>
   <div class="top glass">
-    <input id="q" placeholder="Search files, projects, sites">
     <div class="chips" id="chips">
       <button class="chip" data-f="image">Image</button>
       <button class="chip" data-f="video">Video</button>
@@ -161,16 +183,43 @@ function renderProjects(){
   });
   if(!shown){pgrid.innerHTML='<div class="empty">No files match. Clear the search or pick another type.</div>'}
 }
+function sampleArt(name,type){
+  var seed=Array.from(name).reduce((a,c)=>(Math.imul(a,31)+c.charCodeAt(0))>>>0,0);
+  var art='';
+  if(type==="image"||type==="video"){
+    var colors=[['#ed9c74','#648f90','#303b58','#f9d5a1'],['#9ea6d0','#6f718d','#333d51','#ffe8c8'],['#92c6bd','#467d78','#354958','#fcdda2']][seed%3];
+    art='<rect width="240" height="100" fill="'+colors[0]+'"/><circle cx="'+(52+seed%128)+'" cy="31" r="17" fill="'+colors[3]+'"/><path d="M0 74l46-33 30 22 31-18 48 26 33-25 52 25v29H0Z" fill="'+colors[1]+'"/><path d="M0 82q56-19 112 4t128-4v18H0Z" fill="'+colors[2]+'"/><path d="M14 88h45m-32 5h70m56-17h39" stroke="'+colors[3]+'" opacity=".65"/>';
+    if(type==="video")art+='<path d="M0 0h240v9H0zm0 91h240v9H0z" fill="#101929"/><path d="M9 4h222M9 96h222" stroke="#bbc5d7" stroke-width="3" stroke-dasharray="9 7"/>';
+  }else if(type==="audio"){
+    art='<rect width="240" height="100" fill="#24253c"/><path d="M13 50h214" stroke="#686487"/>';
+    for(var i=0;i<35;i++){
+      var x=16+i*6,h=5+((seed >>> (i%16))%23)*(0.38+0.62*Math.sin((i+1)*Math.PI/36));
+      art+='<line x1="'+x+'" x2="'+x+'" y1="'+(50-h)+'" y2="'+(50+h)+'" stroke="#a9b7ff" stroke-width="2.5" stroke-linecap="round"/>';
+    }
+  }else if(type==="code"){
+    art='<rect width="240" height="100" fill="#242938"/><rect x="42" y="12" width="156" height="77" rx="7" fill="#151b28"/><path d="M43 30h154" stroke="#354057"/><circle cx="52" cy="22" r="2" fill="#93a6c4"/><circle cx="59" cy="22" r="2" fill="#93a6c4"/><text x="54" y="43" fill="#b4a5ff" font-family="monospace" font-size="9">&lt;/&gt;</text><path d="M76 41h25m7 0h45M65 52h40m7 0h39m8 0h15M65 63h24m8 0h50M54 74h37" fill="none" stroke="#86c5b5" stroke-width="3" stroke-linecap="round"/>';
+  }else if(type==="document"){
+    art='<rect width="240" height="100" fill="#b7bdcf"/><path d="M84 9h49l21 20v62H84Z" fill="#f5f6fa"/><path d="M133 9v20h21" fill="#d7dced"/><path d="M94 33h28m-28 9h45m-45 8h45m-45 8h29m-29 11h45m-45 8h32" fill="none" stroke="#747f9c" stroke-width="2.5" stroke-linecap="round"/>';
+  }else{
+    var cells=['#c98066','#ce9f75','#d3b487','#96a289','#86a2a1','#62898d','#545c7f','#594963'];
+    art='<rect width="240" height="100" fill="#303044"/>'+cells.map((c,i)=>'<rect x="'+(66+(i%4)*28)+'" y="'+(22+Math.floor(i/4)*29)+'" width="24" height="24" rx="4" fill="'+c+'"/>').join('');
+  }
+  return '<svg viewBox="0 0 240 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true">'+art+'</svg>';
+}
 function tile(f,i){
   var name=f[0],type=f[1],src=f[2],thumb;
-  if(type==="font")thumb='<div class="thumb font">Aa</div>';
+  if(type==="font")thumb='<div class="thumb font">Ag<small>FONT SPECIMEN</small></div>';
   else if(type==="color")thumb='<div class="thumb sw"><i style="background:#ff6b6b"></i><i style="background:#ffd93d"></i><i style="background:#6bcb77"></i><i style="background:#4d96ff"></i></div>';
-  else if(type==="video"||type==="audio")thumb='<div class="thumb" style="background:'+tc[type]+'"><div class="play">&#9654;</div></div>';
-  else thumb='<div class="thumb" style="background:'+(tc[type]||tc.other)+'">'+type+'</div>';
-  var d=document.createElement('div');d.className='tile';d.style.animationDelay=(i*60)+'ms';
-  d.innerHTML=thumb+'<div class="tinfo"><b>'+name+'</b><span>From '+src+'</span></div>';
+  else{
+    var ext=name.match(/\.([a-z0-9]{1,8})$/i);
+    var play=(type==="video"||type==="audio")?'<span class="play" aria-hidden="true">&#9654;</span>':'';
+    thumb='<div class="thumb art">'+sampleArt(name,type)+play+'<span class="art-label">'+esc(ext?ext[1].toUpperCase():type.toUpperCase())+'</span></div>';
+  }
+  var d=document.createElement('div');d.className='tile';d.dataset.type=type;d.style.animationDelay=(i*60)+'ms';
+  d.innerHTML=thumb+'<div class="tinfo"><b>'+esc(name)+'</b><span>From '+esc(src)+'</span></div>';
   return d;
 }
+
 function renderTiles(){
   tgrid.innerHTML='';
   var list=current.f.filter(match);
@@ -193,7 +242,7 @@ function closeProject(){
 }
 function refresh(){current?renderTiles():renderProjects()}
 document.getElementById('back').onclick=closeProject;
-document.getElementById('q').oninput=function(e){query=e.target.value;refresh()};
+function setVaultQuery(value){query=value;refresh()}
 function setFilter(f){
   filter=f;
   document.querySelectorAll('.nav').forEach(function(n){n.classList.toggle('active',n.dataset.f===f)});
@@ -202,11 +251,6 @@ function setFilter(f){
 }
 document.querySelectorAll('.nav').forEach(function(n){n.onclick=function(){setFilter(n.dataset.f)}});
 document.querySelectorAll('.chip').forEach(function(c){c.onclick=function(){setFilter(filter===c.dataset.f?'all':c.dataset.f)}});
-document.getElementById('theme').onclick=function(){
-  var r=document.documentElement;
-  var dark=r.getAttribute('data-theme')==='dark'||(!r.getAttribute('data-theme')&&matchMedia('(prefers-color-scheme: dark)').matches);
-  r.setAttribute('data-theme',dark?'light':'dark');
-};
 var grads=["linear-gradient(135deg,#ffb36b,#ff7a59)","linear-gradient(135deg,#6be0c3,#2b9fd6)","linear-gradient(135deg,#f08ad0,#a05bd6)","linear-gradient(135deg,#ffd86b,#f2994a)","linear-gradient(135deg,#8fa6ff,#5b6bd6)"];
 var stack=[];
 function esc(s){return s.replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}

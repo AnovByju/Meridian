@@ -10,13 +10,38 @@ namespace Meridian.Shell;
 internal sealed class VaultDeskPreviewWindow : Window
 {
     private readonly Grid _host = new();
+    private readonly TextBox _address = new() { PlaceholderText = "Search Vault", MinWidth = 260, MaxWidth = 620, CornerRadius = new CornerRadius(18) };
+    private Task _lastSearch = Task.CompletedTask;
     private IBrowserTabEngine? _engine;
     private bool _closed;
 
     internal VaultDeskPreviewWindow()
     {
         Title = "Meridian — Vault Desk Preview (sample data)";
-        Content = _host;
+        var shell = new Grid();
+        shell.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        shell.RowDefinitions.Add(new RowDefinition());
+        var toolbar = new Grid { Padding = new Thickness(16, 10, 16, 9), ColumnSpacing = 12 };
+        toolbar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        toolbar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_address, "Search Vault");
+        var hint = new TextBlock { Text = "Address bar searches files while Vault is open", FontSize = 12, Opacity = .72, VerticalAlignment = VerticalAlignment.Center };
+        _address.TextChanged += (_, _) => _lastSearch = UpdateQueryAsync();
+        _address.KeyDown += (_, e) =>
+        {
+            if (e.Key == Windows.System.VirtualKey.Escape)
+            {
+                _address.Text = "";
+                e.Handled = true;
+            }
+        };
+        Grid.SetColumn(hint, 1);
+        toolbar.Children.Add(_address);
+        toolbar.Children.Add(hint);
+        Grid.SetRow(_host, 1);
+        shell.Children.Add(toolbar);
+        shell.Children.Add(_host);
+        Content = shell;
         Closed += async (_, _) =>
         {
             _closed = true;
@@ -53,28 +78,54 @@ internal sealed class VaultDeskPreviewWindow : Window
             throw new InvalidOperationException("The Vault Desk reference did not load.");
     }
 
+    private async Task UpdateQueryAsync()
+    {
+        if (!_closed && _engine is not null)
+            await _engine.ExecuteScriptAsync("setVaultQuery(" + JsonSerializer.Serialize(_address.Text) + ")");
+    }
+
+    private async Task WaitForQueryAsync(string expected)
+    {
+        for (var i = 0; i < 50; i++)
+        {
+            await _lastSearch;
+            if (await _engine!.ExecuteScriptAsync("query === " + JsonSerializer.Serialize(expected)) == "true")
+                return;
+            await Task.Delay(40);
+        }
+        throw new InvalidOperationException("The preview did not apply the address search.");
+    }
+
     internal async Task<int> TestAsync(string logPath)
     {
         try
         {
             await OpenAsync();
+            _address.Text = "pexels";
+            await WaitForQueryAsync("pexels");
+            var search = await _engine!.ExecuteScriptAsync("document.querySelectorAll('#pgrid .card').length === 1 && !document.querySelector('#q')");
+            _address.Text = "";
+            await WaitForQueryAsync("");
             var result = await _engine!.ExecuteScriptAsync("""
                 (() => {
                   const check = {};
                   check.title = document.title === 'Vault Desk Preview';
                   check.originalCards = document.querySelectorAll('#pgrid .card:not(.newcard)').length === 5;
                   check.glass = getComputedStyle(document.querySelector('.desk')).backdropFilter.includes('blur');
-                  document.querySelector('#theme').click();
-                  check.theme = ['light', 'dark'].includes(document.documentElement.dataset.theme);
-                  const search = document.querySelector('#q');
-                  search.value = 'pexels'; search.dispatchEvent(new Event('input'));
-                  check.search = document.querySelectorAll('#pgrid .card').length === 1;
-                  search.value = ''; search.dispatchEvent(new Event('input'));
+                  check.noThemeSwitch = !document.querySelector("#theme");
+
                   document.querySelector('.chip[data-f=font]').click();
                   check.filter = document.querySelectorAll('#pgrid .card').length === 4;
                   document.querySelector('.chip[data-f=font]').click();
                   document.querySelector('#pgrid .card').click();
                   check.tiles = document.querySelectorAll('#tgrid .tile:not(.newtile)').length === 6;
+                  check.videoPoster = !!document.querySelector('[data-type=video] svg path');
+                  check.waveform = document.querySelectorAll('[data-type=audio] svg line').length === 35;
+                  check.illustration = !!document.querySelector('[data-type=image] svg circle');
+                  check.fontSpecimen = !!document.querySelector('[data-type=font] .font small');
+                  check.palette = document.querySelectorAll('[data-type=color] .sw i').length === 4;
+                  check.documentsAndCode = /<path/.test(sampleArt('notes.pdf','document')) &&
+                     sampleArt('source.js','code').includes('monospace');
                   document.querySelector('.newtile').click();
                   const input = document.querySelector('.nameinput');
                   input.value = 'Review subfolder';
@@ -87,12 +138,12 @@ internal sealed class VaultDeskPreviewWindow : Window
                 })()
                 """);
             using var parsed = JsonDocument.Parse(result);
-            var pass = parsed.RootElement.EnumerateObject().All(p => p.Value.GetBoolean());
+            var pass = search == "true" && parsed.RootElement.EnumerateObject().All(p => p.Value.GetBoolean());
             await Task.Delay(500);
             var shot = await _engine.CapturePreviewAsync();
             if (shot.Length == 0) throw new InvalidOperationException("No WebView2 screenshot.");
             File.WriteAllBytes(Path.ChangeExtension(logPath, ".png"), shot);
-            File.WriteAllText(logPath, (pass ? "PASS " : "FAIL ") + result);
+            File.WriteAllText(logPath, (pass ? "PASS " : "FAIL ") + "addressSearch=" + search + " " + result);
             return pass ? 0 : 1;
         }
         catch (Exception e)
