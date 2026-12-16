@@ -31,13 +31,22 @@
                 <TextBlock x:Name="Section" Text="Vault" FontSize="15" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level1"
                            TextTrimming="CharacterEllipsis" />
             </StackPanel>
-            <Button x:Name="VaultActionsButton" Grid.Column="1" Style="{StaticResource VaultToolbarButton}"
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                <ToggleButton x:Name="VaultGridModeButton" Click="OnGridModeClick" IsChecked="True" MinWidth="28" Height="28" Padding="5,0"
+                              CornerRadius="7" AutomationProperties.Name="Grid view" ToolTipService.ToolTip="Grid view">
+                    <FontIcon Glyph="&#xE80A;" FontSize="13" />
+                </ToggleButton>
+                <ToggleButton x:Name="VaultListModeButton" Click="OnListModeClick" MinWidth="28" Height="28" Padding="5,0"
+                              CornerRadius="7" AutomationProperties.Name="List view" ToolTipService.ToolTip="List view">
+                    <FontIcon Glyph="&#xE8FD;" FontSize="13" />
+                </ToggleButton>
+            <Button x:Name="VaultActionsButton" Style="{StaticResource VaultToolbarButton}"
                     AutomationProperties.Name="Vault actions" VerticalAlignment="Center" MinWidth="32">
                 <FontIcon Glyph="&#xE712;" FontSize="13" />
                 <Button.Flyout>
                     <MenuFlyout>
                         <MenuFlyoutItem Text="Recent downloads" Click="OnRecentMenuClick" />
-                        <MenuFlyoutItem Text="File List" Click="OnListClick" />
+                        <MenuFlyoutItem Text="Open separate file catalog" Click="OnListClick" />
                         <MenuFlyoutSeparator />
                         <MenuFlyoutItem Text="Paste image" Click="OnPasteImageClick" />
                         <MenuFlyoutItem x:Name="DeleteFolderButton" Text="Delete folder." IsEnabled="False" Click="OnDeleteProjectClick" />
@@ -46,6 +55,7 @@
                     </MenuFlyout>
                 </Button.Flyout>
             </Button>
+            </StackPanel>
         </Grid>
         <Grid x:Name="VaultRail" Grid.Row="0" Grid.RowSpan="4" Padding="7,5,7,7" RowSpacing="3" CornerRadius="12"
               Background="{ThemeResource VaultGlassSidebar}" BorderBrush="{ThemeResource VaultGlassPanelLine}" BorderThickness="1">
@@ -78,7 +88,7 @@
                     </ListView.Resources>
                     <ListViewItem Tag="Desk" AutomationProperties.Name="Desk" Padding="8,2" MinHeight="27" CornerRadius="8">
                         <StackPanel Orientation="Horizontal" Spacing="9">
-                            <FontIcon Glyph="&#xE8A0;" FontSize="15" />
+                            <Path Data="M2,4 H14 V12 H2 Z M2,10 H14" Width="15" Height="13" Stretch="Uniform" VerticalAlignment="Center" Stroke="{ThemeResource VaultFinderSidebarIcon}" StrokeThickness="1.25" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                             <TextBlock Text="Desk" VerticalAlignment="Center" FontSize="13" />
                         </StackPanel>
                     </ListViewItem>
@@ -87,31 +97,31 @@
                     </ListViewItem>
                     <ListViewItem Tag="Image" AutomationProperties.Name="Images" Padding="8,2" MinHeight="27" CornerRadius="8">
                         <StackPanel Orientation="Horizontal" Spacing="9">
-                            <FontIcon Glyph="&#xEB9F;" FontSize="15" />
+                            <Path Data="M2,3 H14 V13 H2 Z M2,12 L6,8 L9,11 L11,9 L14,12 M10,6 h1" Width="15" Height="13" Stretch="Uniform" VerticalAlignment="Center" Stroke="{ThemeResource VaultFinderSidebarIcon}" StrokeThickness="1.25" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                             <TextBlock Text="Images" VerticalAlignment="Center" FontSize="13" />
                         </StackPanel>
                     </ListViewItem>
                     <ListViewItem Tag="Video" AutomationProperties.Name="Video" Padding="8,2" MinHeight="27" CornerRadius="8">
                         <StackPanel Orientation="Horizontal" Spacing="9">
-                            <FontIcon Glyph="&#xE714;" FontSize="15" />
+                            <Path Data="M2,3 H14 V13 H2 Z M6,5.5 L10,8 L6,10.5 Z" Width="15" Height="13" Stretch="Uniform" VerticalAlignment="Center" Stroke="{ThemeResource VaultFinderSidebarIcon}" StrokeThickness="1.25" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                             <TextBlock Text="Video" VerticalAlignment="Center" FontSize="13" />
                         </StackPanel>
                     </ListViewItem>
                     <ListViewItem Tag="Audio" AutomationProperties.Name="Audio" Padding="8,2" MinHeight="27" CornerRadius="8">
                         <StackPanel Orientation="Horizontal" Spacing="9">
-                            <FontIcon Glyph="&#xE189;" FontSize="15" />
+                            <Path Data="M2,8 H3 M5,5 V11 M8,3 V13 M11,5 V11 M13,8 H14" Width="15" Height="13" Stretch="Uniform" VerticalAlignment="Center" Stroke="{ThemeResource VaultFinderSidebarIcon}" StrokeThickness="1.25" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                             <TextBlock Text="Audio" VerticalAlignment="Center" FontSize="13" />
                         </StackPanel>
                     </ListViewItem>
                     <ListViewItem Tag="Font" AutomationProperties.Name="Fonts" Padding="8,2" MinHeight="27" CornerRadius="8">
                         <StackPanel Orientation="Horizontal" Spacing="9">
-                            <FontIcon Glyph="&#xE8D2;" FontSize="15" />
+                            <Path Data="M2,12 L6,4 L10,12 M4,9 H8 M14,7 V12 M11,8 Q14,6 14,9 V11 Q10,14 10,11 Q10,10 14,10" Width="15" Height="13" Stretch="Uniform" VerticalAlignment="Center" Stroke="{ThemeResource VaultFinderSidebarIcon}" StrokeThickness="1.25" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                             <TextBlock Text="Fonts" VerticalAlignment="Center" FontSize="13" />
                         </StackPanel>
                     </ListViewItem>
                     <ListViewItem Tag="Code" AutomationProperties.Name="Code" Padding="8,2" MinHeight="27" CornerRadius="8">
                         <StackPanel Orientation="Horizontal" Spacing="9">
-                            <FontIcon Glyph="&#xE943;" FontSize="15" />
+                            <Path Data="M6,5 L2,8 L6,11 M10,5 L14,8 L10,11" Width="15" Height="13" Stretch="Uniform" VerticalAlignment="Center" Stroke="{ThemeResource VaultFinderSidebarIcon}" StrokeThickness="1.25" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                             <TextBlock Text="Code" VerticalAlignment="Center" FontSize="13" />
                         </StackPanel>
                     </ListViewItem>
@@ -124,7 +134,7 @@
                     <DataTemplate>
                         <Grid ColumnSpacing="7" ToolTipService.ToolTip="{Binding Name}">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                            <FontIcon Glyph="&#xE8B7;" FontSize="15" Foreground="{ThemeResource VaultGlassIcon}" />
+                            <Path Data="M1,4 H6 L8,6 H14 V13 H1 Z" Width="15" Height="13" Stretch="Uniform" VerticalAlignment="Center" Stroke="{ThemeResource VaultFinderSidebarIcon}" StrokeThickness="1.25" StrokeLineJoin="Round" />
                             <TextBlock Text="{Binding Name}" Grid.Column="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                         </Grid>
                     </DataTemplate>
@@ -192,6 +202,41 @@
                     </DataTemplate>
                 </GridView.ItemTemplate>
             </GridView>
+            <ListView x:Name="ProjectList" Visibility="Collapsed" SelectionMode="None" IsItemClickEnabled="True" ItemClick="OnProjectClick"
+                      AutomationProperties.Name="Vault project list" ScrollViewer.HorizontalScrollMode="Disabled">
+                <ListView.ItemTemplate>
+                    <DataTemplate>
+                        <Grid ColumnSpacing="8" MinHeight="34" Padding="3,0,8,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="19"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <Path Data="M1,4 H6 L8,6 H14 V13 H1 Z" Width="16" Height="14" Stretch="Uniform" VerticalAlignment="Center"
+                                  Visibility="{Binding FolderVisibility}" Stroke="{ThemeResource VaultFinderSidebarIcon}" StrokeThickness="1.2" StrokeLineJoin="Round"/>
+                            <FontIcon Glyph="&#xE710;" FontSize="13" Visibility="{Binding CreateVisibility}" Foreground="{ThemeResource VaultFinderSidebarIcon}"/>
+                            <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Grid.Column="2" Text="{Binding Details}" FontSize="11" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        </Grid>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+                <ListView.ItemContainerStyle>
+                    <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                        <Setter Property="Padding" Value="3,0"/>
+                        <Setter Property="MinHeight" Value="34"/>
+                    </Style>
+                </ListView.ItemContainerStyle>
+            </ListView>
+            <ListView x:Name="FileList" Visibility="Collapsed" SelectionMode="None"
+                      AutomationProperties.Name="Vault file list" ScrollViewer.HorizontalScrollMode="Disabled">
+                <ListView.ItemTemplate>
+                    <DataTemplate><local:VaultDeskTile IsListLayout="True" /></DataTemplate>
+                </ListView.ItemTemplate>
+                <ListView.ItemContainerStyle>
+                    <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                        <Setter Property="Padding" Value="0"/>
+                        <Setter Property="MinHeight" Value="42"/>
+                    </Style>
+                </ListView.ItemContainerStyle>
+            </ListView>
         </Grid>
         <TextBlock x:Name="FooterHint" Grid.Row="3" Grid.Column="1" Margin="0,10,24,13"
                    HorizontalAlignment="Right" Text="Select + New Folder to create a folder here."

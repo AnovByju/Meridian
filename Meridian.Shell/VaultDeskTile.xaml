@@ -8,12 +8,12 @@
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </UserControl.Resources>
-    <Border Width="174" Height="142" Margin="4" CornerRadius="10"
+    <Border x:Name="FileTileSurface" Width="174" Height="142" Margin="4" CornerRadius="10"
             Background="{ThemeResource VaultGlassCard}"
             BorderBrush="{ThemeResource VaultGlassRim}" BorderThickness="0">
         <Grid x:Name="TabSpotTarget" RowSpacing="5">
             <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-            <Border CornerRadius="10" Background="{ThemeResource VaultGlassInset}"
+            <Border x:Name="FilePreviewSurface" CornerRadius="10" Background="{ThemeResource VaultGlassInset}"
                     CanDrag="True" DragStarting="OnFileDragStarting" DropCompleted="OnFileDropCompleted"
                     PointerEntered="OnPreviewEnter" PointerExited="OnPreviewExit" PointerCanceled="OnPreviewExit">
                 <Grid>
@@ -28,7 +28,7 @@
                                         AreTransportControlsEnabled="False" Stretch="UniformToFill" />
                 </Grid>
             </Border>
-            <Grid Grid.Row="1" ColumnSpacing="7" Margin="2,1,2,0">
+            <Grid x:Name="FileMetadata" Grid.Row="1" ColumnSpacing="7" Margin="2,1,2,0">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                 <Border Grid.RowSpan="3" local:SpotlightHook.Enabled="True" IsHitTestVisible="False" Opacity="0" />
             <TextBlock x:Name="FileName" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
@@ -36,7 +36,7 @@
                 <TextBlock x:Name="FileKind" Grid.Column="1" FontSize="11" VerticalAlignment="Center"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </Grid>
-            <Grid Grid.Row="2" ColumnSpacing="4" Margin="2,0,2,3">
+            <Grid x:Name="FileActions" Grid.Row="2" ColumnSpacing="4" Margin="2,0,2,3">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="3">
                     <Button x:Name="PreviewButton" Content="Play" FontSize="10" Padding="5,3" CornerRadius="8"

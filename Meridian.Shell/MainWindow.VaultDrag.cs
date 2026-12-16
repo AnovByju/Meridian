@@ -16,8 +16,10 @@ public sealed partial class MainWindow
         _vaultDragExposesPage = true;
         // Do not collapse or reparent the source tile during the native OLE drag.
         // The desk disappears visually and from hit testing, while its source stays loaded.
-        VaultHost.IsHitTestVisible = false;
-        VaultHost.Opacity = 0;
+        VaultOutsideSurface.Opacity = 0;
+        VaultOutsideSurface.IsHitTestVisible = false;
+        VaultWindowFrame.IsHitTestVisible = false;
+        VaultWindowFrame.Opacity = 0;
         return true;
     }
 
@@ -25,8 +27,10 @@ public sealed partial class MainWindow
     {
         if (!_vaultDragExposesPage || VaultHost is null) return;
         _vaultDragExposesPage = false;
-        VaultHost.Opacity = 1;
-        VaultHost.IsHitTestVisible = true;
+        VaultWindowFrame.Opacity = 1;
+        VaultOutsideSurface.Opacity = 1;
+        VaultOutsideSurface.IsHitTestVisible = IsVaultListOpen;
+        VaultWindowFrame.IsHitTestVisible = IsVaultListOpen;
         if ((result & DataPackageOperation.Copy) != 0 && IsDropOverVaultWebPage())
             CloseVaultList();
     }
@@ -61,10 +65,10 @@ public sealed partial class MainWindow
 
     internal bool RevealVaultPageForDragForTest() => ExposePageForVaultFileDrag();
     internal bool VaultWebPageExposedForDragForTest =>
-        _vaultDragExposesPage && IsVaultListOpen && VaultHost.Opacity == 0 && !VaultHost.IsHitTestVisible;
+        _vaultDragExposesPage && IsVaultListOpen && VaultWindowFrame.Opacity == 0 && !VaultWindowFrame.IsHitTestVisible && !VaultOutsideSurface.IsHitTestVisible;
     internal bool RestoreVaultAfterCancelForTest()
     {
         RestoreAfterVaultFileDrag(DataPackageOperation.None);
-        return !_vaultDragExposesPage && IsVaultListOpen && VaultHost.Opacity == 1 && VaultHost.IsHitTestVisible;
+        return !_vaultDragExposesPage && IsVaultListOpen && VaultWindowFrame.Opacity == 1 && VaultWindowFrame.IsHitTestVisible && VaultOutsideSurface.IsHitTestVisible;
     }
 }

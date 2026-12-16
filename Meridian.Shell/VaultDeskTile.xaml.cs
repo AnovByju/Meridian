@@ -21,6 +21,45 @@ public sealed partial class VaultDeskTile : UserControl
         DataContextChanged += (_, _) => { if (IsLoaded) Attach(); };
     }
 
+    // The list template uses this same tile and its preview, drag and action
+    // handlers; only the native arrangement of those elements changes.
+    public bool IsListLayout
+    {
+        get => (bool)GetValue(IsListLayoutProperty);
+        set => SetValue(IsListLayoutProperty, value);
+    }
+
+    public static readonly DependencyProperty IsListLayoutProperty =
+        DependencyProperty.Register(nameof(IsListLayout), typeof(bool), typeof(VaultDeskTile),
+            new PropertyMetadata(false, static (sender, args) =>
+            {
+                if (sender is VaultDeskTile tile && args.NewValue is true) tile.ApplyListLayout();
+            }));
+
+    private void ApplyListLayout()
+    {
+        FileTileSurface.ClearValue(FrameworkElement.WidthProperty);
+        FileTileSurface.Height = 44;
+        FileTileSurface.Margin = new Thickness(1);
+        FileTileSurface.Padding = new Thickness(4, 3, 5, 3);
+        TabSpotTarget.RowDefinitions.Clear();
+        TabSpotTarget.ColumnDefinitions.Clear();
+        TabSpotTarget.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(38) });
+        TabSpotTarget.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        TabSpotTarget.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        TabSpotTarget.ColumnSpacing = 6;
+        Grid.SetRow(FileMetadata, 0);
+        Grid.SetColumn(FileMetadata, 1);
+        Grid.SetRow(FileActions, 0);
+        Grid.SetColumn(FileActions, 2);
+        FileMetadata.VerticalAlignment = VerticalAlignment.Center;
+        FileActions.VerticalAlignment = VerticalAlignment.Center;
+        FilePreviewSurface.CornerRadius = new CornerRadius(5);
+        FallbackIcon.Width = 21;
+        FallbackIcon.Height = 26;
+        PreviewNote.Visibility = Visibility.Collapsed;
+    }
+
     private void Attach()
     {
         Detach();

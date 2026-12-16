@@ -9,7 +9,7 @@ public sealed partial class MainWindow
     private VaultDeskView? _vaultDesk;
     private bool _vaultShown;
     private VaultHostMotion? _vaultMotion;
-    private VaultHostMotion VaultMotion => _vaultMotion ??= new(VaultHost);
+    private VaultHostMotion VaultMotion => _vaultMotion ??= new(VaultWindowFrame);
     private bool IsVaultListOpen => _vaultShown;
 
     private async void OnToggleVaultToolbarClick(object sender, RoutedEventArgs args) =>
@@ -136,6 +136,16 @@ public sealed partial class MainWindow
             VaultToolbarSearchBox.Visibility == Visibility.Collapsed;
     }
 
+    private void OnCloseVaultPanelClick(object sender, RoutedEventArgs e) => CloseVaultList(focusSource: true);
+
+    private void OnVaultViewportSizeChanged(object sender, SizeChangedEventArgs e) =>
+        SizeVaultPanel(e.NewSize.Width, e.NewSize.Height);
+
+    private void SizeVaultPanel(double width, double height)
+    {
+        if (width > 0) VaultWindowFrame.Width = Math.Max(1, Math.Min(920, Math.Min(width * .88, width - 20)));
+        if (height > 0) VaultWindowFrame.Height = Math.Max(1, Math.Min(575, Math.Min(height * .85, height - 20)));
+    }
     private void ShowVaultContent(FrameworkElement view, bool wasOpen, bool animate)
     {
         var changed = !ReferenceEquals(VaultHost.Child, view);
@@ -144,7 +154,13 @@ public sealed partial class MainWindow
         AddressBar.IsSuggestionListOpen = false;
         AddressBrowsingContent.Visibility = Visibility.Collapsed;
         VaultToolbarSearchBox.Visibility = Visibility.Visible;
-        if (!wasOpen) VaultMotion.Show(animate);
+        if (!wasOpen)
+        {
+            SizeVaultPanel(WebViewHost.ActualWidth, WebViewHost.ActualHeight);
+            VaultOutsideSurface.Visibility = Visibility.Visible;
+            VaultOutsideSurface.IsHitTestVisible = true;
+            VaultMotion.Show(animate);
+        }
         else if (changed && animate) MotionTokens.RevealChromeOpacity(view, .90f, TimeSpan.FromMilliseconds(125));
     }
 
@@ -158,6 +174,8 @@ public sealed partial class MainWindow
         AddressBrowsingContent.Visibility = IsTabOverviewOpen ? Visibility.Collapsed : Visibility.Visible;
         _vaultList?.Hide();
         _vaultDesk?.Hide();
+        VaultOutsideSurface.IsHitTestVisible = false;
+        VaultOutsideSurface.Visibility = Visibility.Collapsed;
         VaultMotion.Hide(focusSource && AllowsBrowserMotion());
         if (focusSource && (ActiveTab?.Engine.Surface is not Control browser || !browser.Focus(FocusState.Programmatic)))
             NewTabButton.Focus(FocusState.Programmatic);
@@ -197,17 +215,49 @@ public sealed partial class MainWindow
     {
         CloseVaultList();
         VaultMotion.Show(animate: true);
-        var interactive = VaultHost.Visibility == Visibility.Visible && VaultHost.IsHitTestVisible;
+        var interactive = VaultWindowFrame.Visibility == Visibility.Visible && VaultWindowFrame.IsHitTestVisible;
         VaultMotion.Hide(animate: true);
-        var released = !VaultHost.IsHitTestVisible;
+        var released = !VaultWindowFrame.IsHitTestVisible;
         await Task.Delay(28);
         VaultMotion.Show(animate: true);
         await Task.Delay(275);
-        var recovered = VaultHost.Visibility == Visibility.Visible && VaultHost.IsHitTestVisible && VaultHost.Opacity > .99;
+        var recovered = VaultWindowFrame.Visibility == Visibility.Visible && VaultWindowFrame.IsHitTestVisible && VaultWindowFrame.Opacity > .99;
         VaultMotion.Hide(animate: false);
-        return interactive && released && recovered && VaultHost.Visibility == Visibility.Collapsed && !VaultHost.IsHitTestVisible;
+        return interactive && released && recovered && VaultWindowFrame.Visibility == Visibility.Collapsed && !VaultWindowFrame.IsHitTestVisible;
     }
 
+    internal async Task<bool> VerifyCompactVaultDismissalForTestAsync()
+    {
+        static bool Invoke(Button button)
+        {
+            var peer = new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(button);
+            if (peer.GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Invoke) is not
+                Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider provider) return false;
+            provider.Invoke();
+            return true;
+        }
+
+        var tab = ActiveTab;
+        try
+        {
+            await ShowVaultListAsync(focusSearch: false, useDesk: true, showFolders: true);
+            RootGrid.UpdateLayout();
+            var compact = VaultWindowFrame.ActualWidth > 0 && VaultWindowFrame.ActualHeight > 0 &&
+                VaultWindowFrame.ActualWidth < VaultOutsideSurface.ActualWidth &&
+                VaultWindowFrame.ActualHeight < VaultOutsideSurface.ActualHeight &&
+                VaultOutsideSurface.IsHitTestVisible;
+            if (!Invoke(CloseVaultPanelButton)) return false;
+            for (var i = 0; i < 30 && IsVaultListOpen; i++) await Task.Delay(25);
+            if (IsVaultListOpen || VaultOutsideSurface.IsHitTestVisible) return false;
+            await ShowVaultListAsync(focusSearch: false, useDesk: true, showFolders: true);
+            RootGrid.UpdateLayout();
+            if (!Invoke(VaultOutsideSurface)) return false;
+            for (var i = 0; i < 30 && IsVaultListOpen; i++) await Task.Delay(25);
+            return compact && !IsVaultListOpen && ReferenceEquals(tab, ActiveTab) &&
+                AddressBrowsingContent.Visibility == Visibility.Visible && !VaultOutsideSurface.IsHitTestVisible;
+        }
+        finally { CloseVaultList(); }
+    }
     internal bool VaultListIsOpenForTest => IsVaultListOpen;
     internal bool CloseVaultListForTest() => CloseVaultList();
 }

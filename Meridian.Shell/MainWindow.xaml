@@ -677,7 +677,40 @@
                 </Grid>
             </Grid>
         </Border>
-        <Border x:Name="VaultHost" Grid.Row="4" Visibility="Collapsed" />
+        <Button x:Name="VaultOutsideSurface" Grid.Row="4" Visibility="Collapsed" IsTabStop="False"
+                HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="#18000000"
+                Click="OnCloseVaultPanelClick" SizeChanged="OnVaultViewportSizeChanged"
+                AutomationProperties.Name="Dismiss Vault outside the panel">
+            <Button.Template>
+                <ControlTemplate TargetType="Button">
+                    <Border Background="{TemplateBinding Background}" />
+                </ControlTemplate>
+            </Button.Template>
+        </Button>
+        <Border x:Name="VaultWindowFrame" Grid.Row="4" Visibility="Collapsed" Width="900" Height="560"
+                HorizontalAlignment="Center" VerticalAlignment="Center" CornerRadius="16"
+                Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
+                AutomationProperties.Name="Vault window">
+            <Grid RowSpacing="0">
+                <Grid.RowDefinitions><RowDefinition Height="31" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                <Grid Background="{ThemeResource ControlFillColorSecondaryBrush}" Padding="9,0">
+                    <TextBlock Text="Vault" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"
+                               HorizontalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <Button x:Name="CloseVaultPanelButton" Width="24" Height="24" MinWidth="0" MinHeight="0"
+                            HorizontalAlignment="Left" VerticalAlignment="Center" Padding="0"
+                            Click="OnCloseVaultPanelClick" Background="Transparent" BorderThickness="0"
+                            CornerRadius="12" AutomationProperties.Name="Close Vault" ToolTipService.ToolTip="Close Vault (Esc)">
+                        <Grid Width="15" Height="15">
+                            <Ellipse Fill="#EDF36E65" />
+                            <FontIcon FontSize="7" Glyph="&#xE711;" Foreground="#FF451413"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Grid>
+                    </Button>
+                </Grid>
+                <Border x:Name="VaultHost" Grid.Row="1" CornerRadius="0,0,15,15" />
+            </Grid>
+        </Border>
         <Border x:Name="SidebarPanel" Grid.Row="1" Grid.RowSpan="4" Width="270" HorizontalAlignment="Left" VerticalAlignment="Stretch" Margin="12,7,0,12" CornerRadius="19" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" Visibility="Collapsed" ActualThemeChanged="OnSidebarOpticalThemeChanged">
             <Grid x:Name="SidebarSurfaceRoot">
                 <Border CornerRadius="18" IsHitTestVisible="False">

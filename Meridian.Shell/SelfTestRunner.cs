@@ -646,9 +646,11 @@ internal static class SelfTestRunner
             var fontEntry = deskCatalog.Record(fixtureFont, null, DateTimeOffset.UtcNow, project.Name);
             var audioEntry = deskCatalog.Record(fixtureAudio, null, DateTimeOffset.UtcNow, project.Name);
             var videoEntry = deskCatalog.Record(fixtureVideo, null, DateTimeOffset.UtcNow, project.Name);
+            Record("VaultUsesCompactWindowWithCloseAndOutsideDismiss", await window.VerifyCompactVaultDismissalForTestAsync());
             var vaultDesk = await window.OpenVaultDeskForTestAsync();
             Record("VaultReferenceDeskFiltersAndNewFolderTile", await vaultDesk.VerifyVaultReferenceDeskForTestAsync());
             Record("VaultDeskUsesFinderLayoutAndIconGrid", await VerifyFinderDeskLayoutAsync(vaultDesk));
+            Record("VaultFinderGridAndListKeepFolderScope", await vaultDesk.VerifyVaultLayoutModesForTestAsync(project.Name));
             if (Environment.GetEnvironmentVariable("MERIDIAN_VAULT_DESIGN_SHOT") is { Length: > 0 } vaultDesignShot)
                 Record("VaultReferenceCapturesNativeDesk", await vaultDesk.CaptureReferenceDeskForTestAsync(vaultDesignShot));
             Record("VaultNativeSidebarCanCloseAndReopen", vaultDesk.VerifyNativeVaultSidebarForTest());
@@ -849,8 +851,13 @@ internal static class SelfTestRunner
                 var imageDownload = window.Store.Downloads.FirstOrDefault(d => d.FileName == imageName);
                 bool saved = imageDownload is { Status: "Saved to Vault" } && File.Exists(imageDownload.FilePath);
                 Record("InlineImageUsesVaultWithoutNativeDownloadPanel", saved && !imageEngine.NativeDownloadsPanelOpenForTest);
-                if (saved) imageEngine.OpenNativeDownloadsPanelForTest();
-                await Task.Delay(120);
+                if (saved)
+                {
+                    imageEngine.OpenNativeDownloadsPanelForTest();
+                    // WebView2 raises its native dialog events asynchronously.
+                    await Task.Delay(120);
+                    await WaitUntilAsync(() => !imageEngine.NativeDownloadsPanelOpenForTest, 1200);
+                }
                 Record("ImageSaveClosesStrayNativeDownloadPanel", saved && !imageEngine.NativeDownloadsPanelOpenForTest);
             }
             Record("FileIconPackMapsAliasesAndUnknownExtensions", new (string File, string Icon)[]

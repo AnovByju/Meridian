@@ -15,6 +15,8 @@ public sealed partial class VaultDeskView : UserControl
     private readonly ObservableCollection<VaultDeskProjectCard> _projectTiles = new();
     private static readonly VaultDeskProjectCard NewFolderCard = new("New Folder", 0, false, IsCreate: true);
     private VaultFileType? _fileType;
+    private bool _useListLayout;
+    private bool _presentedProjects = true;
     private readonly VaultDeskMediaPreview _media = new();
     private VaultDownloadCatalog? _catalog;
     private CancellationTokenSource? _pending;
@@ -30,6 +32,8 @@ public sealed partial class VaultDeskView : UserControl
         ProjectGrid.ItemsSource = _projectTiles;
         FolderSidebar.ItemsSource = _projects;
         FileGrid.ItemsSource = _files;
+        ProjectList.ItemsSource = _projectTiles;
+        FileList.ItemsSource = _files;
         ProjectGrid.ContainerContentChanging += OnDeskCardPrepared;
         FileGrid.ContainerContentChanging += OnDeskCardPrepared;
     }
@@ -120,6 +124,37 @@ public sealed partial class VaultDeskView : UserControl
 
     private void OnDoneClick(object sender, RoutedEventArgs e) => CloseRequested?.Invoke();
     private void OnListClick(object sender, RoutedEventArgs e) => ListRequested?.Invoke();
+    private void OnGridModeClick(object sender, RoutedEventArgs e) => SetDeskLayout(useList: false);
+    private void OnListModeClick(object sender, RoutedEventArgs e) => SetDeskLayout(useList: true);
+
+    private void SetDeskLayout(bool useList)
+    {
+        // Keep the inline controls mutually exclusive even when the selected
+        // toggle is pressed again. Do not reload, change filter or switch folders.
+        VaultGridModeButton.IsChecked = !useList;
+        VaultListModeButton.IsChecked = useList;
+        if (_draggingFile || _useListLayout == useList)
+        {
+            VaultGridModeButton.IsChecked = !_useListLayout;
+            VaultListModeButton.IsChecked = _useListLayout;
+            return;
+        }
+        _media.Stop();
+        _useListLayout = useList;
+        PresentDeskLayout();
+        PresentDeskMotion(VisibleDeskItems, 2);
+    }
+
+    private ListViewBase VisibleDeskItems => _presentedProjects
+        ? (_useListLayout ? ProjectList : ProjectGrid)
+        : (_useListLayout ? FileList : FileGrid);
+
+    private void PresentDeskLayout()
+    {
+        var active = VisibleDeskItems;
+        foreach (var surface in new ListViewBase[] { ProjectGrid, ProjectList, FileGrid, FileList })
+            surface.Visibility = ReferenceEquals(surface, active) ? Visibility.Visible : Visibility.Collapsed;
+    }
 
     private void OnRecentMenuClick(object sender, RoutedEventArgs e) =>
         DispatcherQueue.TryEnqueue(() => RecentRequested?.Invoke(VaultActionsButton));
@@ -230,8 +265,8 @@ public sealed partial class VaultDeskView : UserControl
                 return;
             }
 
-            ProjectGrid.Visibility = showingProjects ? Visibility.Visible : Visibility.Collapsed;
-            FileGrid.Visibility = showingProjects ? Visibility.Collapsed : Visibility.Visible;
+            _presentedProjects = showingProjects;
+            PresentDeskLayout();
             ProjectsButton.IsEnabled = !showingProjects || type is not null;
             ProjectsButton.Visibility = showingProjects ? Visibility.Collapsed : Visibility.Visible;
             NewFolderButton.Visibility = showingProjects ? Visibility.Collapsed : Visibility.Visible;
@@ -279,9 +314,9 @@ public sealed partial class VaultDeskView : UserControl
                 _offset = offset + Math.Min(next.Files.Count, PageSize);
                 MoreButton.Visibility = next.Files.Count > PageSize ? Visibility.Visible : Visibility.Collapsed;
                 Status.Text = _files.Count == 0 ? (type is null ? "No files in this project yet." : "No files match this type.") : "";
-                if (!append && _files.Count > 0) FileGrid.ScrollIntoView(_files[0]);
+                if (!append && _files.Count > 0) VisibleDeskItems.ScrollIntoView(_files[0]);
             }
-            if (!append) PresentDeskMotion(showingProjects ? ProjectGrid : FileGrid, motion);
+            if (!append) PresentDeskMotion(VisibleDeskItems, motion);
         }
         catch (OperationCanceledException) when (tokenSource.IsCancellationRequested) { }
         catch (Exception ex)
@@ -417,6 +452,36 @@ public sealed partial class VaultDeskView : UserControl
         await NavigateToFolderAsync(null, clearFilter: true);
         return requested && filtered && ProjectGrid.Visibility == Visibility.Visible;
     }
+    internal async Task<bool> VerifyVaultLayoutModesForTestAsync(string projectName)
+    {
+        var wasList = _useListLayout;
+        var original = _project;
+        var type = _fileType;
+        try
+        {
+            await NavigateToFolderAsync(null);
+            OnListModeClick(VaultListModeButton, new RoutedEventArgs());
+            var folders = ProjectList.Visibility == Visibility.Visible && ProjectGrid.Visibility == Visibility.Collapsed &&
+                VaultListModeButton.IsChecked == true && VaultGridModeButton.IsChecked == false &&
+                ReferenceEquals(ProjectGrid.ItemsSource, ProjectList.ItemsSource);
+            await NavigateToFolderAsync(projectName);
+            var project = _project;
+            var saved = _files.ToArray();
+            var list = FileList.Visibility == Visibility.Visible && FileGrid.Visibility == Visibility.Collapsed &&
+                ReferenceEquals(FileGrid.ItemsSource, FileList.ItemsSource);
+            OnGridModeClick(VaultGridModeButton, new RoutedEventArgs());
+            return folders && list && project == projectName && _project == project &&
+                FileGrid.Visibility == Visibility.Visible && FileList.Visibility == Visibility.Collapsed &&
+                VaultGridModeButton.IsChecked == true && VaultListModeButton.IsChecked == false &&
+                _fileType == type && _files.SequenceEqual(saved);
+        }
+        finally
+        {
+            SetDeskLayout(wasList);
+            await NavigateToFolderAsync(original);
+        }
+    }
+
     private static string TypeLabel(VaultFileType type) => type switch
     {
         VaultFileType.Image => "Images",
