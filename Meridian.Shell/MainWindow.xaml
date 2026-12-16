@@ -747,7 +747,7 @@
             </Grid>
         </Border>
         <Border x:Name="WindowSpotlightSurface" Grid.RowSpan="5" Opacity="0" IsHitTestVisible="False" />
-        <Border x:Name="RoundedWindowOutline" Grid.RowSpan="5" Margin="1" CornerRadius="13" BorderThickness="1" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" IsHitTestVisible="False" Visibility="Collapsed" />
+        <Border x:Name="RoundedWindowOutline" Grid.RowSpan="5" Margin="1" CornerRadius="20" BorderThickness="1" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" IsHitTestVisible="False" Visibility="Collapsed" />
         <primitives:Popup x:Name="ToolbarTooltipPopup" IsHitTestVisible="False">
             <Border Background="{ThemeResource AcrylicBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="6" Padding="8,4">
                 <TextBlock x:Name="ToolbarTooltipText" FontSize="11" />

@@ -20,6 +20,7 @@ public sealed partial class MainWindow
     private bool _isFullScreen;
     private bool _fullScreenToolbarVisible;
     private PointerSpot? _chromeSpot;
+    private readonly WindowCornerMask _windowCornerMask = new();
 
     private static readonly SolidColorBrush MinActiveBrush = new(Color.FromArgb(255, 254, 188, 46));
     private static readonly SolidColorBrush MaxActiveBrush = new(Color.FromArgb(255, 40, 200, 64));
@@ -40,7 +41,11 @@ public sealed partial class MainWindow
     internal void InitTrafficLights()
     {
         ApplyWindowButtonStyle();
-        AppWindow.Changed += (_, _) => UpdateRoundedWindowOutline();
+        AppWindow.Changed += (_, args) =>
+        {
+            if (args.DidSizeChange || args.DidPositionChange || args.DidPresenterChange)
+                UpdateRoundedWindowOutline();
+        };
         Closed += (_, _) =>
         {
             _captionHoverTimer?.Stop();
@@ -77,14 +82,28 @@ public sealed partial class MainWindow
 
     private void UpdateRoundedWindowOutline()
     {
-        RoundedWindowOutline.Visibility = !_isHighContrast && !_isFullScreen &&
-            AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Restored }
-                ? Visibility.Visible : Visibility.Collapsed;
+        var custom = UseSafariWindowButtons && !_isFullScreen &&
+            AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Restored };
+        if (custom)
+        {
+            try
+            {
+                var display = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest);
+                custom = !WindowCornerMask.MightBeSnapped(AppWindow.Position, AppWindow.Size, display.WorkArea,
+                    RootGrid.XamlRoot?.RasterizationScale ?? 1);
+            }
+            catch { custom = false; }
+        }
+        var clipped = _windowCornerMask.Apply(WinRT.Interop.WindowNative.GetWindowHandle(this), AppWindow.Size, custom);
+        RoundedWindowOutline.Visibility = clipped ? Visibility.Visible : Visibility.Collapsed;
     }
+
+    internal bool VerifyOuterWindowCornersForTest(bool rounded) =>
+        _windowCornerMask.VerifyShape(WinRT.Interop.WindowNative.GetWindowHandle(this), rounded);
 
     internal bool WindowChromeMatchesReferenceForTest =>
         CloseTrafficLight.Width == 14 && MinTrafficLight.Width == 14 && MaxTrafficLight.Width == 14 &&
-        TrafficLightsOverlay.Spacing == 8 && RoundedWindowOutline.CornerRadius.TopLeft == 13 &&
+        TrafficLightsOverlay.Spacing == 8 && RoundedWindowOutline.CornerRadius.TopLeft == 20 &&
         !RoundedWindowOutline.IsHitTestVisible;
 
     internal void SetWindowButtonsStyle(string style)
@@ -215,6 +234,7 @@ public sealed partial class MainWindow
         if (_isFullScreen) return;
         _isFullScreen = true;
         _fullScreenToolbarVisible = false;
+        UpdateRoundedWindowOutline();
         AppWindow.SetPresenter(AppWindowPresenterKind.FullScreen);
         UpdateRoundedWindowOutline();
         ApplyFullScreenChromeVisibility(showToolbar: false);

@@ -93,6 +93,12 @@ internal static class SelfTestRunner
             Record("NavigationButtonsUseChevrons", window.NavigationButtonsUseChevrons);
             Record("ChromeUsesBundledInter", window.ChromeUsesBundledTypefaceForTest);
             Record("RoundedFrameAndTrafficLightGeometry", window.WindowChromeMatchesReferenceForTest);
+            Record("RoundedNativeWindowClipsAllFourCorners", window.VerifyOuterWindowCornersForTest(rounded: true));
+            Record("RoundedWindowRecognizesFlushVerticalSnap",
+                WindowCornerMask.MightBeSnapped(new Windows.Graphics.PointInt32(0, 0), new Windows.Graphics.SizeInt32(900, 1000),
+                    new Windows.Graphics.RectInt32(0, 0, 1800, 1000), 1) &&
+                !WindowCornerMask.MightBeSnapped(new Windows.Graphics.PointInt32(170, 100), new Windows.Graphics.SizeInt32(900, 720),
+                    new Windows.Graphics.RectInt32(0, 0, 1800, 1000), 1));
             Record("StartPageAddressUsesPlaceholder", window.FocusStartPageAddressForTest());
             window.FocusAddressBarForTest();
             await Task.Delay(50);
@@ -1064,6 +1070,7 @@ internal static class SelfTestRunner
             Record("TrafficLightOrder", order.SequenceEqual(new[] { "CloseTrafficLight", "MinTrafficLight", "MaxTrafficLight" }), string.Join(",", order));
 
             window.EnterFullScreen();
+            Record("FullscreenDropsTheCustomWindowCornerMask", window.VerifyOuterWindowCornersForTest(rounded: false));
             await Task.Delay(250);
             var enteredFs = window.IsFullScreen;
             window.ExitFullScreen();
