@@ -110,14 +110,16 @@ public sealed partial class MainWindow
     }
 
     private void OnTabOverviewToolbarClick(object sender, RoutedEventArgs e) =>
-        SetTabOverviewOpen(!IsTabOverviewOpen);
+        SetTabOverviewOpen(!IsTabOverviewOpen, select: null, surfaceMotion: true);
 
     private void SetTabOverviewOpen(bool open) => SetTabOverviewOpen(open, null);
 
-    private void SetTabOverviewOpen(bool open, BrowserTab? select, bool preservePageInput = false, bool pinchClose = false)
+    private void SetTabOverviewOpen(bool open, BrowserTab? select, bool preservePageInput = false,
+        bool pinchClose = false, bool surfaceMotion = false)
     {
         if (open == IsTabOverviewOpen || (open && Tabs.Count == 0)) return;
         if (open) CloseVaultList();
+        var useSurfaceMotion = surfaceMotion || preservePageInput || pinchClose;
         var revision = ++_tabOverviewRevision;
         var wasCollapsed = TabOverviewOverlay.Visibility == Visibility.Collapsed;
         var previousFlight = _overviewFlight;
@@ -146,12 +148,12 @@ public sealed partial class MainWindow
                 {
                     if (revision == _tabOverviewRevision) TabOverviewSearchBox.Focus(FocusState.Programmatic);
                 });
-            var resumed = !preservePageInput && ActiveTab is { } activeTab && previousFlight is { Opening: false } returning &&
+            var resumed = !useSurfaceMotion && ActiveTab is { } activeTab && previousFlight is { Opening: false } returning &&
                 ReferenceEquals(returning.Tab, activeTab) &&
                 TryStartOverviewFlight(activeTab, returning.Source, open: true, revision, CurrentFlightBounds(returning));
-            var usedCachedPreview = !preservePageInput && !resumed && ActiveTab is { PreviewImage: { } cached } cachedTab &&
+            var usedCachedPreview = !useSurfaceMotion && !resumed && ActiveTab is { PreviewImage: { } cached } cachedTab &&
                 TryStartOverviewFlight(cachedTab, cached, open: true, revision);
-            _ = RefreshTabOverviewPreviewsAsync(revision, allowActiveFlight: !preservePageInput && !resumed && !usedCachedPreview);
+            _ = RefreshTabOverviewPreviewsAsync(revision, allowActiveFlight: !useSurfaceMotion && !resumed && !usedCachedPreview);
             _ = RevealOverviewRefractionAsync(revision);
         }
         else
@@ -159,7 +161,7 @@ public sealed partial class MainWindow
             TabOverviewOverlay.IsHitTestVisible = false;
             var destinationTab = select ?? ActiveTab;
             // Resolve the current card before selecting another tab can refresh the viewport.
-            if (!pinchClose && destinationTab is { PreviewImage: { } preview })
+            if (!useSurfaceMotion && destinationTab is { PreviewImage: { } preview })
             {
                 var interrupted = previousFlight is { Opening: true } opening && ReferenceEquals(opening.Tab, destinationTab)
                     ? CurrentFlightBounds(opening) : (Rect?)null;
@@ -169,7 +171,7 @@ public sealed partial class MainWindow
             RestoreFocusAfterOverview(select);
         }
 
-        AnimateTabOverview(open, wasCollapsed, revision, gestureMotion: preservePageInput || pinchClose);
+        AnimateTabOverview(open, wasCollapsed, revision, gestureMotion: useSurfaceMotion);
     }
 
     private void OnOverviewOutsidePointerPressed(object sender, PointerRoutedEventArgs e)
@@ -603,6 +605,22 @@ public sealed partial class MainWindow
         return gestureOpen && inputReleased && _overviewSnapshotExitCount == exits && ReferenceEquals(ActiveTab, tab) &&
             TabOverviewOverlay.Visibility == Visibility.Collapsed;
     }
+    internal async Task<bool> VerifyOverviewToolbarMotionAsync()
+    {
+        var tab = ActiveTab;
+        var enters = _overviewSnapshotEnterCount;
+        var exits = _overviewSnapshotExitCount;
+        OnTabOverviewToolbarClick(TabOverviewButton, new RoutedEventArgs());
+        await Task.Delay(OverviewPinchFadeDuration + TimeSpan.FromMilliseconds(85));
+        var opened = IsTabOverviewOpen && TabOverviewOverlay.IsHitTestVisible && _overviewFlight is null &&
+            _overviewSnapshotEnterCount == enters;
+        OnTabOverviewToolbarClick(TabOverviewButton, new RoutedEventArgs());
+        var released = !TabOverviewOverlay.IsHitTestVisible && _overviewFlight is null;
+        await Task.Delay(OverviewPinchFadeDuration + TimeSpan.FromMilliseconds(85));
+        return opened && released && _overviewSnapshotExitCount == exits && ReferenceEquals(ActiveTab, tab) &&
+            !IsTabOverviewOpen && TabOverviewOverlay.Visibility == Visibility.Collapsed;
+    }
+
     private void RefreshOverviewTiles()
     {
         var query = TabOverviewSearchBox?.Text.Trim() ?? "";

@@ -435,6 +435,7 @@ internal static class SelfTestRunner
                 Record("TabOverviewSnapshotFlightBothDirections", snapshot);
             Record("TabOverviewGlassInLightAndDark", window.VerifyTabOverviewGlassForTest());
             Record("OverviewPinchBothWaysKeepsThePageWithoutSnapshotZoom", await window.VerifyOverviewPinchFadeAsync());
+            Record("OverviewToolbarButtonUsesSurfaceMotionBothWays", await window.VerifyOverviewToolbarMotionAsync());
             Record("OverviewNewTabTileFollowsCardsInFullContentArea", await window.VerifyOverviewNewTabTileAsync());
             Record("TabStripUsesSharedRoundedTrack", window.TabStripUsesSharedTrackForTest);
 
