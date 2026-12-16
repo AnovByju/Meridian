@@ -1307,6 +1307,8 @@ internal static class SelfTestRunner
                 await window.VerifyPictureInPictureWithLocalVideoAsync());
 
             var alignmentSettings = window.OpenSettingsWindow("Profiles");
+            var trafficSettings = await alignmentSettings.VerifySettingsTrafficLightsForTestAsync();
+            Record("SettingsSafariTrafficLightsAndNativeFallback", trafficSettings is (true, true, true), trafficSettings.ToString());
             var settingsWindowSize = alignmentSettings.AppWindow.Size;
             var settingsDpi = (alignmentSettings.Content as Microsoft.UI.Xaml.FrameworkElement)?.XamlRoot?.RasterizationScale ?? 1;
             alignmentSettings.SelectPane("Profiles");

@@ -14,7 +14,7 @@ public sealed partial class MainWindow
 {
     private static readonly TimeSpan SidebarOpenMotion = TimeSpan.FromMilliseconds(168);
     private static readonly TimeSpan SidebarCloseMotion = TimeSpan.FromMilliseconds(132);
-    private static readonly TimeSpan AddressRevealMotion = TimeSpan.FromMilliseconds(138);
+    private static readonly TimeSpan AddressRevealMotion = TimeSpan.FromMilliseconds(96);
 
     private static readonly TimeSpan ToolbarHistoryMotion = TimeSpan.FromMilliseconds(105);
 
@@ -50,7 +50,6 @@ public sealed partial class MainWindow
             RefreshBrowserMotion();
         };
         RootGrid.Unloaded += (_, _) => StopBrowserMotionObservation();
-        _liveAddressResults.CollectionChanged += AddressRowsChangedForMotion;
         Closed += (_, _) => StopBrowserMotionObservation();
         Activated += (_, e) =>
         {
@@ -264,7 +263,7 @@ public sealed partial class MainWindow
         if (!ReferenceEquals(sender, _addressRevealTarget)) return;
         if (!_addressRevealStarted)
             TryStartAddressReveal();
-        else QueueAddressExitSnapshot();
+        else RememberAddressExitGeometry();
     }
 
     private void TryStartAddressReveal()
@@ -288,12 +287,12 @@ public sealed partial class MainWindow
             // Reveal just the last few pixels at the bottom. The popup and
             // every text row retain their final position and size throughout.
             var clip = comp.CreateInsetClip();
-            clip.BottomInset = 6;
+            clip.BottomInset = 3;
             visual.Clip = clip;
             var down = comp.CreateScalarKeyFrameAnimation();
             down.Duration = AddressRevealMotion;
             down.StopBehavior = AnimationStopBehavior.SetToFinalValue;
-            down.InsertKeyFrame(0, 6);
+            down.InsertKeyFrame(0, 3);
             down.InsertKeyFrame(1, 0, curve);
             clip.StartAnimation("BottomInset", down);
 
@@ -303,7 +302,7 @@ public sealed partial class MainWindow
             fade.InsertKeyFrame(0, _addressRevealRestOpacity * _addressOpeningOpacity);
             fade.InsertKeyFrame(1, _addressRevealRestOpacity, curve);
             visual.StartAnimation("Opacity", fade);
-            QueueAddressExitSnapshot();
+            RememberAddressExitGeometry();
         }
         catch { StopAddressRevealPresentation(); }
     }
@@ -327,13 +326,11 @@ public sealed partial class MainWindow
     {
         if (!ReferenceEquals(_addressRevealTarget, panel)) return;
         if (animateExit) ShowAddressExitFrame();
-        _addressExitBitmap = null;
-        ++_addressPixelsRevision;
         _addressRevealTarget!.SizeChanged -= OnAddressRevealSizeChanged;
         _addressRevealTarget = null;
         _addressRevealStarted = false;
         StopAddressRevealPresentation();
-        CancelAddressExitFrame();
+        if (!animateExit) CancelAddressExitFrame();
     }
 
     private async Task OpenProfileNewTabWithMotionAsync()

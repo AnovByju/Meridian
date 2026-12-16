@@ -7,7 +7,7 @@ namespace Meridian.Shell;
 public sealed partial class MainWindow
 {
     private sealed record VaultTransferProgress(string FileName, long Received = 0, long? Total = null, bool Paused = false,
-        DownloadTransferControls? Controls = null);
+        DownloadTransferControls? Controls = null, bool Finalizing = false);
 
     private readonly object _vaultTransferProgressGate = new();
     private readonly SortedDictionary<long, VaultTransferProgress> _vaultTransferProgress = new();
@@ -52,6 +52,18 @@ public sealed partial class MainWindow
                 _vaultTransferProgress[id] = current with { Paused = paused };
         QueueVaultTransferProgress();
     }
+    private void MarkDownloadFinalizing(long id)
+    {
+        lock (_vaultTransferProgressGate)
+            if (_vaultTransferProgress.TryGetValue(id, out var current))
+                _vaultTransferProgress[id] = current with { Finalizing = true, Paused = false, Controls = null };
+        QueueVaultTransferProgress();
+    }
+
+    private static string DownloadTransferStatus(VaultTransferProgress transfer, int? percent) =>
+        transfer.Finalizing ? "Saving…" : transfer.Paused ? "Paused" :
+        percent == 100 ? "Waiting for browser…" : "Downloading";
+
     private void QueueVaultTransferProgress()
     {
         if (Interlocked.Exchange(ref _vaultTransferProgressPosted, 1) != 0) return;
@@ -80,7 +92,8 @@ public sealed partial class MainWindow
 
         SidebarDownloadFileName.Text = progress.FileName;
         var percent = VaultTransferPercent(progress.Received, progress.Total);
-        SidebarDownloadAmount.Text = progress.Paused ? "Paused" : percent is { } n
+        SidebarDownloadAmount.Text = progress.Finalizing || progress.Paused || percent == 100
+            ? DownloadTransferStatus(progress, percent) : percent is { } n
             ? (n / 100d).ToString("P0", CultureInfo.CurrentCulture)
             : progress.Received > 0 ? FormatReceivedBytes(progress.Received) : "Downloading";
         SidebarDownloadProgressBar.Value = percent ?? 0;
@@ -100,7 +113,7 @@ public sealed partial class MainWindow
         DownloadsProgressRing.Value = percent ?? 0;
         DownloadsProgressRing.IsActive = visible;
         DownloadsProgressRing.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-        var status = transfer?.Paused == true ? "Paused" : percent == 100 ? "Saving" : "Downloading";
+        var status = transfer is null ? "Downloading" : DownloadTransferStatus(transfer, percent);
         var amount = percent is { } p ? $", {(p / 100d).ToString("P0", CultureInfo.CurrentCulture)}" : "";
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(DownloadsButton,
             transfer is not null ? $"Downloads, {status}: {transfer.FileName}{amount}" :

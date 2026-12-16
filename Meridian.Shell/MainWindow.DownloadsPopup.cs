@@ -197,6 +197,7 @@ public sealed partial class MainWindow
     private void OnDownloadsPopupClosed(object sender, object args)
     {
         _downloadsPopupOpen = false;
+        if (_downloadDragSource is { } source) EndCompletedDownloadDrag(source);
         StopDownloadsBackdrop();
         UpdateToolbarCustomizationVisibility();
     }
@@ -249,7 +250,7 @@ public sealed partial class MainWindow
 
     private static string DownloadPopupDetail(string path, string status)
     {
-        if (status == "Saved to Vault" && path.Length > 0)
+        if (IsFinishedDownloadsStatus(status) && path.Length > 0)
         {
             try { return FormatReceivedBytes(new FileInfo(path).Length); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { }
@@ -294,8 +295,18 @@ public sealed partial class MainWindow
     private static Brush DownloadPopupBrush(string resource) =>
         (Brush)Application.Current.Resources[resource];
 
+    private UIElement? _downloadDragSource;
+    private bool _downloadsRenderAfterDrag;
+
     private void RenderDownloadsPopup()
     {
+        if (_downloadDragSource is not null)
+        {
+            // Do not detach the native drag source while history/progress updates arrive.
+            _downloadsRenderAfterDrag = true;
+            RefreshPopupActiveDownloads();
+            return;
+        }
         var query = DownloadsSearchBox.Text.Trim();
         var all = DownloadPopupRows(null);
         var rows = query.Length == 0 ? all : all.Where(row =>
@@ -352,7 +363,7 @@ public sealed partial class MainWindow
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 1 };
         text.Children.Add(new TextBlock { Text = d.FileName, FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
         var fileExists = File.Exists(d.FilePath);
-        var completed = fileExists && d.Status == "Saved to Vault";
+        var completed = fileExists && IsFinishedDownloadsStatus(d.Status);
         var details = new Grid { ColumnSpacing = 4 };
         details.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         details.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -365,7 +376,7 @@ public sealed partial class MainWindow
         var detail = new TextBlock
         {
             Text = completed ? $"Completed · {row.Detail}" :
-                !fileExists && d.Status == "Saved to Vault" ? "File unavailable" : row.Detail,
+                !fileExists && IsFinishedDownloadsStatus(d.Status) ? "File unavailable" : row.Detail,
             FontSize = 11, Foreground = DownloadPopupBrush("TextFillColorSecondaryBrush"),
             TextTrimming = TextTrimming.CharacterEllipsis
         };
@@ -389,6 +400,8 @@ public sealed partial class MainWindow
         {
             AutomationProperties.SetHelpText(open, "Drag to copy the file.");
             open.DragStarting += OnCompletedDownloadDragStarting;
+            open.DropCompleted += (_, _) => EndCompletedDownloadDrag(open);
+            open.Unloaded += (_, _) => EndCompletedDownloadDrag(open);
         }
         grid.Children.Add(open);
 
@@ -423,23 +436,49 @@ public sealed partial class MainWindow
     private async void OnCompletedDownloadDragStarting(UIElement sender, DragStartingEventArgs args)
     {
         var deferral = args.GetDeferral();
+        var started = false;
+        var ownsDrag = false;
         try
         {
-            if (sender is not Button { IsLoaded: true, Tag: DownloadItem { Status: "Saved to Vault" } item } button ||
-                !await DownloadsFileDrag.SetCopyFileAsync(args.Data, item.FilePath) ||
-                !button.IsLoaded || !ReferenceEquals(button.Tag, item) || item.Status != "Saved to Vault")
+            if (_downloadDragSource is not null || sender is not Button { IsLoaded: true, Tag: DownloadItem item } button ||
+                !IsFinishedDownloadsStatus(item.Status))
+            {
+                args.Cancel = true;
+                return;
+            }
+            _downloadDragSource = sender;
+            ownsDrag = true;
+            // Native flyouts can light-dismiss during DragStarting. An unchanged
+            // tag and verified copy payload remain valid even if the source unloads.
+            if (!await DownloadsFileDrag.SetCopyFileAsync(args.Data, item.FilePath) ||
+                !ReferenceEquals(button.Tag, item) || !IsFinishedDownloadsStatus(item.Status))
             {
                 args.Cancel = true;
                 return;
             }
             args.AllowedOperations = DataPackageOperation.Copy;
+            started = true;
         }
         catch (Exception ex)
         {
             args.Cancel = true;
             Diagnostics.Log("Downloads", $"Could not start file drag ({ex.GetType().Name})");
         }
-        finally { deferral.Complete(); }
+        finally
+        {
+            deferral.Complete();
+            if (ownsDrag && !started) EndCompletedDownloadDrag(sender);
+        }
+    }
+
+    private void EndCompletedDownloadDrag(UIElement sender)
+    {
+        if (!ReferenceEquals(_downloadDragSource, sender)) return;
+        _downloadDragSource = null;
+        if (!_downloadsRenderAfterDrag) return;
+        _downloadsRenderAfterDrag = false;
+        // Do not clear the sender from the tree during its own DropCompleted/Unloaded event.
+        DispatcherQueue.TryEnqueue(() => { if (_downloadsPopupOpen) RenderDownloadsPopup(); });
     }
 
     internal async Task<bool> VerifyDownloadDragForTestAsync(string path)
@@ -452,6 +491,7 @@ public sealed partial class MainWindow
         }
 
         if (RowButton("Saved to Vault", path) is not { CanDrag: true, IsEnabled: true } ||
+            RowButton("Saved; download history unavailable", path).CanDrag == false ||
             RowButton("Downloading", path).CanDrag ||
             RowButton("Could not save to Downloads", path).CanDrag ||
             RowButton("Saved to Vault", path + ".missing").CanDrag)
@@ -681,7 +721,7 @@ public sealed partial class MainWindow
             if (_downloadsPageAccent is { } accent) view.Progress.Foreground = accent;
             else view.Progress.ClearValue(Control.ForegroundProperty);
             var received = FormatReceivedBytes(transfer.Received);
-            var status = transfer.Paused ? "Paused" : percent == 100 ? "Saving…" : "Downloading";
+            var status = DownloadTransferStatus(transfer, percent);
             view.Detail.Text = transfer.Total is { } total
                 ? $"{status} · {received} of {FormatReceivedBytes(total)}"
                 : $"{status} · {received}";

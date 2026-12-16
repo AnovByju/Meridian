@@ -11,12 +11,12 @@ public sealed partial class SettingsWindow
     private void AlignSettingsContent(string pane)
     {
         if (PaneContentHost is not { } content || SettingsContentScroll is not { } scroll) return;
-        var width = Math.Min(640, Math.Max(0, scroll.ActualWidth - 34));
+        var width = Math.Min(672, Math.Max(0, scroll.ActualWidth - 36));
         // Profiles can reflow; legacy form groups remain scrollable rather than clipped.
         content.MinWidth = width;
-        content.Width = pane == "Profiles" && width > 0 ? width : double.NaN;
-        foreach (var row in content.Children.OfType<Grid>())
-            if (row.Tag is Action<double> adapt) adapt(width);
+        content.Width = width > 0 ? width : double.NaN;
+        foreach (var element in SettingsPaneItems().OfType<FrameworkElement>())
+            if (element.Tag is Action<double> adapt) adapt(Math.Max(0, width - 28));
     }
 
     internal (bool SharedInset, bool CategoriesReachable, bool? ProfilesStacked) ReadSettingsAlignment()
@@ -30,7 +30,7 @@ public sealed partial class SettingsWindow
         var pane = Left(SettingsContentScroll);
         var sharedInset = SettingsHeader.ActualWidth > 0 && categories.ActualWidth > 0 &&
             Math.Abs(header - rail) < 1 &&
-            (wide ? Math.Abs(pane - rail - SettingsCategoriesSurface.ActualWidth - 10) < 1
+            (wide ? Math.Abs(pane - rail - SettingsCategoriesSurface.ActualWidth - 12) < 1
                   : Math.Abs(header - pane) < 1);
         var reachable = categories.ViewportWidth > 0 && categories.ViewportHeight > 0 &&
             (wide ? categories.ViewportHeight + categories.ScrollableHeight + 2 >= PaneTabsPanel.ActualHeight

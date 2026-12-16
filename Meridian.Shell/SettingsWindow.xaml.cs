@@ -16,8 +16,8 @@ public sealed partial class SettingsWindow : Window
     private readonly MainWindow _main;
     private string _activePane = "General";
     private string _searchQuery = "";
-    internal bool HasAboutLogo => PaneContentHost.Children.OfType<Image>().Any();
-    internal bool HasAuthorCredit => PaneContentHost.Children.OfType<TextBlock>()
+    internal bool HasAboutLogo => SettingsPaneItems().OfType<Image>().Any();
+    internal bool HasAuthorCredit => SettingsPaneItems().OfType<TextBlock>()
         .Any(text => text.Text.Contains("Anov Byju") && text.Text.Contains("GPTs"));
 
     public SettingsWindow(MainWindow main)
@@ -32,6 +32,7 @@ public sealed partial class SettingsWindow : Window
             _ => ElementTheme.Default
         };
         InitializeSettingsDesign();
+        InitializeSettingsTitleBar();
         AppIcon.Apply(this);
         Title = "General · Meridian Settings";
         AppWindow.Resize(new SizeInt32(890, 610));
@@ -44,6 +45,7 @@ public sealed partial class SettingsWindow : Window
         var changed = !string.Equals(_activePane, paneName, StringComparison.Ordinal);
         _activePane = paneName;
         Title = $"{paneName} · Meridian Settings";
+        PaintSettingsCaption();
         RenderPane(paneName);
         if (changed) SettingsContentScroll.ChangeView(0, 0, null, true);
     }
@@ -64,6 +66,7 @@ public sealed partial class SettingsWindow : Window
     {
         UpdateSettingsNavigation();
         PaneContentHost.Children.Clear();
+        _settingsSectionRows = null;
         AlignSettingsContent(pane);
         switch (pane)
         {
@@ -78,6 +81,7 @@ public sealed partial class SettingsWindow : Window
             case "Advanced": BuildAdvancedPane(); break;
             case "About": BuildAboutPane(); break;
         }
+        AlignSettingsContent(pane);
     }
 
     private static bool PaneMatchesSearch(string pane, string query) => pane switch
@@ -95,8 +99,7 @@ public sealed partial class SettingsWindow : Window
         _ => true
     };
 
-    private void AddHeading(string text) =>
-        PaneContentHost.Children.Add(new TextBlock { Text = text, FontSize = 23, IsHitTestVisible = false, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 4) });
+    private void AddHeading(string text) => AddSettingsPaneHeading(text);
 
     private ComboBox AddComboRow(string label, string key, string defaultVal, (string Value, string Label)[] options, Action<string>? onChanged = null)
     {
@@ -119,23 +122,25 @@ public sealed partial class SettingsWindow : Window
                 onChanged?.Invoke(val);
             }
         };
-        PaneContentHost.Children.Add(CreateSettingsField(label, combo));
+        AddSettingsControl(CreateSettingsField(label, combo));
         return combo;
     }
 
     private CheckBox AddCheckRow(string label, string key, bool defaultVal, Action<bool>? onChanged = null)
     {
-        var cb = new CheckBox { Content = label, IsChecked = _main.Store.GetBoolSetting(key, defaultVal) };
+        var cb = new CheckBox { Content = new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap }, IsChecked = _main.Store.GetBoolSetting(key, defaultVal) };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(cb, label);
         cb.Checked += (_, _) => { _main.Store.SetSetting(key, "1"); onChanged?.Invoke(true); };
         cb.Unchecked += (_, _) => { _main.Store.SetSetting(key, "0"); onChanged?.Invoke(false); };
-        PaneContentHost.Children.Add(cb);
+        AddSettingsControl(cb);
         return cb;
     }
 
     private void BuildGeneralPane()
     {
         AddHeading("General");
-        var recovery = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        AddSettingsSection("Session");
+        var recovery = CreateSettingsActionRow(365);
         var quitWithWindows = new Button { Content = "Quit and save windows" };
         quitWithWindows.Click += (_, _) => _main.QuitAndSaveWindows();
         recovery.Children.Add(quitWithWindows);
@@ -146,7 +151,7 @@ public sealed partial class SettingsWindow : Window
             await _main.RestorePreviousWorkspaceAsync();
         };
         recovery.Children.Add(restoreWindows);
-        PaneContentHost.Children.Add(recovery);
+        AddSettingsControl(recovery);
         AddComboRow("Meridian opens with:", "startup_behavior", _main.ProfileId == BrowserProfile.DefaultId ? "last_session" : "start_page",
             [("start_page", "Start Page"), ("last_session", "All windows from last session"), ("new_window", "A new window")]);
         AddComboRow("New tabs open with:", "new_tab_behavior", "start_page",
@@ -160,8 +165,9 @@ public sealed partial class SettingsWindow : Window
             _main.Store.SetSetting("homepage", val);
             hpBox.Text = val;
         };
-        PaneContentHost.Children.Add(CreateSettingsField("Homepage:", hpBox));
+        AddSettingsControl(CreateSettingsField("Homepage:", hpBox));
 
+        AddSettingsSection("Downloads");
         var dlDefault = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
         var dlBox = new TextBox { Width = 280, Text = _main.Store.GetSetting("downloads_path", dlDefault) };
         dlBox.LostFocus += (_, _) =>
@@ -171,27 +177,29 @@ public sealed partial class SettingsWindow : Window
             _main.Store.SetSetting("downloads_path", val);
             dlBox.Text = val;
         };
-        PaneContentHost.Children.Add(CreateSettingsField("Download location:", dlBox));
+        AddSettingsControl(CreateSettingsField("Download location:", dlBox));
 
         var clearDlBtn = new Button { Content = "Clear Download List" };
         clearDlBtn.Click += (_, _) => _main.Store.Downloads.Clear();
-        PaneContentHost.Children.Add(clearDlBtn);
+        AddSettingsControl(clearDlBtn);
 
+        AddSettingsSection("Default browser");
         var defBtn = new Button { Content = "Set as Default Browser (Windows Settings)..." };
         defBtn.Click += (_, _) => Process.Start(new ProcessStartInfo("ms-settings:defaultapps") { UseShellExecute = true });
-        PaneContentHost.Children.Add(defBtn);
+        AddSettingsControl(defBtn);
     }
 
     private void BuildAppearancePane()
     {
         AddHeading("Appearance");
+        AddSettingsSection("Window and toolbar");
         var toolbar = new Button { Content = "Customize Toolbar…" };
         toolbar.Click += (_, _) =>
         {
             _main.Activate();
             _main.ShowToolbarCustomization();
         };
-        PaneContentHost.Children.Add(toolbar);
+        AddSettingsControl(toolbar);
         AddComboRow("Theme:", "theme", "system",
             [("system", "System"), ("light", "Light"), ("dark", "Dark")],
             val =>
@@ -211,8 +219,9 @@ public sealed partial class SettingsWindow : Window
 
         AddComboRow("Window buttons:", "window_buttons", "safari",
             [("safari", "Safari style (left traffic lights)"), ("native", "Windows native")],
-            val => _main.SetWindowButtonsStyle(val));
+            val => { _main.SetWindowButtonsStyle(val); RefreshSettingsTitleBar(); });
 
+        AddSettingsSection("Motion");
         AddComboRow("Animations:", "animations_mode", "system",
             [("system", "Follow Windows"), ("on", "On"), ("off", "Off")]);
     }
@@ -220,19 +229,22 @@ public sealed partial class SettingsWindow : Window
     private void BuildTabsPane()
     {
         AddHeading("Tabs");
+        AddSettingsSection("Opening and arranging tabs");
         AddComboRow("Open pages in tabs instead of windows:", "tab_creation_policy", "automatically",
             [("automatically", "Automatically"), ("always", "Always"), ("never", "Never")]);
         AddCheckRow("Ctrl-click opens a link in a new tab", "ctrl_click_makes_tabs", true);
         AddCheckRow("Show vertical tabs", "vertical_tabs", false, _main.SetVerticalTabs);
+        AddSettingsSection("Trackpad gestures");
         AddCheckRow("Use two-finger swipes for page history", "precision_touchpad_history_swipe", true,
             _ => _main.RefreshPrecisionTouchpadOverview());
         AddCheckRow("Use touchpad pinch for Tab Overview", "precision_touchpad_overview", false,
             _ => _main.RefreshPrecisionTouchpadOverview());
-        PaneContentHost.Children.Add(new TextBlock
+        AddSettingsControl(new TextBlock
         {
             Text = "With a supported Windows Precision Touchpad, pinch in anywhere in Meridian to show all tabs, and pinch out to close the overview. Use Ctrl+scroll to zoom webpages.",
             TextWrapping = TextWrapping.Wrap
         });
+        AddSettingsSection("Tab strip");
         AddComboRow("Tab width:", "tab_width_mode", "equal",
             [("compact", "Compact"), ("equal", "Equal"), ("wide", "Wide")]);
     }
@@ -240,22 +252,25 @@ public sealed partial class SettingsWindow : Window
     private void BuildSearchPane()
     {
         AddHeading("Search");
+        AddSettingsSection("Search provider");
         AddComboRow("Search engine:", "search_engine", "google",
             [("google", "Google"), ("bing", "Bing"), ("duckduckgo", "DuckDuckGo"), ("custom", "Custom URL")]);
 
         var tplBox = new TextBox { Width = 280, PlaceholderText = "https://example.com/search?q={query}", Text = _main.Store.GetSetting("search_custom_url", "https://www.google.com/search?q={query}") };
         tplBox.LostFocus += (_, _) => _main.Store.SetSetting("search_custom_url", tplBox.Text.Trim());
-        PaneContentHost.Children.Add(CreateSettingsField("Custom URL template:", tplBox));
+        AddSettingsControl(CreateSettingsField("Custom URL template:", tplBox));
 
+        AddSettingsSection("Suggestions");
         AddCheckRow("Include search engine suggestions", "search_suggestions", true);
     }
 
     private void BuildPrivacyPane()
     {
         AddHeading("Privacy");
+        AddSettingsSection("Form recovery");
         AddCheckRow("Automatically save and recover form drafts", MainWindow.AutomaticDraftsSetting, false,
             _main.SetAutomaticDraftsForProfile);
-        PaneContentHost.Children.Add(new TextBlock
+        AddSettingsControl(new TextBlock
         {
             Text = "Keeps supported text encrypted on this PC. Reopening the same page within 24 hours fills matching empty fields. Never used in private windows.",
             TextWrapping = TextWrapping.Wrap
@@ -265,14 +280,16 @@ public sealed partial class SettingsWindow : Window
         {
             if (SettingsRoot.XamlRoot is { } root) await _main.ForgetCurrentAutomaticDraftAsync(root);
         };
-        PaneContentHost.Children.Add(forgetDraft);
+        AddSettingsControl(forgetDraft);
+        AddSettingsSection("Tracking and cookies");
         AddComboRow("Tracking prevention:", "tracking_prevention", "balanced",
             [("off", "Off"), ("basic", "Basic"), ("balanced", "Balanced"), ("strict", "Strict")]);
 
         AddComboRow("Cookie policy:", "cookie_policy", "block_third_party",
             [("allow_all", "Allow all cookies"), ("block_third_party", "Block third-party cookies"), ("block_all", "Block all cookies")]);
 
-        var clearRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        AddSettingsSection("Browsing data");
+        var clearRow = CreateSettingsActionRow(390);
         var rangeCombo = new ComboBox { Width = 180 };
         rangeCombo.Items.Add(new ComboBoxItem { Content = "Last hour", Tag = "1h" });
         rangeCombo.Items.Add(new ComboBoxItem { Content = "Last 24 hours", Tag = "24h" });
@@ -283,13 +300,13 @@ public sealed partial class SettingsWindow : Window
         clearBtn.Click += (_, _) => _main.Store.ClearHistory();
         clearRow.Children.Add(rangeCombo);
         clearRow.Children.Add(clearBtn);
-        PaneContentHost.Children.Add(clearRow);
+        AddSettingsControl(clearRow);
     }
 
     private void BuildWebsitesPane()
     {
         AddHeading("Websites");
-        PaneContentHost.Children.Add(new TextBlock { Text = "Per-site permissions (Zoom, Pop-ups, Camera, Microphone, Location, Notifications):", Opacity = 0.75 });
+        AddSettingsSection("Site permissions");
         var raw = _main.Store.GetSetting("site_settings", "");
         var sites = string.IsNullOrWhiteSpace(raw)
             ? new List<string> { "example.com | Zoom: 100% | Pop-ups: Block | Camera: Ask" }
@@ -297,8 +314,8 @@ public sealed partial class SettingsWindow : Window
 
         foreach (var site in sites)
         {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            row.Children.Add(new TextBlock { Text = site, VerticalAlignment = VerticalAlignment.Center, Width = 440 });
+            var row = new StackPanel { Spacing = 8 };
+            var siteName = new TextBlock { Text = site, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
             var rem = new Button { Content = "Remove", Tag = site };
             rem.Click += (_, _) =>
             {
@@ -306,17 +323,19 @@ public sealed partial class SettingsWindow : Window
                 _main.Store.SetSetting("site_settings", string.Join("\n", sites));
                 RenderPane("Websites");
             };
+            row.Children.Add(siteName);
             row.Children.Add(rem);
-            PaneContentHost.Children.Add(row);
+            AddSettingsControl(row);
         }
     }
 
     private void BuildExtensionsPane()
     {
-        AddHeading("Extensions & Diagnostics");
+        AddHeading("Extensions");
+        AddSettingsSection("AdGuard and extensions");
         var status = new TextBlock { Text = _main.AdGuardDisplayStatus, TextWrapping = TextWrapping.Wrap };
-        PaneContentHost.Children.Add(status);
-        var adGuardActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        AddSettingsControl(status);
+        var adGuardActions = CreateSettingsActionRow(520);
         var install = new Button { Content = "Install or retry AdGuard" };
         var skip = new Button { Content = "Keep automatic install off" };
         var manage = new Button { Content = "Manage extensions" };
@@ -342,17 +361,18 @@ public sealed partial class SettingsWindow : Window
         adGuardActions.Children.Add(install);
         adGuardActions.Children.Add(skip);
         adGuardActions.Children.Add(manage);
-        PaneContentHost.Children.Add(adGuardActions);
+        AddSettingsControl(adGuardActions);
         RefreshAdGuard();
+        AddSettingsSection("Diagnostics");
         string wv2Ver;
         try { wv2Ver = CoreWebView2Environment.GetAvailableBrowserVersionString(); }
         catch { wv2Ver = "Unavailable"; }
-        PaneContentHost.Children.Add(new TextBlock { Text = $"Extensions Environment Enabled: {Engine.WebView2EngineFactory.ExtensionsEnvironmentEnabled}" });
-        PaneContentHost.Children.Add(new TextBlock { Text = $"WebView2 Version: {wv2Ver}", Opacity = 0.85 });
+        AddSettingsControl(new TextBlock { Text = $"Extensions Environment Enabled: {Engine.WebView2EngineFactory.ExtensionsEnvironmentEnabled}" });
+        AddSettingsControl(new TextBlock { Text = $"WebView2 Version: {wv2Ver}", Opacity = 0.85 });
         var err = string.IsNullOrEmpty(Engine.WebView2EngineFactory.LastExtensionInitError)
             ? "None"
             : Engine.WebView2EngineFactory.LastExtensionInitError;
-        PaneContentHost.Children.Add(new TextBlock { Text = $"Last Init Error: {err}", Opacity = 0.85, TextWrapping = TextWrapping.Wrap });
+        AddSettingsControl(new TextBlock { Text = $"Last Init Error: {err}", Opacity = 0.85, TextWrapping = TextWrapping.Wrap });
 
         var reloadBtn = new Button { Content = "Reload Open Tabs" };
         reloadBtn.Click += (_, _) =>
@@ -360,16 +380,18 @@ public sealed partial class SettingsWindow : Window
             foreach (var t in _main.Tabs)
                 t.Engine.Reload();
         };
-        PaneContentHost.Children.Add(reloadBtn);
+        AddSettingsControl(reloadBtn);
     }
 
     private void BuildAdvancedPane()
     {
         AddHeading("Advanced");
+        AddSettingsSection("Browser tools");
         AddCheckRow("Show full website address", "show_full_url", false);
         AddCheckRow("Show features for web developers (Developer Tools)", "developer_tools", false);
 
-        var btns = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        AddSettingsSection("Settings and storage");
+        var btns = CreateSettingsActionRow(395);
         var resetBtn = new Button { Content = "Reset Settings to Defaults" };
         resetBtn.Click += (_, _) =>
         {
@@ -390,13 +412,14 @@ public sealed partial class SettingsWindow : Window
         };
         btns.Children.Add(resetBtn);
         btns.Children.Add(openDataBtn);
-        PaneContentHost.Children.Add(btns);
+        AddSettingsControl(btns);
     }
 
     private void BuildAboutPane()
     {
         AddHeading("About Meridian");
-        PaneContentHost.Children.Add(new Image
+        AddSettingsSection("Build information");
+        AddSettingsControl(new Image
         {
             Width = 72,
             Height = 72,
@@ -407,9 +430,9 @@ public sealed partial class SettingsWindow : Window
         string wv2Ver;
         try { wv2Ver = CoreWebView2Environment.GetAvailableBrowserVersionString(); }
         catch { wv2Ver = "Unavailable"; }
-        PaneContentHost.Children.Add(new TextBlock { Text = "Meridian Browser — Version 1.0.0" });
-        PaneContentHost.Children.Add(new TextBlock { Text = "Made by Anov Byju with help from GPTs.", Opacity = 0.8 });
-        PaneContentHost.Children.Add(new TextBlock { Text = $"WebView2 Runtime: {wv2Ver}", Opacity = 0.8 });
-        PaneContentHost.Children.Add(new TextBlock { Text = "Licenses: WinUI 3 (MIT), Microsoft.Web.WebView2, Inter Font (OFL 1.1).", TextWrapping = TextWrapping.Wrap, Opacity = 0.75 });
+        AddSettingsControl(new TextBlock { Text = "Meridian Browser — Version 1.0.0" });
+        AddSettingsControl(new TextBlock { Text = "Made by Anov Byju with help from GPTs.", Opacity = 0.8 });
+        AddSettingsControl(new TextBlock { Text = $"WebView2 Runtime: {wv2Ver}", Opacity = 0.8 });
+        AddSettingsControl(new TextBlock { Text = "Licenses: WinUI 3 (MIT), Microsoft.Web.WebView2, Inter Font (OFL 1.1).", TextWrapping = TextWrapping.Wrap, Opacity = 0.75 });
     }
 }

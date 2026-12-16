@@ -277,15 +277,17 @@ public sealed partial class WebView2TabEngine : IBrowserTabEngine
             bool terminal = false, pauseRequested = false, paused = false;
             bool interrupted = false, notifiedInterruption = false;
             bool cancelRequested = false;
+            Microsoft.UI.Dispatching.DispatcherQueueTimer? finalStateCheck = null;
+            int finalChecksRemaining = 120;
 
-            if (args.OnProgress is not null)
-            {
-                download.BytesReceivedChanged += OnBytesReceivedChanged;
-                ReportProgress(download);
-            }
             download.StateChanged += OnDownloadStateChanged;
+            if (args.OnProgress is not null)
+                download.BytesReceivedChanged += OnBytesReceivedChanged;
             args.OnTransferControls?.Invoke(new DownloadTransferControls(
                 () => OnUiThread(PauseDownload), () => OnUiThread(ResumeDownload), () => OnUiThread(CancelDownload)));
+            // Read initial state after the subscriptions are in place so a fast
+            // completion does not depend on a single early event delivery.
+            OnDownloadStateChanged(download, EventArgs.Empty);
 
             void OnUiThread(Action action)
             {
@@ -361,11 +363,45 @@ public sealed partial class WebView2TabEngine : IBrowserTabEngine
             void ReportProgress(CoreWebView2DownloadOperation sender)
             {
                 var total = sender.TotalBytesToReceive;
-                args.OnProgress?.Invoke(sender.BytesReceived, total is > 0 ? total : null);
+                var received = sender.BytesReceived;
+                args.OnProgress?.Invoke(received, total is > 0 ? total : null);
+                // Some downloads have no content length. Use the same bounded native
+                // reconciliation for all transfers, and renew the window on progress.
+                finalChecksRemaining = 120;
+                if (finalStateCheck is null)
+                {
+                    finalStateCheck = _webView.DispatcherQueue.CreateTimer();
+                    finalStateCheck.Interval = TimeSpan.FromSeconds(1);
+                    finalStateCheck.Tick += CheckFinalState;
+                    finalStateCheck.Start();
+                }
+            }
+
+            void CheckFinalState(Microsoft.UI.Dispatching.DispatcherQueueTimer timer, object _)
+            {
+                if (terminal || --finalChecksRemaining <= 0) { StopFinalStateCheck(); return; }
+                try
+                {
+                    if (download.State != CoreWebView2DownloadState.InProgress)
+                        OnDownloadStateChanged(download, EventArgs.Empty);
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
+                {
+                    StopFinalStateCheck();
+                }
+            }
+
+            void StopFinalStateCheck()
+            {
+                if (finalStateCheck is not { } timer) return;
+                finalStateCheck = null;
+                timer.Stop();
+                timer.Tick -= CheckFinalState;
             }
 
             void StopObserving(CoreWebView2DownloadOperation sender)
             {
+                StopFinalStateCheck();
                 try { sender.StateChanged -= OnDownloadStateChanged; }
                 catch (System.Runtime.InteropServices.COMException) { }
                 if (args.OnProgress is not null)
@@ -386,6 +422,7 @@ public sealed partial class WebView2TabEngine : IBrowserTabEngine
                         completed();
                         break;
                     case CoreWebView2DownloadState.Interrupted:
+                        StopFinalStateCheck();
                         if (cancelRequested || !sender.CanResume)
                         {
                             FinishInterrupted(sender);

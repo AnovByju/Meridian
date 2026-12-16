@@ -15,7 +15,8 @@ namespace Meridian.Shell;
 public sealed partial class SettingsWindow
 {
     private bool? _settingsRailVisible;
-    private readonly List<(Button Button, FontIcon Icon, TextBlock Label)> _settingsCategories = new();
+    private readonly List<(Button Button, FontIcon Icon, Border Tile, TextBlock Label)> _settingsCategories = new();
+    private readonly List<TextBlock> _settingsCategoryHeadings = new();
     private readonly UISettings _settingsUi = new();
     private readonly AccessibilitySettings _settingsAccessibility = new();
     private bool CanUseSettingsGlass => !_settingsAccessibility.HighContrast && _settingsUi.AdvancedEffectsEnabled;
@@ -33,21 +34,28 @@ public sealed partial class SettingsWindow
                 _ => "\uE946"
             };
             AutomationProperties.SetName(button, name);
-            var icon = new FontIcon { Glyph = glyph, FontSize = 15, Width = 20, IsHitTestVisible = false };
+            var icon = new FontIcon { Glyph = glyph, FontSize = 13, IsHitTestVisible = false };
+            var tile = new Border { Width = 26, Height = 26, CornerRadius = new CornerRadius(7), Child = icon, IsHitTestVisible = false };
+            AutomationProperties.SetAccessibilityView(tile, AccessibilityView.Raw);
             var text = new TextBlock { Text = name, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis };
             AutomationProperties.SetAccessibilityView(icon, AccessibilityView.Raw);
             AutomationProperties.SetAccessibilityView(text, AccessibilityView.Raw);
-            var visual = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7 };
-            visual.Children.Add(icon);
+            var visual = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 9 };
+            visual.Children.Add(tile);
             visual.Children.Add(text);
             button.Content = visual;
-            button.MinHeight = 34;
-            button.CornerRadius = new CornerRadius(9);
-            button.Padding = new Thickness(8, 5, 8, 5);
+            button.MinHeight = 37;
+            button.CornerRadius = new CornerRadius(11);
+            button.Padding = new Thickness(8, 3, 8, 3);
             button.BorderThickness = new Thickness(0);
             button.HorizontalContentAlignment = HorizontalAlignment.Left;
-            _settingsCategories.Add((button, icon, text));
+            _settingsCategories.Add((button, icon, tile, text));
         }
+
+        InsertCategoryHeading(0, "Browser");
+        InsertCategoryHeading(5, "Privacy and sites");
+        InsertCategoryHeading(8, "Add-ons and profiles");
+        InsertCategoryHeading(11, "More");
 
         SettingsRoot.ActualThemeChanged += (_, _) =>
         {
@@ -75,6 +83,16 @@ public sealed partial class SettingsWindow
         ApplySettingsMaterials();
     }
 
+    private void InsertCategoryHeading(int index, string name)
+    {
+        var heading = new TextBlock { Text = name, FontSize = 11,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            Margin = new Thickness(8, 7, 7, 1), Visibility = Visibility.Collapsed };
+        AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level3);
+        _settingsCategoryHeadings.Add(heading);
+        PaneTabsPanel.Children.Insert(index, heading);
+    }
+
     private void OnSettingsRootSizeChanged(object sender, SizeChangedEventArgs e)
     {
         ResetSettingsPaneMotion();
@@ -83,10 +101,10 @@ public sealed partial class SettingsWindow
 
     private void UpdateSettingsLayout(double actualWidth)
     {
-        var wide = actualWidth >= 650;
+        var wide = actualWidth >= 670;
         if (_settingsRailVisible == wide) return;
         _settingsRailVisible = wide;
-        SettingsRailColumn.Width = new GridLength(wide ? 172 : 0);
+        SettingsRailColumn.Width = new GridLength(wide ? 180 : 0);
         Grid.SetColumnSpan(SettingsCategoriesSurface, wide ? 1 : 2);
         Grid.SetRowSpan(SettingsCategoriesSurface, wide ? 2 : 1);
         SettingsCategoriesSurface.Margin = wide ? new Thickness(16, 0, 0, 12) : new Thickness(16, 0, 16, 0);
@@ -94,12 +112,13 @@ public sealed partial class SettingsWindow
         Grid.SetColumnSpan(SettingsContentScroll, wide ? 1 : 2);
         Grid.SetRow(SettingsContentScroll, wide ? 1 : 2);
         Grid.SetRowSpan(SettingsContentScroll, wide ? 2 : 1);
-        SettingsContentScroll.Margin = wide ? new Thickness(10, 0, 16, 12) : new Thickness(16, 8, 16, 12);
+        SettingsContentScroll.Margin = wide ? new Thickness(12, 0, 16, 12) : new Thickness(16, 8, 16, 12);
         PaneTabsPanel.Orientation = wide ? Orientation.Vertical : Orientation.Horizontal;
         SettingsCategoriesScroll.HorizontalScrollMode = wide ? ScrollMode.Disabled : ScrollMode.Enabled;
         SettingsCategoriesScroll.HorizontalScrollBarVisibility = wide ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
         SettingsCategoriesScroll.VerticalScrollMode = wide ? ScrollMode.Enabled : ScrollMode.Disabled;
         SettingsCategoriesScroll.VerticalScrollBarVisibility = wide ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
+        UpdateSettingsNavigation();
         foreach (var entry in _settingsCategories)
             entry.Button.HorizontalAlignment = wide ? HorizontalAlignment.Stretch : HorizontalAlignment.Left;
     }
@@ -133,7 +152,7 @@ public sealed partial class SettingsWindow
         if (_settingsCategories.Count == 0) return;
         var dark = SettingsRoot.ActualTheme == ElementTheme.Dark;
         var highContrast = _settingsAccessibility.HighContrast;
-        var tone = dark ? Color.FromArgb(255, 39, 45, 58) : Color.FromArgb(255, 236, 241, 249);
+        var tone = dark ? Color.FromArgb(255, 37, 41, 51) : Color.FromArgb(255, 239, 242, 248);
         SettingsCategoriesSurface.Background = highContrast
             ? new SolidColorBrush(_settingsUi.GetColorValue(UIColorType.Background))
             : CanUseSettingsGlass ? GlassSurface.CreatePanelFill(dark, tone, tone) : new SolidColorBrush(tone);
@@ -150,6 +169,7 @@ public sealed partial class SettingsWindow
                 Color.FromArgb(dark ? (byte)50 : (byte)136, 255, 255, 255), clear);
         }
         UpdateSettingsNavigation();
+        ApplySettingsDetailMaterials();
     }
 
     private void UpdateSettingsNavigation()
@@ -157,8 +177,8 @@ public sealed partial class SettingsWindow
         if (_settingsCategories.Count == 0) return;
         var dark = SettingsRoot.ActualTheme == ElementTheme.Dark;
         var highContrast = _settingsAccessibility.HighContrast;
-        var accent = dark ? Color.FromArgb(255, 228, 241, 255) : Color.FromArgb(255, 23, 71, 132);
-        var selected = dark ? Color.FromArgb(255, 41, 73, 112) : Color.FromArgb(255, 220, 234, 254);
+        var accent = dark ? Color.FromArgb(255, 237, 244, 255) : Color.FromArgb(255, 30, 55, 88);
+        var selected = dark ? Color.FromArgb(255, 63, 74, 95) : Color.FromArgb(255, 220, 231, 247);
         var text = dark ? Color.FromArgb(255, 228, 232, 241) : Color.FromArgb(255, 30, 44, 63);
         if (highContrast)
         {
@@ -167,8 +187,15 @@ public sealed partial class SettingsWindow
             selected = foreground;
             text = foreground;
         }
+        foreach (var heading in _settingsCategoryHeadings)
+        {
+            heading.Visibility = _settingsRailVisible == true && _searchQuery.Length == 0
+                ? Visibility.Visible : Visibility.Collapsed;
+            heading.Foreground = new SolidColorBrush(highContrast ? text : dark
+                ? Color.FromArgb(255, 167, 177, 194) : Color.FromArgb(255, 76, 87, 106));
+        }
         var matches = 0;
-        foreach (var (button, icon, label) in _settingsCategories)
+        foreach (var (button, icon, tile, label) in _settingsCategories)
         {
             var pane = (string)button.Tag;
             var active = string.Equals(pane, _activePane, StringComparison.Ordinal);
@@ -176,12 +203,21 @@ public sealed partial class SettingsWindow
             if (visible) matches++;
             button.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
             button.Background = active && CanUseSettingsGlass
-                ? SettingsGloss(dark ? Color.FromArgb(255, 50, 84, 126) : Color.FromArgb(255, 237, 246, 255), selected)
+                ? SettingsGloss(dark ? Color.FromArgb(255, 72, 86, 109) : Color.FromArgb(255, 238, 246, 255), selected)
                 : new SolidColorBrush(active ? selected : Colors.Transparent);
             button.BorderThickness = active && CanUseSettingsGlass ? new Thickness(1) : new Thickness(0);
             button.BorderBrush = active && CanUseSettingsGlass ? GlassSurface.CreatePanelRim(dark) : null;
-            var ink = new SolidColorBrush(active ? accent : text);
-            icon.Foreground = label.Foreground = ink;
+            label.Foreground = new SolidColorBrush(active ? accent : text);
+            var (r, g, b) = pane switch
+            {
+                "General" => (80, 95, 119), "Appearance" => (112, 65, 162), "Tabs" => (60, 89, 169),
+                "Search" => (25, 107, 156), "Privacy" => (23, 116, 108), "Websites" => (36, 115, 77),
+                "Extensions" => (139, 72, 43), "Profiles" => (143, 58, 105), "Advanced" => (75, 84, 101),
+                _ => (45, 107, 155)
+            };
+            var tileColor = Color.FromArgb(255, (byte)r, (byte)g, (byte)b);
+            tile.Background = highContrast ? null : new SolidColorBrush(tileColor);
+            icon.Foreground = new SolidColorBrush(highContrast ? (active ? accent : text) : Colors.White);
             label.FontWeight = active ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
             AutomationProperties.SetItemStatus(button, active ? "Selected" : "");
         }

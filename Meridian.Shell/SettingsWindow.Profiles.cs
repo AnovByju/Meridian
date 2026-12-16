@@ -37,11 +37,7 @@ public sealed partial class SettingsWindow
         var profile = visible.FirstOrDefault(p => p.Id == (_profileSelection ?? _main.ProfileId)) ?? visible[0];
         _profileSelection = profile.Id;
 
-        PaneContentHost.Children.Add(new TextBlock
-        {
-            Text = "Keep your browsing separate with profiles. Each profile has its own history, cookies, favorites, extensions, and tabs.",
-            TextWrapping = TextWrapping.Wrap
-        });
+
         var layout = new Grid { Name = "SettingsProfileLayout", ColumnSpacing = 12, RowSpacing = 12, HorizontalAlignment = HorizontalAlignment.Stretch };
         layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(164) });
         layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });

@@ -36,14 +36,14 @@
         </Grid>
 
         <Border x:Name="SettingsCategoriesSurface" Grid.Row="1" Grid.ColumnSpan="2" Margin="16,0"
-                CornerRadius="15" BorderThickness="1">
+                CornerRadius="21" BorderThickness="1">
             <Grid>
-                <Border x:Name="SettingsNavigationLens" Margin="1" CornerRadius="14" BorderThickness="1"
+                <Border x:Name="SettingsNavigationLens" Margin="1" CornerRadius="20" BorderThickness="1"
                         IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
-                <ScrollViewer x:Name="SettingsCategoriesScroll" Padding="6"
+                <ScrollViewer x:Name="SettingsCategoriesScroll" Padding="8"
                           HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto"
                           VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
-                <StackPanel x:Name="PaneTabsPanel" Orientation="Horizontal" Spacing="3">
+                <StackPanel x:Name="PaneTabsPanel" Orientation="Horizontal" Spacing="4">
                     <Button Tag="General" Click="OnPaneTabClick" Content="General" />
                     <Button Tag="Appearance" Click="OnPaneTabClick" Content="Appearance" />
                     <Button Tag="Tabs" Click="OnPaneTabClick" Content="Tabs" />
@@ -63,11 +63,9 @@
                       HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto"
                       VerticalScrollMode="Enabled" VerticalScrollBarVisibility="Auto"
                       SizeChanged="OnSettingsContentSizeChanged">
-            <Border x:Name="SettingsPaneSurface" CornerRadius="16" Padding="16,14"
-                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
+            <Border x:Name="SettingsPaneSurface" Padding="18,14,18,22"
                     HorizontalAlignment="Left" VerticalAlignment="Top">
-                <StackPanel x:Name="PaneContentHost" Spacing="12" MaxWidth="640" HorizontalAlignment="Left" />
+                <StackPanel x:Name="PaneContentHost" Spacing="9" MaxWidth="672" HorizontalAlignment="Left" />
             </Border>
         </ScrollViewer>
         <Border x:Name="SettingsSpotlightSurface" Grid.RowSpan="3" Grid.ColumnSpan="2" Opacity="0" IsHitTestVisible="False" />

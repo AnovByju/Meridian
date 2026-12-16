@@ -79,8 +79,9 @@ public sealed partial class MainWindow
             };
             request.OnCompleted = () =>
             {
-                UpdateTransfer(false);
-                _ = FinishDownloadAsync(catalog, sourcePage, stagingPath, destination, fileName);
+                MarkDownloadFinalizing(progressId);
+                _ = FinishDownloadAsync(catalog, sourcePage, stagingPath, destination, fileName,
+                    () => UpdateTransfer(false));
             };
             UpdateTransfer(true);
         }
@@ -104,17 +105,17 @@ public sealed partial class MainWindow
     }
 
     private async Task FinishDownloadAsync(VaultDownloadCatalog catalog, Uri? sourcePage,
-        string stagingPath, string destination, string fileName)
+        string stagingPath, string destination, string fileName, Action stopProgress)
     {
         var completedUtc = DateTimeOffset.UtcNow;
-        var outcome = await Task.Run(() =>
+        var outcome = await Task.Run(async () =>
         {
             string finalPath;
             try
             {
                 if (Path.GetDirectoryName(stagingPath) is not { } stagingDirectory || !IsDownloadStagingDirectory(stagingDirectory))
                     throw new IOException("The staging folder changed.");
-                finalPath = MoveCompletedVaultFile(stagingPath, destination, fileName);
+                finalPath = await MoveCompletedDownloadWithRetryAsync(stagingPath, destination, fileName);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
             {
@@ -136,13 +137,19 @@ public sealed partial class MainWindow
                 return (Path: finalPath, Status: "Saved; download history unavailable");
             }
         });
-        DispatcherQueue.TryEnqueue(() => ReportVaultDownload(
-            outcome.Path.Length == 0 ? fileName : Path.GetFileName(outcome.Path), outcome.Path, outcome.Status));
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            stopProgress();
+            ReportVaultDownload(outcome.Path.Length == 0 ? fileName : Path.GetFileName(outcome.Path), outcome.Path, outcome.Status);
+        });
     }
+
+    private static bool IsFinishedDownloadsStatus(string status) =>
+        status is "Saved to Vault" or "Saved; download history unavailable";
 
     private void ReportVaultDownload(string fileName, string filePath, string status)
     {
-        if (status == "Saved to Vault" && !_downloadsPopupOpen)
+        if (IsFinishedDownloadsStatus(status) && !_downloadsPopupOpen)
             _downloadCompletionUnseen = true;
         Store.Downloads.Insert(0, new DownloadItem(fileName, filePath, "") { Status = status });
         UpdateDownloadsIndicator();
@@ -170,6 +177,20 @@ public sealed partial class MainWindow
         if (char.IsHighSurrogate(stem[^1])) stem = stem[..^1];
         if (ext.Length > 0 && char.IsHighSurrogate(ext[^1])) ext = ext[..^1];
         return stem + ext;
+    }
+
+    internal static async Task<string> MoveCompletedDownloadWithRetryAsync(string stagingPath, string directory, string fileName)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try { return MoveCompletedVaultFile(stagingPath, directory, fileName); }
+            catch (IOException ex) when (attempt < 4 && (ex.HResult & 0xFFFF) is 32 or 33)
+            {
+                // Windows scanners can briefly hold a completed file without sharing deletion.
+                // Retry only sharing/lock violations, never arbitrary errors or a replacement.
+                await Task.Delay(100 * (attempt + 1));
+            }
+        }
     }
 
     internal static string MoveCompletedVaultFile(string stagingPath, string directory, string fileName)

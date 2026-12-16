@@ -64,23 +64,30 @@ public sealed partial class MainWindow
         panel.CornerRadius = AddressFieldBorder.CornerRadius;
         panel.Padding = new Thickness(8, 8, 8, 8);
         panel.BorderThickness = new Thickness(1);
-        var highContrast = false;
-        try { highContrast = new AccessibilitySettings().HighContrast; } catch { }
-        if (highContrast)
+        var highContrast = _isHighContrast;
+        try { highContrast |= new AccessibilitySettings().HighContrast; } catch { }
+        var neutral = dark ? Color.FromArgb(255, 44, 45, 47) : Color.FromArgb(255, 244, 244, 245);
+        if (highContrast || !OpticalGlassAllowed())
         {
-            var ui = new UISettings();
-            panel.Background = new SolidColorBrush(ui.GetColorValue(UIColorType.Background));
-            panel.BorderBrush = new SolidColorBrush(ui.GetColorValue(UIColorType.Foreground));
+            SetAddressLensDepth(panel, enabled: false, dark);
+            var ui = highContrast ? new UISettings() : null;
+            panel.Background = new SolidColorBrush(ui?.GetColorValue(UIColorType.Background) ?? neutral);
+            panel.BorderBrush = new SolidColorBrush(ui?.GetColorValue(UIColorType.Foreground) ??
+                (dark ? Color.FromArgb(255, 105, 106, 109) : Color.FromArgb(255, 157, 158, 160)));
             return;
         }
-        // Synchronous translucent tint over the live backdrop. No backdrop
-        // initialization or image swap can expose a black frame during reveal.
-        panel.Background = new PopupGaussianBrush { FallbackColor = dark ? Color.FromArgb(255, 44, 45, 47) : Color.FromArgb(255, 244, 244, 245) };
-        var rim = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 1) };
-        rim.GradientStops.Add(new GradientStop { Offset = 0, Color = Color.FromArgb(dark ? (byte)131 : (byte)222, 255, 255, 255) });
-        rim.GradientStops.Add(new GradientStop { Offset = .48, Color = Color.FromArgb(dark ? (byte)65 : (byte)111, 185, 185, 185) });
-        rim.GradientStops.Add(new GradientStop { Offset = 1, Color = Color.FromArgb(dark ? (byte)62 : (byte)72, 107, 108, 111) });
+
+        // Preserve first-paint fallback until the same live Gaussian connects,
+        // and avoid replacing its compositor input when a reused popup opens.
+        if (panel.Background is not PopupGaussianBrush glass || !glass.FallbackColor.Equals(neutral))
+            panel.Background = new PopupGaussianBrush { FallbackColor = neutral };
+        var rim = new LinearGradientBrush { StartPoint = new Point(.08, 0), EndPoint = new Point(.91, 1) };
+        rim.GradientStops.Add(new GradientStop { Offset = 0, Color = Color.FromArgb(dark ? (byte)176 : (byte)247, 255, 255, 255) });
+        rim.GradientStops.Add(new GradientStop { Offset = .28, Color = Color.FromArgb(dark ? (byte)91 : (byte)155, 228, 231, 235) });
+        rim.GradientStops.Add(new GradientStop { Offset = .68, Color = Color.FromArgb(dark ? (byte)120 : (byte)112, 77, 78, 82) });
+        rim.GradientStops.Add(new GradientStop { Offset = 1, Color = Color.FromArgb(dark ? (byte)133 : (byte)173, 232, 233, 235) });
         panel.BorderBrush = rim;
+        SetAddressLensDepth(panel, enabled: true, dark);
     }
 
     private void PrepareNativeAddressPaint()
@@ -261,7 +268,7 @@ public sealed partial class MainWindow
                     ObserveOpticalPopup();
                     if (_opticalPopup is { IsOpen: true, Child: Border panel } &&
                         panel.RequestedTheme == theme && panel.CornerRadius.Equals(new CornerRadius(19)) &&
-                        panel.BorderBrush is LinearGradientBrush && AddressMenuIsAligned)
+                        (OpticalGlassAllowed() && !_isHighContrast ? panel.BorderBrush is LinearGradientBrush : panel.BorderBrush is SolidColorBrush) && AddressMenuIsAligned)
                     {
                         var origin = panel.TransformToVisual(RootGrid).TransformPoint(new Point());
                         for (var sample = 0; sample < 4; sample++)
