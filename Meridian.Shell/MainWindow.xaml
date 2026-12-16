@@ -280,16 +280,30 @@
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="Downloads" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center"
                                            AutomationProperties.HeadingLevel="Level1" />
-                                <Grid Grid.Column="1">
+                                <Grid Grid.Column="1" MinHeight="29">
+                                    <Border x:Name="DownloadsSearchChrome" CornerRadius="10" BorderThickness="1"
+                                            Background="{ThemeResource ControlFillColorSecondaryBrush}"
+                                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" IsHitTestVisible="False" />
                                     <TextBox x:Name="DownloadsSearchBox" PlaceholderText="Search"
-                                             AutomationProperties.Name="Search downloads" FontSize="12" MinHeight="28"
-                                             Padding="26,3,7,3" CornerRadius="8" TextChanged="OnDownloadsPopupSearchChanged" />
+                                             AutomationProperties.Name="Search downloads" FontSize="12" MinHeight="29"
+                                             Background="Transparent" BorderThickness="0" Padding="26,4,8,3" CornerRadius="10"
+                                             GotFocus="OnDownloadsSearchFocusChanged" LostFocus="OnDownloadsSearchFocusChanged"
+                                             TextChanged="OnDownloadsPopupSearchChanged">
+                                        <TextBox.Resources>
+                                            <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
+                                            <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+                                            <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+                                            <Thickness x:Key="TextControlBorderThemeThickness">0</Thickness>
+                                            <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
+                                        </TextBox.Resources>
+                                    </TextBox>
                                     <FontIcon Glyph="&#xE721;" FontSize="11" Margin="9,0,0,0"
                                               HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False"
                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 </Grid>
                                 <Button x:Name="ClearDownloadsButton" Grid.Column="2" Content="Clear" Click="OnClearDownloadsClick"
-                                        FontSize="12" Padding="6,4" Background="Transparent" BorderThickness="0" CornerRadius="8"
+                                        MinWidth="47" MinHeight="27" Padding="7,3" FontSize="12" CornerRadius="10"
+                                        VerticalAlignment="Center" BorderThickness="1"
                                         Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
                                         AutomationProperties.Name="Clear downloads list" ToolTipService.ToolTip="Clear this list without deleting files" />
                             </Grid>

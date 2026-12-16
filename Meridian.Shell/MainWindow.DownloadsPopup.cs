@@ -45,6 +45,15 @@ public sealed partial class MainWindow
         _ = RefreshDownloadsPopupHistoryAsync();
     }
 
+    private Brush? _downloadsSearchIdleRim;
+    private Brush? _downloadsSearchFocusRim;
+
+    private void OnDownloadsSearchFocusChanged(object sender, RoutedEventArgs args)
+    {
+        if (DownloadsSearchChrome is null) return;
+        var focused = DownloadsSearchBox?.FocusState != FocusState.Unfocused;
+        DownloadsSearchChrome.BorderBrush = focused ? _downloadsSearchFocusRim : _downloadsSearchIdleRim;
+    }
     private void UpdateDownloadsPopupPalette()
     {
         // Use the resolved chrome material, not another page capture. Sample again on each open,
@@ -58,6 +67,12 @@ public sealed partial class MainWindow
             DownloadsPopupSurface.BorderBrush = DownloadPopupBrush("SystemControlForegroundBaseHighBrush");
             _downloadsPageAccent = null;
             ClearDownloadsButton.Foreground = DownloadPopupBrush("SystemControlForegroundBaseHighBrush");
+            DownloadsSearchChrome.Background = DownloadPopupBrush("ApplicationPageBackgroundThemeBrush");
+            _downloadsSearchIdleRim = DownloadPopupBrush("SystemControlForegroundBaseHighBrush");
+            _downloadsSearchFocusRim = DownloadPopupBrush("SystemControlHighlightAccentBrush");
+            ClearDownloadsButton.Background = DownloadPopupBrush("ApplicationPageBackgroundThemeBrush");
+            ClearDownloadsButton.BorderBrush = _downloadsSearchIdleRim;
+            OnDownloadsSearchFocusChanged(DownloadsSearchBox, null!);
             return;
         }
 
@@ -71,11 +86,35 @@ public sealed partial class MainWindow
         ClearDownloadsButton.Foreground = _downloadsPageAccent;
         DownloadsPopupSurface.Background = new AcrylicBrush
         {
-            TintColor = tint, TintOpacity = .37, TintLuminosityOpacity = .89, FallbackColor = tint
+            TintColor = tint, TintOpacity = .29, TintLuminosityOpacity = .90, FallbackColor = tint
         };
         var rimColor = Mix(ink, page ?? ink, .48);
         rimColor.A = dark ? (byte)91 : (byte)79;
-        DownloadsPopupSurface.BorderBrush = new SolidColorBrush(rimColor);
+        // A soft diagonal rim gives the acrylic a brighter upper edge without laying color over the text.
+        var glow = Mix(ink, page ?? ink, dark ? .34 : .24);
+        glow.A = dark ? (byte)132 : (byte)195;
+        var quiet = rimColor;
+        quiet.A = dark ? (byte)53 : (byte)94;
+        DownloadsPopupSurface.BorderBrush = Gradient(glow, quiet);
+
+        var well = Mix(dark ? Color.FromArgb(255, 55, 58, 63) : Color.FromArgb(255, 224, 230, 236),
+            page ?? neutral, dark ? .24 : .19);
+        var lowerWell = Mix(well, tint, .37);
+        DownloadsSearchChrome.Background = Gradient(well, lowerWell);
+        _downloadsSearchIdleRim = new SolidColorBrush(Mix(well, ink, dark ? .22 : .26));
+        var focusBlue = dark ? Color.FromArgb(255, 105, 173, 255) : Color.FromArgb(255, 10, 105, 194);
+        _downloadsSearchFocusRim = new SolidColorBrush(focusBlue);
+        ClearDownloadsButton.Background = Gradient(Mix(well, ink, dark ? .10 : .06), lowerWell);
+        ClearDownloadsButton.BorderBrush = _downloadsSearchIdleRim;
+        OnDownloadsSearchFocusChanged(DownloadsSearchBox, null!);
+
+        static LinearGradientBrush Gradient(Color top, Color bottom)
+        {
+            var brush = new LinearGradientBrush { StartPoint = new(0, 0), EndPoint = new(1, 1) };
+            brush.GradientStops.Add(new GradientStop { Offset = 0, Color = top });
+            brush.GradientStops.Add(new GradientStop { Offset = 1, Color = bottom });
+            return brush;
+        }
 
         static Color Mix(Color basis, Color page, double fraction)
         {
@@ -260,7 +299,7 @@ public sealed partial class MainWindow
         Store.Downloads.Clear();
         UpdateDownloadsIndicator();
     }
-    internal async Task<(bool Opened, bool Search, bool SidebarVault, bool Dates, bool KeepsFiles, bool Theme, bool Scroll, bool Icons)> VerifyDownloadsPopupForTestAsync()
+    internal async Task<(bool Opened, bool Search, bool SidebarVault, bool Dates, bool KeepsFiles, bool Theme, bool Scroll, bool Icons, bool GlassHeader)> VerifyDownloadsPopupForTestAsync()
     {
         static bool Invoke(Button button)
         {
@@ -274,7 +313,7 @@ public sealed partial class MainWindow
         await RefreshDownloadsPopupHistoryAsync();
         var fixture = _downloadPopupHistory.FirstOrDefault(row => row.Item.FileName == "meridian-test.txt");
         var source = ActiveTab;
-        bool open = false, search = false, vault = false, keepsFiles = false, themes = true, scroll = false, icons = true;
+        bool open = false, search = false, vault = false, keepsFiles = false, themes = true, scroll = false, icons = true, glassHeader = true;
         var originalTheme = RootGrid.RequestedTheme;
         try
         {
@@ -287,6 +326,14 @@ public sealed partial class MainWindow
                 for (int retry = 0; retry < 10 && !_downloadsPopupOpen; retry++) await Task.Delay(40);
                 var openedThisTheme = _downloadsPopupOpen && !IsVaultListOpen && DownloadsPopupRows.Children.Count > 0;
                 themes &= openedThisTheme;
+                glassHeader &= _isHighContrast
+                    ? DownloadsSearchChrome.Background is SolidColorBrush && ClearDownloadsButton.Background is SolidColorBrush
+                    : DownloadsPopupSurface.Background is AcrylicBrush { TintOpacity: <= .30 } &&
+                      DownloadsSearchChrome.Background is LinearGradientBrush { GradientStops.Count: 2 } &&
+                      DownloadsSearchChrome.CornerRadius.TopLeft >= 9 &&
+                      ClearDownloadsButton.Background is LinearGradientBrush { GradientStops.Count: 2 } &&
+                      ClearDownloadsButton.CornerRadius.TopLeft >= 9 &&
+                      _downloadsSearchFocusRim is SolidColorBrush;
                 open |= openedThisTheme;
                 if (!openedThisTheme) { icons = false; continue; }
                 static bool HasDecodedIcon(DependencyObject target)
@@ -354,7 +401,7 @@ public sealed partial class MainWindow
                     DownloadPopupDateLabel(LocalDate(saturday.AddDays(-1)), saturday) == "Yesterday" &&
                     DownloadPopupDateLabel(LocalDate(saturday.AddDays(-3)), saturday) == "Earlier this week" &&
                     DownloadPopupDateLabel(LocalDate(saturday.AddDays(-10)), saturday) == "Earlier";
-        return (open, search, vault, dates, keepsFiles, themes, scroll, icons);
+        return (open, search, vault, dates, keepsFiles, themes, scroll, icons, glassHeader);
     }
 
     private sealed record DownloadPopupActiveView(Grid Root, TextBlock Detail, ProgressBar Progress, Button Pause, FontIcon PauseGlyph, Button Cancel);

@@ -818,6 +818,7 @@ internal static class SelfTestRunner
             Record("DownloadsPopupFiltersAndGroups", downloadPopup.Search && downloadPopup.Dates);
             Record("DownloadsPopupScrollsInsideTheList", downloadPopup.Scroll);
             Record("FileIconPackRendersInBothThemes", downloadPopup.Icons);
+            Record("DownloadsPopupSearchAndClearUseGlassInBothThemes", downloadPopup.GlassHeader);
             Record("FileIconPackMapsAliasesAndUnknownExtensions", new (string File, string Icon)[]
             {
                 ("Brand-Guidelines.pdf","pdf"), ("Footage-Pack.zip","zip"), ("Interview-Cut.mp4","mp4"),
