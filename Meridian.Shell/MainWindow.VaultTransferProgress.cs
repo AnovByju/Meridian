@@ -7,7 +7,7 @@ namespace Meridian.Shell;
 public sealed partial class MainWindow
 {
     private sealed record VaultTransferProgress(string FileName, long Received = 0, long? Total = null, bool Paused = false,
-        DownloadTransferControls? Controls = null, bool Finalizing = false);
+        DownloadTransferControls? Controls = null, bool Finalizing = false, bool BrowserDelayed = false);
 
     private readonly object _vaultTransferProgressGate = new();
     private readonly SortedDictionary<long, VaultTransferProgress> _vaultTransferProgress = new();
@@ -52,6 +52,14 @@ public sealed partial class MainWindow
                 _vaultTransferProgress[id] = current with { Paused = paused };
         QueueVaultTransferProgress();
     }
+    private void SetVaultTransferBrowserDelayed(long id, bool delayed)
+    {
+        lock (_vaultTransferProgressGate)
+            if (_vaultTransferProgress.TryGetValue(id, out var current))
+                _vaultTransferProgress[id] = current with { BrowserDelayed = delayed };
+        QueueVaultTransferProgress();
+    }
+
     private void MarkDownloadFinalizing(long id)
     {
         lock (_vaultTransferProgressGate)
@@ -62,6 +70,7 @@ public sealed partial class MainWindow
 
     private static string DownloadTransferStatus(VaultTransferProgress transfer, int? percent) =>
         transfer.Finalizing ? "Saving…" : transfer.Paused ? "Paused" :
+        transfer.BrowserDelayed ? "Browser is still finishing the download" :
         percent == 100 ? "Waiting for browser…" : "Downloading";
 
     private void QueueVaultTransferProgress()

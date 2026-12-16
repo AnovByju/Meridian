@@ -34,7 +34,7 @@ public sealed partial class SettingsWindow : Window
         InitializeSettingsDesign();
         InitializeSettingsTitleBar();
         AppIcon.Apply(this);
-        Title = "General · Meridian Settings";
+        SetSettingsPaneTitle("General");
         AppWindow.Resize(new SizeInt32(890, 610));
         RenderPane(_activePane);
     }
@@ -44,7 +44,7 @@ public sealed partial class SettingsWindow : Window
         ResetSettingsPaneMotion();
         var changed = !string.Equals(_activePane, paneName, StringComparison.Ordinal);
         _activePane = paneName;
-        Title = $"{paneName} · Meridian Settings";
+        SetSettingsPaneTitle(paneName);
         PaintSettingsCaption();
         RenderPane(paneName);
         if (changed) SettingsContentScroll.ChangeView(0, 0, null, true);

@@ -280,6 +280,8 @@ public sealed partial class WebView2TabEngine : IBrowserTabEngine
             Microsoft.UI.Dispatching.DispatcherQueueTimer? finalStateCheck = null;
             int finalChecksRemaining = 120;
             int stateReadFailures = 0;
+            long? allBytesSince = null;
+            bool browserFinalizationDelayed = false;
 
             download.StateChanged += OnDownloadStateChanged;
             if (args.OnProgress is not null)
@@ -347,13 +349,28 @@ public sealed partial class WebView2TabEngine : IBrowserTabEngine
                 args.OnInterrupted?.Invoke();
             }
 
-            void FinishInterrupted(CoreWebView2DownloadOperation sender)
+            DownloadTermination GetInterruption(CoreWebView2DownloadOperation sender)
+            {
+                if (cancelRequested) return DownloadTermination.Canceled;
+                var reason = sender.InterruptReason;
+                Diagnostics.Log("WARN", $"Download interrupted ({reason})");
+                return reason switch
+                {
+                    CoreWebView2DownloadInterruptReason.FileMalicious => DownloadTermination.UnsafeFile,
+                    CoreWebView2DownloadInterruptReason.FileBlockedByPolicy => DownloadTermination.BlockedByPolicy,
+                    CoreWebView2DownloadInterruptReason.FileSecurityCheckFailed => DownloadTermination.SecurityCheckFailed,
+                    CoreWebView2DownloadInterruptReason.UserCanceled when !pauseRequested && !paused => DownloadTermination.Canceled,
+                    _ => DownloadTermination.Failed
+                };
+            }
+
+            void FinishInterrupted(CoreWebView2DownloadOperation sender, DownloadTermination reason = DownloadTermination.Failed)
             {
                 if (terminal) return;
                 terminal = true;
                 StopObserving(sender);
                 NotifyInterrupted();
-                args.OnTerminated?.Invoke(cancelRequested);
+                args.OnTerminated?.Invoke(cancelRequested ? DownloadTermination.Canceled : reason);
             }
 
             void OnBytesReceivedChanged(CoreWebView2DownloadOperation sender, object _)
@@ -370,6 +387,10 @@ public sealed partial class WebView2TabEngine : IBrowserTabEngine
                 // Some downloads have no content length. Use the same bounded native
                 // reconciliation for all transfers, and renew the window on progress.
                 finalChecksRemaining = 120;
+                if (total > 0 && received >= total)
+                    allBytesSince ??= Environment.TickCount64;
+                else
+                    ResetBrowserFinalization();
                 if (finalStateCheck is null)
                 {
                     finalStateCheck = _webView.DispatcherQueue.CreateTimer();
@@ -381,13 +402,32 @@ public sealed partial class WebView2TabEngine : IBrowserTabEngine
 
             void CheckFinalState(Microsoft.UI.Dispatching.DispatcherQueueTimer timer, object _)
             {
-                if (terminal || --finalChecksRemaining <= 0) { StopFinalStateCheck(); return; }
+                if (terminal || (allBytesSince is null && --finalChecksRemaining <= 0))
+                { StopFinalStateCheck(); return; }
                 try
                 {
                     var current = download.State;
                     stateReadFailures = 0;
                     if (current != CoreWebView2DownloadState.InProgress)
+                    {
                         OnDownloadStateChanged(download, EventArgs.Empty);
+                        return;
+                    }
+                    // A late or dropped byte notification must not turn a fully
+                    // received transfer into an unobserved download.
+                    if (allBytesSince is null && download.TotalBytesToReceive is > 0 &&
+                        download.BytesReceived >= download.TotalBytesToReceive)
+                        ReportProgress(download);
+                    if (!browserFinalizationDelayed && allBytesSince is long since &&
+                        Environment.TickCount64 - since >= 15_000)
+                    {
+                        // Content-Length is not approval to publish. WebView2 alone
+                        // owns security review and the final completion verdict.
+                        browserFinalizationDelayed = true;
+                        timer.Interval = TimeSpan.FromSeconds(5);
+                        args.OnBrowserFinalizationDelayed?.Invoke(true);
+                        Diagnostics.Log("WARN", "Download bytes received; WebView2 completion is still pending");
+                    }
                 }
                 catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
                 {
@@ -395,6 +435,15 @@ public sealed partial class WebView2TabEngine : IBrowserTabEngine
                     // arrive. Allow a brief transient failure before settling the progress row.
                     if (!terminal && ++stateReadFailures >= 3) FinishInterrupted(download);
                 }
+            }
+
+            void ResetBrowserFinalization()
+            {
+                allBytesSince = null;
+                if (!browserFinalizationDelayed) return;
+                browserFinalizationDelayed = false;
+                if (finalStateCheck is { } timer) timer.Interval = TimeSpan.FromSeconds(1);
+                args.OnBrowserFinalizationDelayed?.Invoke(false);
             }
 
             void StopFinalStateCheck()
@@ -429,9 +478,11 @@ public sealed partial class WebView2TabEngine : IBrowserTabEngine
                         break;
                     case CoreWebView2DownloadState.Interrupted:
                         StopFinalStateCheck();
-                        if (cancelRequested || !sender.CanResume)
+                        ResetBrowserFinalization();
+                        var reason = !interrupted || cancelRequested ? GetInterruption(sender) : DownloadTermination.Failed;
+                        if (reason != DownloadTermination.Failed || !sender.CanResume)
                         {
-                            FinishInterrupted(sender);
+                            FinishInterrupted(sender, reason);
                             break;
                         }
                         if (interrupted) break;

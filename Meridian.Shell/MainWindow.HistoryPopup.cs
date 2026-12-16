@@ -91,7 +91,7 @@ public sealed partial class MainWindow
         var theme = RootGrid.ActualTheme;
         bool dark = theme == ElementTheme.Dark;
         var highContrast = _isHighContrast || IsDownloadsBackdropHighContrast();
-        ApplyPopupRustGlass(HistoryPopupSurface, theme, highContrast);
+        ApplyPopupRustGlass(HistoryPopupSurface, theme, highContrast, strongerBackdrop: true);
         static Brush Resource(string key) => (Brush)Application.Current.Resources[key];
         if (highContrast)
         {

@@ -2184,6 +2184,9 @@ public sealed partial class MainWindow : Window
             ? new Windows.UI.ViewManagement.UISettings().GetColorValue(Windows.UI.ViewManagement.UIColorType.Background)
             : pageTint ?? (ToolbarPageBackdrop.Background as SolidColorBrush)?.Color ??
                 GlassSurface.PanelTone(CurrentTheme == ElementTheme.Dark);
+        // The page viewport stays beside the dock, but the gutter need not
+        // mask the window's material underneath the sidebar.
+        SidebarDockBacking.Opacity = !_isHighContrast && SidebarGlass.UseGaussian ? .36 : 1;
         if (SidebarDockBacking.Background is not SolidColorBrush old || old.Color != color)
             SidebarDockBacking.Background = new SolidColorBrush(color);
     }

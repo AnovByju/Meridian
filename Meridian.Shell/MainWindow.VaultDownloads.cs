@@ -71,8 +71,16 @@ public sealed partial class MainWindow
             request.OnTransferControls = controls => SetVaultTransferControls(progressId, controls);
             request.OnPaused = paused => SetVaultTransferPaused(progressId, paused);
             request.OnInterrupted = () => UpdateTransfer(false);
-            request.OnTerminated = canceled => DispatcherQueue.TryEnqueue(() =>
-                ReportVaultDownload(fileName, "", canceled ? "Canceled" : "Download failed"));
+            request.OnBrowserFinalizationDelayed = delayed => SetVaultTransferBrowserDelayed(progressId, delayed);
+            request.OnTerminated = reason => DispatcherQueue.TryEnqueue(() =>
+                ReportVaultDownload(fileName, "", reason switch
+                {
+                    DownloadTermination.Canceled => "Canceled",
+                    DownloadTermination.UnsafeFile => "Blocked: unsafe file",
+                    DownloadTermination.BlockedByPolicy => "Blocked by security policy",
+                    DownloadTermination.SecurityCheckFailed => "Could not verify file safety",
+                    _ => "Download failed"
+                }));
             request.OnResuming = () =>
             {
                 if (!Directory.Exists(destination) || !IsDownloadStagingDirectory(stagingDirectory)) return false;

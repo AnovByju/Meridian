@@ -38,6 +38,7 @@ public sealed class LoadCompletedEventArgs(Uri uri, string title, bool success) 
 { public Uri Uri { get; } = uri; public string Title { get; } = title; public bool Success { get; } = success; }
 public sealed class NewWindowRequestedEventArgs(Uri uri, NewWindowDisposition disposition) : EventArgs
 { public Uri Uri { get; } = uri; public NewWindowDisposition Disposition { get; } = disposition; public bool Handled { get; set; } }
+public enum DownloadTermination { Failed, Canceled, UnsafeFile, BlockedByPolicy, SecurityCheckFailed }
 public sealed record DownloadTransferControls(Action Pause, Action Resume, Action Cancel);
 public sealed class DownloadRequestedEventArgs(Uri uri, string suggestedName) : EventArgs
 {
@@ -49,8 +50,8 @@ public sealed class DownloadRequestedEventArgs(Uri uri, string suggestedName) : 
     public string? ResultPath { get; set; }
     public Action? OnCompleted { get; set; }
     public Action? OnInterrupted { get; set; }
-    // Final interruption only; the bool distinguishes a user cancellation from a failure.
-    public Action<bool>? OnTerminated { get; set; }
+    public Action<DownloadTermination>? OnTerminated { get; set; }
+    public Action<bool>? OnBrowserFinalizationDelayed { get; set; }
     public Func<bool>? OnResuming { get; set; }
     public Action<long, long?>? OnProgress { get; set; }
     public Action<DownloadTransferControls>? OnTransferControls { get; set; }

@@ -105,8 +105,8 @@ internal static class SidebarGlass
                     var neutral = dark ? Color.FromArgb(255, 44, 45, 47) : Color.FromArgb(255, 244, 244, 245);
                     // Match the address lens, while retaining a restrained same-window page tint.
                     var tone = PageTint is { } page ? Mix(neutral, page, dark ? .06 : .045) : neutral;
-                    if (panel.Background is not PopupGaussianBrush existing || existing.FallbackColor != tone)
-                        panel.Background = new PopupGaussianBrush { FallbackColor = tone };
+                    if (panel.Background is not PopupGaussianBrush existing || existing.FallbackColor != tone || !existing.UseStrongerBackdrop)
+                        panel.Background = new PopupGaussianBrush { FallbackColor = tone, UseStrongerBackdrop = true };
                     panel.BorderBrush = CreateLensRim(dark, inset: false);
                 }
                 else

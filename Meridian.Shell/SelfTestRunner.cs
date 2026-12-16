@@ -845,6 +845,7 @@ internal static class SelfTestRunner
             Record("DownloadsPopupSearchAndClearUseGlassInBothThemes", downloadPopup.GlassHeader);
             Record("DownloadsPopupSearchAndClearStayCompactAndAligned", downloadPopup.CompactHeader);
             Record("DownloadsClearCanBeUndoneAfterReopening", downloadPopup.PersistentUndo);
+            Record("DownloadsSearchContrastAndWideFileDragTarget", downloadPopup.RowsReadableAndDraggable);
             if (downloadTab.Engine is Engine.WebView2TabEngine imageEngine)
             {
                 const string imageName = "meridian-inline-image.png";
@@ -1339,6 +1340,9 @@ internal static class SelfTestRunner
             }
             finally { alignmentSettings.AppWindow.Resize(settingsWindowSize); }
             alignmentSettings.Close();
+            var settingsClose = await SettingsWindow.VerifySettingsCloseForTestAsync(window);
+            Record("SettingsCloseAndReopenThroughSafariAndNativeCaption",
+                settingsClose is (true, true, true, 0), settingsClose.ToString());
             Record("WindowSessionStorePreservesWindowsAndProfileIsolation",
                 MainWindow.VerifyWorkspaceSessionForTest(Path.Combine(MainWindow.AppDataRoot, "workspace-smoke")));
             Record("WindowSessionReopensTwoWindowsWithSelectedTabsAndGroups",

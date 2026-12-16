@@ -9,6 +9,14 @@ public sealed class PopupGaussianBrush : XamlCompositionBrushBase
 {
     internal const float Radius = 24f;
     private CompositionBackdropBrush? _source;
+    internal bool UseStrongerBackdrop { get; init; }
+
+    // Keep both ends of the possible backdrop readable, even over a solid
+    // white or black page. The normal Address/Context recipe stays unchanged.
+    internal float BackdropContribution => !UseStrongerBackdrop ? .23f : FallbackColor.R < 128 ? .32f : .26f;
+    internal Windows.UI.Color OpticalTint => !UseStrongerBackdrop ? FallbackColor : FallbackColor.R < 128
+        ? Windows.UI.Color.FromArgb(255, 11, 12, 14)
+        : Windows.UI.Color.FromArgb(255, 255, 255, 255);
 
     internal bool IsGaussianActive => CompositionBrush is CompositionEffectBrush;
 
@@ -31,9 +39,9 @@ public sealed class PopupGaussianBrush : XamlCompositionBrushBase
             var tint = new ArithmeticCompositeEffect
             {
                 Source1 = gaussian,
-                Source1Amount = .23f,
-                Source2Amount = .77f,
-                Source2 = new ColorSourceEffect { Color = FallbackColor },
+                Source1Amount = BackdropContribution,
+                Source2Amount = 1 - BackdropContribution,
+                Source2 = new ColorSourceEffect { Color = OpticalTint },
                 MultiplyAmount = 0
             };
             using var factory = compositor.CreateEffectFactory(tint);

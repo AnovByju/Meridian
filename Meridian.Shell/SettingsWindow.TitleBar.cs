@@ -11,6 +11,9 @@ namespace Meridian.Shell;
 
 public sealed partial class SettingsWindow
 {
+    private const int SettingsWindowAlreadyClosed = unchecked((int)0x800710DD);
+    private AppWindow? _settingsCaptionAppWindow;
+    private bool _settingsCaptionClosing;
     private Grid? _settingsCaption;
     private Border? _settingsCaptionDrag;
     private TextBlock? _settingsCaptionTitle;
@@ -36,10 +39,10 @@ public sealed partial class SettingsWindow
             Orientation = Orientation.Horizontal, Margin = new Thickness(9, 0, 9, 0),
             VerticalAlignment = VerticalAlignment.Center
         };
-        lights.PointerEntered += (_, _) => { _settingsCaptionHover = true; PaintSettingsCaption(); };
-        lights.PointerExited += (_, _) => { _settingsCaptionHover = false; PaintSettingsCaption(); };
+        lights.PointerEntered += OnSettingsLightsEntered;
+        lights.PointerExited += OnSettingsLightsExited;
         caption.Children.Add(lights);
-        lights.Children.Add(NewSettingsTrafficLight("SettingsCloseTrafficLight", "Close Settings", "\u00d7", Color.FromArgb(255, 255, 95, 87), Close));
+        lights.Children.Add(NewSettingsTrafficLight("SettingsCloseTrafficLight", "Close Settings", "\u00d7", Color.FromArgb(255, 255, 95, 87), CloseSettingsFromTrafficLight));
         lights.Children.Add(NewSettingsTrafficLight("SettingsMinimizeTrafficLight", "Minimize Settings", "\u2212", Color.FromArgb(255, 254, 188, 46),
             () => (AppWindow.Presenter as OverlappedPresenter)?.Minimize()));
         _settingsMaxButton = NewSettingsTrafficLight("SettingsMaximizeTrafficLight", "Maximize Settings", "\u2197", Color.FromArgb(255, 40, 200, 64), ToggleSettingsMaximize);
@@ -59,15 +62,73 @@ public sealed partial class SettingsWindow
         Grid.SetColumn(_settingsCaptionDrag, 1);
         caption.Children.Add(_settingsCaptionDrag);
 
-        Activated += (_, args) =>
-        {
-            _settingsCaptionActive = args.WindowActivationState != WindowActivationState.Deactivated;
-            if (!_settingsCaptionActive) _settingsCaptionHover = false;
-            RefreshSettingsTitleBar();
-        };
-        AppWindow.Changed += (_, _) => PaintSettingsCaption();
-        SettingsRoot.ActualThemeChanged += (_, _) => RefreshSettingsTitleBar();
+        _settingsCaptionAppWindow = AppWindow;
+        Activated += OnSettingsCaptionActivated;
+        Closed += OnSettingsCaptionClosed;
+        _settingsCaptionAppWindow.Closing += OnSettingsAppWindowClosing;
+        _settingsCaptionAppWindow.Changed += OnSettingsAppWindowChanged;
+        SettingsRoot.ActualThemeChanged += OnSettingsCaptionThemeChanged;
         RefreshSettingsTitleBar();
+    }
+
+    private void OnSettingsLightsEntered(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
+    {
+        if (_settingsCaptionClosing) return;
+        _settingsCaptionHover = true;
+        PaintSettingsCaption();
+    }
+
+    private void OnSettingsLightsExited(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
+    {
+        if (_settingsCaptionClosing) return;
+        _settingsCaptionHover = false;
+        PaintSettingsCaption();
+    }
+
+    private void OnSettingsCaptionActivated(object sender, WindowActivatedEventArgs args)
+    {
+        if (_settingsCaptionClosing) return;
+        _settingsCaptionActive = args.WindowActivationState != WindowActivationState.Deactivated;
+        if (!_settingsCaptionActive) _settingsCaptionHover = false;
+        RefreshSettingsTitleBar();
+    }
+
+    private void OnSettingsCaptionThemeChanged(FrameworkElement sender, object args) => RefreshSettingsTitleBar();
+
+    private void OnSettingsAppWindowChanged(AppWindow sender, AppWindowChangedEventArgs args) => PaintSettingsCaption();
+
+    private void OnSettingsAppWindowClosing(AppWindow sender, AppWindowClosingEventArgs args) =>
+        _settingsCaptionClosing = true;
+
+    private void CloseSettingsFromTrafficLight()
+    {
+        if (_settingsCaptionClosing) return;
+        _settingsCaptionClosing = true;
+        Close();
+    }
+
+    private void OnSettingsCaptionClosed(object sender, WindowEventArgs args)
+    {
+        _settingsCaptionClosing = true;
+        SettingsRoot.ActualThemeChanged -= OnSettingsCaptionThemeChanged;
+        if (_settingsCaption?.Children.FirstOrDefault() is StackPanel lights)
+        {
+            lights.PointerEntered -= OnSettingsLightsEntered;
+            lights.PointerExited -= OnSettingsLightsExited;
+        }
+        if (_settingsCaptionAppWindow is { } appWindow)
+        {
+            try
+            {
+                appWindow.Closing -= OnSettingsAppWindowClosing;
+                appWindow.Changed -= OnSettingsAppWindowChanged;
+            }
+            catch (System.Runtime.InteropServices.COMException ex) when (ex.HResult == SettingsWindowAlreadyClosed)
+            {
+                // WinUI finalized this AppWindow before delivering Window.Closed.
+            }
+            _settingsCaptionAppWindow = null;
+        }
     }
 
     private Button NewSettingsTrafficLight(string name, string label, string mark, Color color, Action command)
@@ -107,7 +168,7 @@ public sealed partial class SettingsWindow
 
     private void RefreshSettingsTitleBar()
     {
-        if (_settingsCaption is null || _settingsCaptionDrag is null) return;
+        if (_settingsCaptionClosing || _settingsCaptionAppWindow is null || _settingsCaption is null || _settingsCaptionDrag is null) return;
         bool highContrast;
         try { highContrast = new AccessibilitySettings().HighContrast; }
         catch { highContrast = false; }
@@ -116,7 +177,7 @@ public sealed partial class SettingsWindow
         if (_settingsUsesCustomCaption != use)
         {
             _settingsUsesCustomCaption = use;
-            if (AppWindow.Presenter is OverlappedPresenter presenter)
+            if (_settingsCaptionAppWindow.Presenter is OverlappedPresenter presenter)
             {
                 if (use)
                 {
@@ -138,16 +199,30 @@ public sealed partial class SettingsWindow
         PaintSettingsCaption();
     }
 
+    private void SetSettingsPaneTitle(string pane)
+    {
+        var text = $"{pane} — Meridian Settings";
+        Title = text;
+        if (_settingsCaptionTitle is { } caption) caption.Text = text;
+    }
+
     private void PaintSettingsCaption()
     {
-        if (_settingsCaptionTitle is not null) _settingsCaptionTitle.Text = Title;
+        if (_settingsCaptionClosing || _settingsCaptionAppWindow is not { } appWindow) return;
+        bool maximized;
+        try { maximized = appWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Maximized }; }
+        catch (System.Runtime.InteropServices.COMException ex) when (ex.HResult == SettingsWindowAlreadyClosed)
+        {
+            // Native shutdown can invalidate the presenter before WinUI sends Closed.
+            _settingsCaptionClosing = true;
+            return;
+        }
         foreach (var (dot, glyph, color) in _settingsCaptionLights)
         {
             var fill = _settingsCaptionActive ? color : Color.FromArgb(255, 143, 143, 148);
             if (dot.Fill is not SolidColorBrush prior || prior.Color != fill) dot.Fill = new SolidColorBrush(fill);
             glyph.Visibility = _settingsCaptionActive && _settingsCaptionHover ? Visibility.Visible : Visibility.Collapsed;
         }
-        var maximized = AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Maximized };
         if (_settingsMaxGlyph is not null) _settingsMaxGlyph.Text = maximized ? "\u2199" : "\u2197";
         if (_settingsMaxButton is not null)
         {

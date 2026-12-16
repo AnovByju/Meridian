@@ -54,6 +54,7 @@ public sealed partial class MainWindow
 
     private void RefreshSidebarLens()
     {
+        SidebarDockBacking.Opacity = !_isHighContrast && SidebarGlass.UseGaussian ? .36 : 1;
         if (SidebarOpticalHost is not { } host) return;
         if (!SidebarGlass.UseGaussian)
         {

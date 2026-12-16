@@ -278,8 +278,8 @@
                                     <Border x:Name="DownloadsSearchChrome" CornerRadius="10" BorderThickness="1"
                                             Background="{ThemeResource ControlFillColorSecondaryBrush}"
                                             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" IsHitTestVisible="False" />
-                                    <TextBox x:Name="DownloadsSearchBox" PlaceholderText="Search"
-                                             AutomationProperties.Name="Search downloads" FontSize="12" Height="30" MinHeight="0" MaxHeight="30"
+                                    <TextBox x:Name="DownloadsSearchBox" PlaceholderText="Search files"
+                                             AutomationProperties.Name="Search downloads" FontSize="13" Height="30" MinHeight="0" MaxHeight="30"
                                              AcceptsReturn="False" TextWrapping="NoWrap" VerticalContentAlignment="Center"
                                              Background="Transparent" BorderThickness="0" Padding="26,0,8,0" CornerRadius="10"
                                              GotFocus="OnDownloadsSearchFocusChanged" LostFocus="OnDownloadsSearchFocusChanged"

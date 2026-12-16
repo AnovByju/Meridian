@@ -24,7 +24,7 @@ public sealed partial class MainWindow
         public bool? Dark { get; set; }
     }
 
-    private void ApplyPopupRustGlass(Border panel, ElementTheme theme, bool highContrast = false, bool bevel = true)
+    private void ApplyPopupRustGlass(Border panel, ElementTheme theme, bool highContrast = false, bool bevel = true, bool strongerBackdrop = false)
     {
         panel.RequestedTheme = theme;
         var dark = theme == ElementTheme.Dark;
@@ -40,8 +40,8 @@ public sealed partial class MainWindow
             return;
         }
 
-        if (panel.Background is not PopupGaussianBrush glass || !glass.FallbackColor.Equals(neutral))
-            panel.Background = new PopupGaussianBrush { FallbackColor = neutral };
+        if (panel.Background is not PopupGaussianBrush glass || !glass.FallbackColor.Equals(neutral) || glass.UseStrongerBackdrop != strongerBackdrop)
+            panel.Background = new PopupGaussianBrush { FallbackColor = neutral, UseStrongerBackdrop = strongerBackdrop };
         var rim = new LinearGradientBrush { StartPoint = new Point(.08, 0), EndPoint = new Point(.91, 1) };
         rim.GradientStops.Add(new GradientStop { Offset = 0, Color = Color.FromArgb(dark ? (byte)176 : (byte)247, 255, 255, 255) });
         rim.GradientStops.Add(new GradientStop { Offset = .28, Color = Color.FromArgb(dark ? (byte)91 : (byte)155, 228, 231, 235) });
