@@ -8,6 +8,27 @@
     Title="Meridian">
 
     <Grid x:Name="RootGrid" KeyboardAcceleratorPlacementMode="Hidden" PreviewKeyDown="OnRootGridPreviewKeyDown">
+        <Grid.Resources>
+            <ResourceDictionary>
+                <ResourceDictionary.ThemeDictionaries>
+                    <ResourceDictionary x:Key="Dark">
+                        <LinearGradientBrush x:Key="AddressGlassFill" StartPoint="0,0" EndPoint="0,1">
+                            <GradientStop Color="#E13D3F42" Offset="0" />
+                            <GradientStop Color="#D7343639" Offset="1" />
+                        </LinearGradientBrush>
+                    </ResourceDictionary>
+                    <ResourceDictionary x:Key="Light">
+                        <LinearGradientBrush x:Key="AddressGlassFill" StartPoint="0,0" EndPoint="0,1">
+                            <GradientStop Color="#F4F9FAFC" Offset="0" />
+                            <GradientStop Color="#E4EAECF0" Offset="1" />
+                        </LinearGradientBrush>
+                    </ResourceDictionary>
+                    <ResourceDictionary x:Key="HighContrast">
+                        <SolidColorBrush x:Key="AddressGlassFill" Color="{ThemeResource SystemColorWindowColor}" />
+                    </ResourceDictionary>
+                </ResourceDictionary.ThemeDictionaries>
+            </ResourceDictionary>
+        </Grid.Resources>
         <Grid.RowDefinitions>
             <RowDefinition Height="52" />
             <RowDefinition Height="Auto" />
@@ -80,11 +101,11 @@
 
             <Border x:Name="DragRegionLeft" Grid.Column="2" Background="Transparent" />
 
-            <Border x:Name="AddressFieldBorder" Grid.Column="0" Grid.ColumnSpan="7" Width="0" Height="38" HorizontalAlignment="Center" Margin="4,7,4,7" CornerRadius="19" Background="Transparent" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" BorderThickness="1">
+            <Border x:Name="AddressFieldBorder" Grid.Column="0" Grid.ColumnSpan="7" Width="0" Height="38" HorizontalAlignment="Center" Margin="4,7,4,7" CornerRadius="19" Background="{ThemeResource AddressGlassFill}" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" BorderThickness="1">
                 <Grid>
                     <Border x:Name="AddressHoverGlow" Margin="1" CornerRadius="17" Opacity="0"
                             IsHitTestVisible="False" />
-                    <Border x:Name="AddressFocusBackground" Margin="2" CornerRadius="17" Background="#204A90FF" Visibility="Collapsed" IsHitTestVisible="False" />
+                    <Border x:Name="AddressFocusBackground" Margin="2" CornerRadius="17" Background="#104A90FF" Visibility="Collapsed" IsHitTestVisible="False" />
                     <Border
                         x:Name="AddressLoadProgress"
                         Visibility="Collapsed"
@@ -211,6 +232,12 @@
                     <TextBlock x:Name="AddressReadout" VerticalAlignment="Center" TextAlignment="Center"
                                FontSize="14" TextTrimming="CharacterEllipsis" IsHitTestVisible="False"
                                AutomationProperties.AccessibilityView="Raw" />
+                    <Button x:Name="AddressRefreshButton" Click="OnAddressRefreshClick" Width="30" Height="30"
+                            HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,3,0" Padding="0"
+                            Background="Transparent" BorderThickness="0" CornerRadius="15"
+                            AutomationProperties.Name="Refresh (Ctrl+R)" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
+                        <FontIcon Glyph="&#xE72C;" FontSize="13" IsHitTestVisible="False" />
+                    </Button>
     </Grid>
             </Border>
 
@@ -311,9 +338,7 @@
                     <Button x:Name="NewTabButton" Click="OnNewTabClick" Width="34" Height="34" Padding="0" Background="Transparent" BorderThickness="0" CornerRadius="17" AutomationProperties.Name="New Tab (Ctrl+T)" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
                         <FontIcon Glyph="&#xE710;" FontSize="14" />
                     </Button>
-                    <Border x:Name="NewTabOverviewDivider" Width="1" Height="18" VerticalAlignment="Center"
-                            Opacity="0.22" Background="{ThemeResource TextFillColorPrimaryBrush}" IsHitTestVisible="False" />
-                    <Button x:Name="TabOverviewButton" Click="OnTabOverviewToolbarClick" Width="34" Height="34" Padding="0" Background="Transparent" BorderThickness="0" CornerRadius="0,15,15,0" AutomationProperties.Name="Tab Overview (Ctrl+Shift+Backslash)" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
+                    <Button x:Name="TabOverviewButton" Click="OnTabOverviewToolbarClick" Width="34" Height="34" Padding="0" Background="Transparent" BorderThickness="0" CornerRadius="17" AutomationProperties.Name="Tab Overview (Ctrl+Shift+Backslash)" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
                         <FontIcon Glyph="&#xE71D;" FontSize="14" />
                     </Button>
                 </StackPanel>

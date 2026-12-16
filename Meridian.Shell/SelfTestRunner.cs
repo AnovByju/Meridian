@@ -101,7 +101,7 @@ internal static class SelfTestRunner
             var addressCenterOffset = window.AddressFieldCenterOffsetForTest;
             Record("AddressFieldCentered", Math.Abs(addressCenterOffset) <= 1, $"offset={addressCenterOffset:F1} DIP");
             Record("PointerSpotFollowsMouseAndClearsOnLostRouting", await window.VerifyHoverGlowsForTestAsync());
-            Record("NewTabAndOverviewUseDividedToolbarPill", window.ToolbarPairIsSegmentedForTest);
+            Record("NewTabAndOverviewShareSmoothToolbarPill", window.RightToolbarHasNoDividersForTest);
             Record("PointerSpotWindowHitTestFindsAddressField", window.VerifyPointerWindowHitForTest());
             Record("NewStartPageImmediatelyFocusesAddressEditor", await window.VerifyNewStartPageFocusForTestAsync());
             window.ExitAddressEditingForTest();
@@ -410,7 +410,7 @@ internal static class SelfTestRunner
             Record("BackHistorySelectsActualEntry", recovery.Back);
             Record("ForwardHistorySelectsActualEntry", recovery.Forward);
             Record("PrecisionTouchpadHistorySwipeRecognition", PrecisionHistorySwipeRecognizer.VerifyFixture());
-            Record("AddressFieldHasNoActionButtons", window.AddressHasNoActionButtonsForTest);
+            Record("AddressFieldShowsGlassWithRefreshOnly", window.AddressHasRefreshAndGlassForTest);
 
             var tab2 = await window.OpenTabAsync(pageA, activate: true);
             await WaitUntilAsync(() => tab2.Engine.State.Title == "Page A", 5000);
@@ -432,7 +432,7 @@ internal static class SelfTestRunner
             if (overview.Snapshot is { } snapshot)
                 Record("TabOverviewSnapshotFlightBothDirections", snapshot);
             Record("TabOverviewGlassInLightAndDark", window.VerifyTabOverviewGlassForTest());
-            Record("OverviewPinchFadeKeepsThePageWithoutSnapshotZoom", await window.VerifyOverviewPinchFadeAsync());
+            Record("OverviewPinchBothWaysKeepsThePageWithoutSnapshotZoom", await window.VerifyOverviewPinchFadeAsync());
             Record("OverviewNewTabTileFollowsCardsInFullContentArea", await window.VerifyOverviewNewTabTileAsync());
             Record("TabStripUsesSharedRoundedTrack", window.TabStripUsesSharedTrackForTest);
 
@@ -1273,7 +1273,7 @@ internal static class SelfTestRunner
                 MainWindow.AddressMenuWidth(760, 1200) == 792 && MainWindow.AddressMenuWidth(420, 430) == 414 && MainWindow.AddressMenuWidth(300, 430, 160) == 304);
 
             Record("ToolbarRightClickOffersCustomization", window.ToolbarRightClickOffersCustomizationForTest);
-            Record("ToolbarDividersFollowVisibleActionsAfterCustomization", window.VerifyToolbarDividersForTest());
+            Record("RightToolbarHasNoDividersAfterCustomization", window.VerifyToolbarHasNoDividersForTest());
             var toolbar = window.VerifyToolbarCustomizationForTest();
             Record("ToolbarCustomizationNormalizesLayout", toolbar.Model);
             Record("ToolbarCustomizationAppliesWithoutHidingCoreControls", toolbar.Applied);

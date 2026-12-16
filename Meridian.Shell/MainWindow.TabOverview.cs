@@ -17,7 +17,9 @@ public sealed partial class MainWindow
 {
     private static readonly TimeSpan OverviewOpenDuration = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan OverviewCloseDuration = TimeSpan.FromMilliseconds(270);
-    private static readonly TimeSpan OverviewPinchFadeDuration = TimeSpan.FromMilliseconds(165);
+    private static readonly TimeSpan OverviewPinchFadeDuration = TimeSpan.FromMilliseconds(195);
+    private static readonly Vector3 OverviewPinchStartScale = new(0.989f, 0.989f, 1);
+    private static readonly Vector3 OverviewPinchEndScale = new(1.012f, 1.012f, 1);
     private static readonly Vector3 OverviewRestingScale = new(0.974f, 0.974f, 1);
     private const float OverviewCloseGlassHoldEnd = 0.53f;
     private const float OverviewCloseGlassFadeEnd = 0.97f;
@@ -144,12 +146,12 @@ public sealed partial class MainWindow
                 {
                     if (revision == _tabOverviewRevision) TabOverviewSearchBox.Focus(FocusState.Programmatic);
                 });
-            var resumed = ActiveTab is { } activeTab && previousFlight is { Opening: false } returning &&
+            var resumed = !preservePageInput && ActiveTab is { } activeTab && previousFlight is { Opening: false } returning &&
                 ReferenceEquals(returning.Tab, activeTab) &&
                 TryStartOverviewFlight(activeTab, returning.Source, open: true, revision, CurrentFlightBounds(returning));
-            var usedCachedPreview = !resumed && ActiveTab is { PreviewImage: { } cached } cachedTab &&
+            var usedCachedPreview = !preservePageInput && !resumed && ActiveTab is { PreviewImage: { } cached } cachedTab &&
                 TryStartOverviewFlight(cachedTab, cached, open: true, revision);
-            _ = RefreshTabOverviewPreviewsAsync(revision, allowActiveFlight: !resumed && !usedCachedPreview);
+            _ = RefreshTabOverviewPreviewsAsync(revision, allowActiveFlight: !preservePageInput && !resumed && !usedCachedPreview);
             _ = RevealOverviewRefractionAsync(revision);
         }
         else
@@ -167,7 +169,7 @@ public sealed partial class MainWindow
             RestoreFocusAfterOverview(select);
         }
 
-        AnimateTabOverview(open, wasCollapsed, revision, pinchClose);
+        AnimateTabOverview(open, wasCollapsed, revision, gestureMotion: preservePageInput || pinchClose);
     }
 
     private void OnOverviewOutsidePointerPressed(object sender, PointerRoutedEventArgs e)
@@ -373,7 +375,7 @@ public sealed partial class MainWindow
         _overviewFlightLayer?.Children.Clear();
     }
 
-    private void AnimateTabOverview(bool open, bool wasCollapsed, int revision, bool pinchClose)
+    private void AnimateTabOverview(bool open, bool wasCollapsed, int revision, bool gestureMotion)
     {
         if (!MotionTokens.ShouldAnimate(Store))
         {
@@ -391,12 +393,13 @@ public sealed partial class MainWindow
             if (open && wasCollapsed)
             {
                 visual.Opacity = 0;
-                visual.Scale = OverviewRestingScale;
+                visual.Scale = gestureMotion ? OverviewPinchStartScale : OverviewRestingScale;
             }
 
-            var duration = open ? OverviewOpenDuration : pinchClose ? OverviewPinchFadeDuration : OverviewCloseDuration;
-            var ease = open || pinchClose
-                ? comp.CreateCubicBezierEasingFunction(new Vector2(0.19f, 1), new Vector2(0.3f, 1))
+            var duration = gestureMotion ? OverviewPinchFadeDuration : open ? OverviewOpenDuration : OverviewCloseDuration;
+            var ease = gestureMotion
+                ? comp.CreateCubicBezierEasingFunction(new Vector2(0.20f, 0.72f), new Vector2(0.27f, 1))
+                : open ? comp.CreateCubicBezierEasingFunction(new Vector2(0.19f, 1), new Vector2(0.3f, 1))
                 : comp.CreateCubicBezierEasingFunction(new Vector2(0.35f, 0), new Vector2(0.64f, 1));
             var opacity = comp.CreateScalarKeyFrameAnimation();
             opacity.InsertExpressionKeyFrame(0, "this.StartingValue");
@@ -413,7 +416,8 @@ public sealed partial class MainWindow
             var scale = comp.CreateVector3KeyFrameAnimation();
             scale.InsertExpressionKeyFrame(0, "this.StartingValue");
             // The card moves on close, not the grid behind it.
-            scale.InsertKeyFrame(1, open || zoomingBack || pinchClose ? Vector3.One : OverviewRestingScale, ease);
+            scale.InsertKeyFrame(1, open || zoomingBack ? Vector3.One :
+                gestureMotion ? OverviewPinchEndScale : OverviewRestingScale, ease);
             scale.Duration = duration;
 
             var batch = comp.CreateScopedBatch(CompositionBatchTypes.Animation);
@@ -559,7 +563,7 @@ public sealed partial class MainWindow
             return;
 
         e.Handled = true;
-        OnTabOverviewToolbarClick(sender, e);
+        SetTabOverviewOpen(true, select: null, preservePageInput: true);
     }
 
     private void OnOverviewPointerWheel(object sender, PointerRoutedEventArgs e)
@@ -588,13 +592,15 @@ public sealed partial class MainWindow
     internal async Task<bool> VerifyOverviewPinchFadeAsync()
     {
         var tab = ActiveTab;
-        SetTabOverviewOpen(true);
-        await Task.Delay(OverviewOpenDuration + TimeSpan.FromMilliseconds(60));
+        var enters = _overviewSnapshotEnterCount;
+        SetTabOverviewOpen(true, select: null, preservePageInput: true);
+        await Task.Delay(OverviewPinchFadeDuration + TimeSpan.FromMilliseconds(85));
+        var gestureOpen = IsTabOverviewOpen && _overviewFlight is null && _overviewSnapshotEnterCount == enters;
         var exits = _overviewSnapshotExitCount;
         SetTabOverviewOpen(false, select: null, pinchClose: true);
         var inputReleased = !TabOverviewOverlay.IsHitTestVisible && _overviewFlight is null;
         await Task.Delay(OverviewPinchFadeDuration + TimeSpan.FromMilliseconds(80));
-        return inputReleased && _overviewSnapshotExitCount == exits && ReferenceEquals(ActiveTab, tab) &&
+        return gestureOpen && inputReleased && _overviewSnapshotExitCount == exits && ReferenceEquals(ActiveTab, tab) &&
             TabOverviewOverlay.Visibility == Visibility.Collapsed;
     }
     private void RefreshOverviewTiles()

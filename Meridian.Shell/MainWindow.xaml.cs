@@ -134,7 +134,7 @@ public sealed partial class MainWindow : Window
     internal bool ToolbarButtonsHaveAccessibleNames => new FrameworkElement[]
     {
         SidebarButton, ProfileButton, SidebarCloseButton, SidebarStartPageButton, SidebarHistoryButton,
-        SidebarDownloadsButton, BackButton, ForwardButton, DownloadsButton,
+        SidebarDownloadsButton, BackButton, ForwardButton, AddressRefreshButton, DownloadsButton,
         ShareButton, NewTabButton, TabOverviewButton, ExtensionsButton, SettingsButton
     }.All(element => !string.IsNullOrWhiteSpace(
         Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(element)));
@@ -239,7 +239,7 @@ public sealed partial class MainWindow : Window
         InitializeBrowserMotion();
         foreach (var button in new Button[]
         {
-            SidebarButton, BackButton, ForwardButton, DownloadsButton,
+            SidebarButton, BackButton, ForwardButton, AddressRefreshButton, DownloadsButton,
             ShareButton, NewTabButton, TabOverviewButton, ProfileButton, SidebarCloseButton,
             SidebarStartPageButton, SidebarHistoryButton, SidebarDownloadsButton, SidebarVerticalTabsButton,
             PictureInPictureButton, ExtensionsButton, SettingsButton
@@ -2312,6 +2312,7 @@ public sealed partial class MainWindow : Window
     {
         if (!SkipNavigationClickAfterHold(ForwardButton)) NavigateHistoryWithMotion(ActiveTab, forward: true);
     }
+    private void OnAddressRefreshClick(object sender, RoutedEventArgs e) => ReloadCurrentPage();
     private void ReloadCurrentPage() => ActiveTab?.Engine.Reload();
 
     private static TextBox? FindAddressEditor(DependencyObject parent)
@@ -2327,8 +2328,8 @@ public sealed partial class MainWindow : Window
 
     private void UpdateAddressTextAlignment()
     {
-        const int trailing = 30;
-        AddressBar.Margin = new Thickness(0);
+        const int trailing = 35;
+        AddressBar.Margin = new Thickness(0, 0, trailing, 0);
         AddressBar.Opacity = _isAddressEditing ? 1 : 0;
         AddressReadout.Visibility = _isAddressEditing ? Visibility.Collapsed : Visibility.Visible;
         AddressReadout.Margin = new Thickness(trailing, 0, trailing, 0);
@@ -2351,9 +2352,12 @@ public sealed partial class MainWindow : Window
 
     internal string AddressTextAlignmentForTest =>
         $"visibility={AddressReadout.Visibility}, vertical={AddressReadout.VerticalAlignment}, textAlign={AddressReadout.TextAlignment}, margins={AddressReadout.Margin.Left:F0}/{AddressReadout.Margin.Right:F0}, length={AddressReadout.Text.Length}";
-    internal bool AddressHasNoActionButtonsForTest =>
-        AddressFieldBorder.Child is Grid field && !field.Children.OfType<Control>().Any(child => child is Button) &&
-        AddressBar.Margin.Right == 0;
+    internal bool AddressHasRefreshAndGlassForTest =>
+        AddressFieldBorder.Child is Grid field && field.Children.OfType<Button>().SingleOrDefault() == AddressRefreshButton &&
+        AddressBar.Margin.Right >= AddressRefreshButton.Width &&
+        (AddressFieldBorder.Background is LinearGradientBrush gradient && gradient.GradientStops.Count == 2 &&
+            gradient.GradientStops.All(stop => stop.Color.A >= 210) ||
+         _isHighContrast && AddressFieldBorder.Background is SolidColorBrush);
     internal bool AddressTextIsCenteredForTest =>
         AddressReadout is { Visibility: Visibility.Visible, VerticalAlignment: VerticalAlignment.Center, TextAlignment: TextAlignment.Center } &&
         Math.Abs(AddressReadout.Margin.Left - AddressReadout.Margin.Right) < 0.5 &&
@@ -2428,7 +2432,7 @@ public sealed partial class MainWindow : Window
             (existing[..start] + text + existing[(start + length)..], start + text.Length);
     }
 
-    internal void InvokeAddressRefreshForTest() => ReloadCurrentPage();
+    internal void InvokeAddressRefreshForTest() => OnAddressRefreshClick(AddressRefreshButton, new RoutedEventArgs());
 
     private void OnAddressBarTextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
     {
@@ -2581,12 +2585,13 @@ public sealed partial class MainWindow : Window
         finally { if (!wasVisible) ToggleSidebar(); }
     }
 
-    internal bool ToolbarPairIsSegmentedForTest =>
+    internal bool RightToolbarHasNoDividersForTest =>
         RightToolbarItems.Children.Contains(ToolbarTabGroup) &&
-        ToolbarTabGroupButtons.Children.IndexOf(NewTabOverviewDivider) == 1 &&
+        RightToolbarItems.Children.All(item => item is not Border) &&
+        ToolbarTabGroupButtons.Children.Count == 2 &&
         ToolbarTabGroupButtons.Children.IndexOf(NewTabButton) == 0 &&
-        ToolbarTabGroupButtons.Children.IndexOf(TabOverviewButton) == 2 &&
-        NewTabOverviewDivider.Visibility == TabOverviewButton.Visibility && SidebarButton.Width == SidebarButton.Height;
+        ToolbarTabGroupButtons.Children.IndexOf(TabOverviewButton) == 1 &&
+        SidebarButton.Width == SidebarButton.Height;
 
     internal bool VerifyPointerWindowHitForTest() => PointerSpot.VerifyWindowHitForTest(RootGrid, AddressFieldBorder);
 
