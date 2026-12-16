@@ -487,6 +487,16 @@ internal static class SelfTestRunner
                 window.ToolbarTintColorForTest == Microsoft.UI.Colors.White, 5000);
             var brightChrome = window.ChromePaletteForTest;
             Record("SidebarSinglePaneMatchesPageTint", window.SidebarPaneTintForTest == Microsoft.UI.Colors.White);
+            var grooveTone = Windows.UI.Color.FromArgb(255, 17, 17, 17);
+            var groove = MainWindow.CreateSidebarGutterGeometry(
+                new Windows.Foundation.Rect(0, 0, 281, 650), new Windows.Foundation.Rect(9, 7, 270, 634), 19);
+            Record("SidebarGutterMatchesPageWithoutPaintingBehindPane",
+                MainWindow.ChooseSidebarGutterTone(true, false, server.Url("/chrome-color"), grooveTone) == grooveTone &&
+                MainWindow.ChooseSidebarGutterTone(true, false, new Uri("file:///meridian-start-page.html"), grooveTone) is null &&
+                MainWindow.ChooseSidebarGutterTone(true, true, server.Url("/chrome-color"), grooveTone) is null &&
+                groove.FillRule == Microsoft.UI.Xaml.Media.FillRule.EvenOdd && groove.Children.Count == 2 &&
+                groove.Children[1] is Microsoft.UI.Xaml.Media.PathGeometry { Figures.Count: 1 } cutout &&
+                cutout.Figures[0].IsClosed);
             var activeOutline = Luminance(tab1.SelectedOutlineBrush);
             Record("ActiveTabOutlineOnWhitePage", Contrast(1, activeOutline) >= 3 &&
                 Contrast(Luminance(tab1.SelectedBrush), activeOutline) >= 3 &&
@@ -548,6 +558,7 @@ internal static class SelfTestRunner
             Record("BackHistorySelectsActualEntry", recovery.Back);
             Record("ForwardHistorySelectsActualEntry", recovery.Forward);
             Record("PrecisionTouchpadHistorySwipeRecognition", PrecisionHistorySwipeRecognizer.VerifyFixture());
+            Record("PageAndHistorySlideUseDirectionalEasing", MainWindow.VerifyPageSlideTimingForTest());
             Record("AddressFieldMatchesToolbarGlassWithRefreshOnly", window.AddressHasRefreshAndGlassForTest);
             Record("AddressZoomResetAppearsOnlyWhenZoomed", window.VerifyAddressZoomChipForTest());
 

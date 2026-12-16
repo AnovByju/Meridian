@@ -34,7 +34,6 @@ public sealed partial class MainWindow
             return;
         }
         _opticalPopup = popup;
-        PrepareAddressPopupAcrylic(popup);
         if (popup.Child is Border sizedPanel) AttachAddressMenuLayout(sizedPanel);
         long revision = 0;
         async void Open()
@@ -65,7 +64,6 @@ public sealed partial class MainWindow
                 return;
             }
             ++revision;
-            PrepareAddressPopupAcrylic(popup);
             // Retain the previous placement correction throughout the next
             // native opening; the measured position will absorb layout changes.
             if (popup.Child is Border panel)
@@ -96,9 +94,7 @@ public sealed partial class MainWindow
                 for (var i = 0; i < 40; i++)
                 {
                     ObserveOpticalPopup();
-                    if (_opticalPopup?.Child is Border address &&
-                        (address.Background is PopupGaussianBrush { IsGaussianActive: true } ||
-                            address.Background is SolidColorBrush && _addressAcrylic.TryGetValue(_opticalPopup, out _)) && AddressMenuIsAligned) return (sidebar, true, false);
+                    if (_opticalPopup?.Child is Border { Background: PopupGaussianBrush { IsGaussianActive: true } } && AddressMenuIsAligned) return (sidebar, true, false);
                     await Task.Delay(60);
                 }
                 return (sidebar, false, false);

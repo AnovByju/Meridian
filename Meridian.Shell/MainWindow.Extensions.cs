@@ -234,6 +234,7 @@ public sealed partial class MainWindow
         var flyout = new Flyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight,
             Content = surface, FlyoutPresenterStyle = DownloadsFlyout.FlyoutPresenterStyle };
         InitializeUtilityPopupBackdrop(flyout, surface, ownerHwnd);
+        RegisterUtilityPopupMotion(flyout, surface);
         void Paint()
         {
             ApplyPopupRustGlass(surface, anchor.ActualTheme, _isHighContrast, strongerBackdrop: true);

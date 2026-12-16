@@ -230,8 +230,10 @@ public sealed partial class MainWindow
     private void OnSidebarQuickTabClick(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is not BrowserTab tab || !Tabs.Contains(tab)) return;
-        var changed = !ReferenceEquals(ActiveTab, tab);
+        var previous = ActiveTab;
+        var changed = !ReferenceEquals(previous, tab);
         SelectTab(tab);
+        if (changed && previous is not null) PresentTabPageSwipe(previous, tab);
         if (changed && MotionTokens.ShouldAnimate(Store) &&
             SidebarTabQuickList.ContainerFromItem(tab) is DependencyObject container &&
             FindSidebarRowSelection(container) is { } wash)

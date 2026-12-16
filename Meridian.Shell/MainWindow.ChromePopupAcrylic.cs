@@ -11,7 +11,6 @@ public sealed partial class MainWindow
 {
     private static readonly ConditionalWeakTable<XamlRoot, MainWindow> AcrylicMenuOwners = new();
     private readonly ConditionalWeakTable<MenuFlyout, UtilityDesktopAcrylicBackdrop> _contextAcrylic = new();
-    private readonly ConditionalWeakTable<Popup, UtilityDesktopAcrylicBackdrop> _addressAcrylic = new();
 
     private void RegisterAcrylicMenuOwner()
     {
@@ -34,6 +33,7 @@ public sealed partial class MainWindow
 
     private void InitializeContextMenuAcrylic(MenuFlyout menu)
     {
+        RegisterContextPopupMotion(menu);
         if (_contextAcrylic.TryGetValue(menu, out _) || !DesktopAcrylicController.IsSupported()) return;
         try
         {
@@ -55,31 +55,6 @@ public sealed partial class MainWindow
         }
     }
 
-    private void PrepareAddressPopupAcrylic(Popup popup)
-    {
-        if ((popup.IsOpen && popup.IsConstrainedToRootBounds) || _addressAcrylic.TryGetValue(popup, out _) || !DesktopAcrylicController.IsSupported()) return;
-        try
-        {
-            var material = new UtilityDesktopAcrylicBackdrop(() =>
-            {
-                _ = DispatcherQueue.TryEnqueue(() =>
-                {
-                    if (ReferenceEquals(_opticalPopup, popup) && popup.IsOpen && popup.Child is Border panel)
-                        ApplyAddressDesktopAcrylic(panel);
-                });
-            });
-            // Keep the AutoSuggestBox popup's stock constraint/placement mode.
-            // If it cannot host the controller, it retains the readable fallback.
-            popup.SystemBackdrop = material;
-            _addressAcrylic.Add(popup, material);
-            ConfigureChromePopupAcrylic(material, AddressMenuTheme);
-        }
-        catch (Exception ex)
-        {
-            Diagnostics.Log("INFO", $"Address menu kept app material ({ex.GetType().Name}).");
-        }
-    }
-
     private bool ConfigureChromePopupAcrylic(UtilityDesktopAcrylicBackdrop material, ElementTheme theme)
     {
         var allowed = !_isHighContrast && OpticalGlassAllowed();
@@ -87,25 +62,10 @@ public sealed partial class MainWindow
         return allowed;
     }
 
-    private void ApplyAddressDesktopAcrylic(Border panel)
-    {
-        if (_opticalPopup is not { } popup || !ReferenceEquals(popup.Child, panel) ||
-            !_addressAcrylic.TryGetValue(popup, out var material)) return;
-        var theme = AddressMenuTheme;
-        if (!ConfigureChromePopupAcrylic(material, theme))
-        {
-            ApplyPopupRustGlass(panel, theme, _isHighContrast, bevel: true);
-            return;
-        }
-        var tone = ChromePopupAcrylicOverlay(theme, material);
-        if (panel.Background is not SolidColorBrush current || current.Color != tone)
-            panel.Background = new SolidColorBrush(tone);
-    }
-
     private Windows.UI.Color ChromePopupAcrylicOverlay(ElementTheme theme, UtilityDesktopAcrylicBackdrop material)
     {
         var tone = UtilityDesktopAcrylicBackdrop.UtilityPopupNeutral(theme == ElementTheme.Dark);
-        if (material.IsActive) tone.A = (byte)(35 + _glassTintStrength * 30 / 100);
+        if (material.IsActive) tone.A = UtilityDesktopAcrylicBackdrop.ForegroundTintAlpha(_glassTintStrength);
         return tone;
     }
 
@@ -137,7 +97,6 @@ public sealed partial class MainWindow
 
     private void RefreshChromePopupAcrylic()
     {
-        if (_opticalPopup is { IsOpen: true, Child: Border panel }) ApplyAddressDesktopAcrylic(panel);
         if (RootGrid.XamlRoot is not { } root) return;
         try
         {

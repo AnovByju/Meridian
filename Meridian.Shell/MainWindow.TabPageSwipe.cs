@@ -15,13 +15,19 @@ public sealed partial class MainWindow
     private RectangleGeometry? _tabPageSwipeRestClip;
     private Vector3 _tabPageSwipeRestTranslation;
     private long _tabPageSwipeRevision;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _tabPageSwipeSettle;
+
+    private static readonly Vector2 PageSwitchEaseStart = new(.28f, 0);
+    private static readonly Vector2 PageSwitchEaseEnd = new(.22f, 1);
+    private static readonly Vector2 HistorySwipeEaseStart = new(.39f, 0);
+    private static readonly Vector2 HistorySwipeEaseEnd = new(.27f, 1);
 
     private static float GetTabPageSwipeStart(double width, int oldIndex, int newIndex)
     {
         // A page to the right travels right into its resting place. The reverse
         // transition travels left. Distance does not depend on skipped tab count.
-        if (oldIndex < 0 || newIndex < 0 || oldIndex == newIndex || width < 100) return 0;
-        return Math.Sign(oldIndex - newIndex) * (float)Math.Clamp(width * 0.12, 50, 128);
+        if (oldIndex < 0 || newIndex < 0 || oldIndex == newIndex || !double.IsFinite(width) || width < 100) return 0;
+        return Math.Sign(oldIndex - newIndex) * (float)Math.Clamp(width * 0.095, 38, 105);
     }
 
     private static float GetHistoryPageSwipeStart(double width, HistorySwipeDirection direction)
@@ -39,6 +45,11 @@ public sealed partial class MainWindow
     private void PresentTabPageSwipe(BrowserTab previous, BrowserTab selected) =>
         PresentPageSlide(selected,
             GetTabPageSwipeStart(WebViewHost.ActualWidth, Tabs.IndexOf(previous), Tabs.IndexOf(selected)),
+            historyGesture: false);
+
+    private void PresentKeyboardPageSwipe(BrowserTab selected, int direction) =>
+        PresentPageSlide(selected,
+            GetTabPageSwipeStart(WebViewHost.ActualWidth, direction < 0 ? 1 : 0, direction < 0 ? 0 : 1),
             historyGesture: false);
 
     private void PresentHistoryPageSwipe(BrowserTab selected, HistorySwipeDirection direction) =>
@@ -65,12 +76,14 @@ public sealed partial class MainWindow
             var clip = new RectangleGeometry { Rect = new Rect(0, 0, width, WebViewHost.ActualHeight) };
             var animation = compositor.CreateVector3KeyFrameAnimation();
             animation.Target = nameof(UIElement.Translation);
-            animation.Duration = TimeSpan.FromMilliseconds(historyGesture ? 220 : 182);
+            animation.Duration = TimeSpan.FromMilliseconds(historyGesture ? 214 : 188);
             animation.StopBehavior = AnimationStopBehavior.SetToFinalValue;
             animation.InsertKeyFrame(0, baseline + new Vector3(start, 0, 0));
-            var ease = historyGesture
-                ? compositor.CreateCubicBezierEasingFunction(new Vector2(0.42f, 0), new Vector2(0.58f, 1))
-                : MotionTokens.ChromeEase(compositor);
+            // Both curves begin and end at rest. History eases in a little
+            // longer so a fling after lift-off does not fight the finger motion.
+            var ease = compositor.CreateCubicBezierEasingFunction(
+                historyGesture ? HistorySwipeEaseStart : PageSwitchEaseStart,
+                historyGesture ? HistorySwipeEaseEnd : PageSwitchEaseEnd);
             animation.InsertKeyFrame(1, baseline, ease);
 
             var revision = ++_tabPageSwipeRevision;
@@ -87,13 +100,37 @@ public sealed partial class MainWindow
             });
             surface.StartAnimation(animation);
             batch.End();
+
+            // An occluded native surface can defer the compositor completion.
+            // Drop the temporary clip on a deadline as well as on normal settle.
+            var settle = DispatcherQueue.CreateTimer();
+            settle.IsRepeating = false;
+            settle.Interval = animation.Duration + TimeSpan.FromMilliseconds(90);
+            settle.Tick += (_, _) =>
+            {
+                if (_tabPageSwipeRevision == revision) StopTabPageSwipe();
+            };
+            _tabPageSwipeSettle = settle;
+            settle.Start();
         }
         catch { StopTabPageSwipe(); }
     }
 
+    internal static bool VerifyPageSlideTimingForTest() =>
+        PageSwitchEaseStart.Y == 0 && PageSwitchEaseEnd.Y == 1 &&
+        HistorySwipeEaseStart.Y == 0 && HistorySwipeEaseEnd.Y == 1 &&
+        HistorySwipeEaseStart.X > PageSwitchEaseStart.X &&
+        GetTabPageSwipeStart(1200, 0, 1) < 0 && GetTabPageSwipeStart(1200, 1, 0) > 0 &&
+        GetTabPageSwipeStart(double.NaN, 0, 1) == 0 &&
+        GetHistoryPageSwipeStart(1200, HistorySwipeDirection.Back) < 0 &&
+        GetHistoryPageSwipeStart(1200, HistorySwipeDirection.Forward) > 0 &&
+        GetHistoryPageSwipeStart(0, HistorySwipeDirection.Back) == 0;
+
     private void StopTabPageSwipe()
     {
         ++_tabPageSwipeRevision;
+        _tabPageSwipeSettle?.Stop();
+        _tabPageSwipeSettle = null;
         var surface = _tabPageSwipeSurface;
         var animation = _tabPageSwipeAnimation;
         var clip = _tabPageSwipeClip;

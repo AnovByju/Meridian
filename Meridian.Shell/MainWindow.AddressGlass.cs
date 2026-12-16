@@ -65,7 +65,6 @@ public sealed partial class MainWindow
         panel.Padding = new Thickness(8, 8, 8, 8);
         panel.BorderThickness = new Thickness(1);
         ApplyPopupRustGlass(panel, AddressMenuTheme, _isHighContrast, bevel: ReferenceEquals(panel, _opticalPopup?.Child));
-        ApplyAddressDesktopAcrylic(panel);
     }
 
     private void PrepareNativeAddressPaint()
@@ -244,7 +243,7 @@ public sealed partial class MainWindow
                 for (var i = 0; i < 30; i++)
                 {
                     ObserveOpticalPopup();
-                    if (_opticalPopup is { IsOpen: true, Child: Border panel } &&
+                    if (_opticalPopup is { IsOpen: true, SystemBackdrop: null, Child: Border panel } &&
                         panel.RequestedTheme == theme && panel.CornerRadius.Equals(new CornerRadius(19)) &&
                         (OpticalGlassAllowed() && !_isHighContrast ? panel.BorderBrush is LinearGradientBrush : panel.BorderBrush is SolidColorBrush) && AddressMenuIsAligned)
                     {
@@ -265,7 +264,7 @@ public sealed partial class MainWindow
                                 QueueAddressMenuPosition();
                                 await Task.Delay(35);
                             }
-                            if (!AddressMenuIsAligned || _opticalPopup?.Child is not Border stillOpen ||
+                            if (!AddressMenuIsAligned || _opticalPopup is not { SystemBackdrop: null, Child: Border stillOpen } ||
                                 !ReferenceEquals(panel, stillOpen) || !ReferenceEquals(AddressBar.ItemsSource, _liveAddressResults))
                             {
                                 Diagnostics.Log("INFO", $"Address row fixture: theme={theme}, sample={sample}, native open={_opticalPopup?.IsOpen}, aligned={AddressMenuIsAligned}.");
@@ -281,7 +280,7 @@ public sealed partial class MainWindow
                 }
                 var border = _opticalPopup?.Child as Border;
                 Diagnostics.Log("INFO", $"Address glass check: requested={theme}; actual={border?.RequestedTheme}; width={border?.ActualWidth:F0}; aligned={AddressMenuIsAligned}");
-                return (border is not null && border.RequestedTheme == theme && border.CornerRadius.Equals(new CornerRadius(19)), AddressMenuIsAligned, false);
+                return (_opticalPopup?.SystemBackdrop is null && border is not null && border.RequestedTheme == theme && border.CornerRadius.Equals(new CornerRadius(19)), AddressMenuIsAligned, false);
             }
             finally
             {

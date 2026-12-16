@@ -39,6 +39,7 @@ public sealed partial class MainWindow
 
     private void InitializeBrowserMotion()
     {
+        InitializeUtilityPopupMotion();
         RootGrid.Loaded += (_, _) =>
         {
             if (!_browserMotionObserved)
@@ -75,6 +76,7 @@ public sealed partial class MainWindow
             try { _browserMotionSystem.AnimationsEnabledChanged -= OnBrowserMotionSettingChanged; } catch { }
             try { _browserMotionAccessibility.HighContrastChanged -= OnBrowserMotionContrastChanged; } catch { }
         }
+        StopUtilityPopupMotion();
         SettleSidebarPresentation();
         CancelAddressExitFrame();
         if (_addressRevealTarget is { } panel) ResetAddressResultsMotion(panel);
@@ -90,7 +92,9 @@ public sealed partial class MainWindow
 
     private void RefreshBrowserMotion()
     {
-        if (AllowsBrowserMotion()) return;
+        var animate = AllowsBrowserMotion();
+        RefreshUtilityPopupMotion(animate);
+        if (animate) return;
         SettleSidebarPresentation();
         StopAddressRevealPresentation();
         StopTabHandoff();
@@ -130,8 +134,7 @@ public sealed partial class MainWindow
         try
         {
             // Keep the painted material and its hit targets at their final geometry.
-            // Animate native opacity only; an independent Composition scale moves
-            // pixels without moving XAML's click targets.
+            // Animate native opacity only; never move XAML's click targets.
             var from = open && !physicallyVisible ? 0.94 : SidebarPanel.Opacity;
             _sidebarFade?.Stop();
             SidebarPanel.Opacity = from;
@@ -143,7 +146,7 @@ public sealed partial class MainWindow
             var fade = new DoubleAnimation
             {
                 From = from, To = open ? 1 : 0, Duration = new Duration(duration),
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                EasingFunction = new CubicEase { EasingMode = open ? EasingMode.EaseOut : EasingMode.EaseIn },
                 EnableDependentAnimation = true
             };
             Storyboard.SetTarget(fade, SidebarPanel);

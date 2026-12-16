@@ -426,9 +426,7 @@ public sealed partial class MainWindow
             if (!open) visual.Scale = fromScale;
             visual.Clip = comp.CreateGeometricClip(corners);
             var duration = open ? OverviewOpenDuration : OverviewCloseDuration;
-            var ease = open
-                ? comp.CreateCubicBezierEasingFunction(new Vector2(0.2f, 0.78f), new Vector2(0.23f, 1))
-                : comp.CreateCubicBezierEasingFunction(new Vector2(0.28f, 0.12f), new Vector2(0.22f, 1));
+            var ease = CreateOverviewEase(comp, open);
             var position = comp.CreateVector3KeyFrameAnimation();
             position.InsertKeyFrame(1, new Vector3((float)end.X, (float)end.Y, 0), ease);
             position.Duration = duration;
@@ -499,11 +497,43 @@ public sealed partial class MainWindow
         return right - left > 4 && bottom - top > 4 ? new Rect(left, top, right - left, bottom - top) : null;
     }
 
+    private static (Vector2 First, Vector2 Second) OverviewEaseControlPoints(bool opening) =>
+        opening
+            ? (new Vector2(0.19f, 0.74f), new Vector2(0.30f, 1))
+            : (new Vector2(0.42f, 0), new Vector2(1, 1));
+
+    private static CompositionEasingFunction CreateOverviewEase(Compositor compositor, bool opening)
+    {
+        var (first, second) = OverviewEaseControlPoints(opening);
+        return compositor.CreateCubicBezierEasingFunction(first, second);
+    }
+
+    private static double OverviewEaseProgress(double clockProgress, bool opening)
+    {
+        if (clockProgress <= 0 || clockProgress >= 1) return Math.Clamp(clockProgress, 0, 1);
+        var (first, second) = OverviewEaseControlPoints(opening);
+        static double Bezier(double t, double a, double b)
+        {
+            var remaining = 1 - t;
+            return 3 * remaining * remaining * t * a + 3 * remaining * t * t * b + t * t * t;
+        }
+
+        // Composition eases by time (curve X), not by the spline parameter.
+        // Match its rectangle on a reversal without a compositor readback.
+        double lo = 0, hi = 1;
+        for (var i = 0; i < 18; i++)
+        {
+            var t = (lo + hi) * 0.5;
+            if (Bezier(t, first.X, second.X) < clockProgress) lo = t;
+            else hi = t;
+        }
+        return Bezier((lo + hi) * 0.5, first.Y, second.Y);
+    }
+
     private static Rect CurrentFlightBounds(OverviewFlight flight)
     {
         var time = Math.Clamp(Stopwatch.GetElapsedTime(flight.Started).TotalMilliseconds / flight.Duration.TotalMilliseconds, 0, 1);
-        // Approximate the current eased rectangle on reversal without forcing a UI-thread readback.
-        var t = 1 - Math.Pow(1 - time, 3);
+        var t = OverviewEaseProgress(time, flight.Opening);
         double At(double from, double to) => from + (to - from) * t;
         return new Rect(At(flight.From.X, flight.To.X), At(flight.From.Y, flight.To.Y),
             At(flight.From.Width, flight.To.Width), At(flight.From.Height, flight.To.Height));
@@ -537,10 +567,7 @@ public sealed partial class MainWindow
             }
 
             var duration = gestureMotion ? OverviewPinchFadeDuration : open ? OverviewOpenDuration : OverviewCloseDuration;
-            var ease = gestureMotion
-                ? comp.CreateCubicBezierEasingFunction(new Vector2(0.20f, 0.72f), new Vector2(0.27f, 1))
-                : open ? comp.CreateCubicBezierEasingFunction(new Vector2(0.19f, 1), new Vector2(0.3f, 1))
-                : comp.CreateCubicBezierEasingFunction(new Vector2(0.35f, 0), new Vector2(0.64f, 1));
+            var ease = CreateOverviewEase(comp, open);
             var opacity = comp.CreateScalarKeyFrameAnimation();
             opacity.InsertExpressionKeyFrame(0, "this.StartingValue");
             var zoomingBack = !open && _overviewFlight is { Opening: false };

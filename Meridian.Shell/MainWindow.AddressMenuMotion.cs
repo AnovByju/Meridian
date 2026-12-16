@@ -57,12 +57,12 @@ public sealed partial class MainWindow
             fade.Target = "Opacity";
             fade.Duration = TimeSpan.FromMilliseconds(AddressDismissMilliseconds);
             fade.InsertKeyFrame(0, .74f);
-            fade.InsertKeyFrame(1, 0, MotionTokens.ChromeEase(comp));
+            fade.InsertKeyFrame(1, 0, MotionTokens.ChromeExitEase(comp));
             var scale = comp.CreateVector3KeyFrameAnimation();
             scale.Target = "Scale";
             scale.Duration = fade.Duration;
             scale.InsertKeyFrame(0, Vector3.One);
-            scale.InsertKeyFrame(1, new Vector3(1, .985f, 1), MotionTokens.ChromeEase(comp));
+            scale.InsertKeyFrame(1, new Vector3(1, .985f, 1), MotionTokens.ChromeExitEase(comp));
             var group = comp.CreateAnimationGroup();
             group.Add(fade); group.Add(scale);
             _addressExitStarted = Environment.TickCount64;

@@ -114,7 +114,7 @@ public sealed partial class MainWindow
             var toSize = close ? new Vector2(13, 13) : new Vector2(82, 18);
             var host = ElementCompositionPreview.GetElementVisual(TabHandoffLayer);
             var compositor = host.Compositor;
-            var ease = MotionTokens.ChromeEase(compositor);
+            var ease = close ? MotionTokens.ChromeExitEase(compositor) : MotionTokens.ChromeEase(compositor);
             var visual = compositor.CreateShapeVisual();
             visual.Size = new Vector2((float)TabHandoffLayer.ActualWidth, (float)TabHandoffLayer.ActualHeight);
             var geometry = compositor.CreateRoundedRectangleGeometry();

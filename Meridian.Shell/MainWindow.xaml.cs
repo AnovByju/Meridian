@@ -2173,6 +2173,7 @@ public sealed partial class MainWindow : Window
         UpdateTabOverviewPalette(pageColor);
         var tint = theme == ElementTheme.Default ? null : pageColor;
         SidebarGlass.SetPageTint(SidebarPanel, tint);
+        RefreshSidebarGutter(tint);
         if (_chromeTheme == theme && _chromePageTint == tint) return;
         _chromeTheme = theme;
         _chromePageTint = tint;
@@ -3118,9 +3119,12 @@ public sealed partial class MainWindow : Window
 
     internal void CycleTab(int delta)
     {
-        if (Tabs.Count <= 1) return;
+        if (Tabs.Count <= 1 || delta == 0) return;
+        var previous = ActiveTab;
         var next = (TabStrip.SelectedIndex + delta + Tabs.Count) % Tabs.Count;
         TabStrip.SelectedIndex = next;
+        if (ActiveTab is { } selected && !ReferenceEquals(previous, selected))
+            PresentKeyboardPageSwipe(selected, delta);
     }
 }
 

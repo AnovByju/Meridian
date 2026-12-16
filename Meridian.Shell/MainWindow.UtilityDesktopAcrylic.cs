@@ -91,6 +91,10 @@ internal sealed class UtilityDesktopAcrylicBackdrop(Action changed) : SystemBack
         controller.LuminosityOpacity = (_dark ? .64f : .70f) + .19f * amount;
     }
 
+    // Windows fixes the Desktop Acrylic blur radius. A restrained neutral overlay
+    // reduces the prominence of the blurred details while keeping the slider live.
+    internal static byte ForegroundTintAlpha(int strength) => (byte)(58 + Math.Clamp(strength, 0, 100) * 30 / 100);
+
     internal static Color UtilityPopupNeutral(bool dark) => dark
         ? Color.FromArgb(255, 51, 52, 55) : Color.FromArgb(255, 244, 244, 245);
 }
@@ -152,7 +156,7 @@ public sealed partial class MainWindow
 
         var tone = UtilityDesktopAcrylicBackdrop.UtilityPopupNeutral(theme == ElementTheme.Dark);
         if (native.Material.IsActive)
-            tone.A = (byte)(35 + _utilityPopupAcrylicStrength * 30 / 100);
+            tone.A = UtilityDesktopAcrylicBackdrop.ForegroundTintAlpha(_utilityPopupAcrylicStrength);
         if (panel.Background is not SolidColorBrush previous || previous.Color != tone)
             panel.Background = new SolidColorBrush(tone);
     }

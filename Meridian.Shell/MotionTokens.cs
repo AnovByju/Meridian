@@ -34,6 +34,9 @@ internal static class MotionTokens
     internal static CompositionEasingFunction ChromeEase(Compositor compositor) =>
         compositor.CreateCubicBezierEasingFunction(new Vector2(0.18f, 0.73f), new Vector2(0.31f, 1));
 
+    internal static CompositionEasingFunction ChromeExitEase(Compositor compositor) =>
+        compositor.CreateCubicBezierEasingFunction(new Vector2(.42f, 0), new Vector2(.82f, .34f));
+
     public static void AttachGlassButtonFeedback(ButtonBase button, LocalDataStore? store = null)
     {
         const float pressedScale = 0.981f;
