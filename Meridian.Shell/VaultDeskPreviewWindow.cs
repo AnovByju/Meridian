@@ -136,6 +136,12 @@ internal sealed class VaultDeskPreviewWindow : Window
                   const check = {};
                   check.title = document.title === 'Vault Desk Preview';
                   check.originalCards = document.querySelectorAll('#pgrid .card:not(.newcard)').length === 5;
+                  const folder = document.querySelector("#pgrid .card:not(.newcard)");
+                  const nameRect = folder.querySelector(".name").getBoundingClientRect();
+                  const countRect = folder.querySelector(".meta").getBoundingClientRect();
+                  const coverRect = folder.querySelector(".cover").getBoundingClientRect();
+                  check.folderMetadataRow = nameRect.right <= countRect.left && nameRect.top >= coverRect.bottom &&
+                     Math.abs((nameRect.top + nameRect.height/2) - (countRect.top + countRect.height/2)) < 2;
                   check.glass = getComputedStyle(document.querySelector('.desk')).backdropFilter.includes('blur');
                   check.noThemeSwitch = !document.querySelector("#theme");
                   check.sidebarOnly = document.querySelectorAll(".vault-rail button").length === 6 &&
