@@ -2,6 +2,7 @@ using Meridian.Core.Engine;
 using Meridian.Shell.Engine;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Windowing;
 using System.Text.Json;
 
 namespace Meridian.Shell;
@@ -14,6 +15,12 @@ internal sealed class VaultDeskPreviewWindow : Window
     private Task _lastSearch = Task.CompletedTask;
     private bool _sidebarOpen = true;
     private readonly Button _sidebarToggle = new() { Width = 38, Height = 34, CornerRadius = new CornerRadius(17), Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0), Content = new FontIcon { Glyph = "\uE700", FontSize = 15 } };
+    private readonly Button _fullScreenToggle = new()
+    {
+        Content = "Full screen", MinHeight = 34, Padding = new Thickness(12, 5, 12, 5),
+        CornerRadius = new CornerRadius(17), BorderThickness = new Thickness(0),
+        Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent)
+    };
     private IBrowserTabEngine? _engine;
     private bool _closed;
 
@@ -44,6 +51,12 @@ internal sealed class VaultDeskPreviewWindow : Window
         _ = SetSidebarOpenAsync(true);
         Grid.SetColumn(_address, 1);
         Grid.SetColumn(hint, 2);
+        toolbar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var fullScreenPill = new Border { CornerRadius = new CornerRadius(17), Child = _fullScreenToggle };
+        GlassSurface.ApplyLiquidGlass(fullScreenPill, useSoftRim: true);
+        _fullScreenToggle.Click += (_, _) => SetFullScreen(AppWindow.Presenter.Kind != AppWindowPresenterKind.FullScreen);
+        Grid.SetColumn(fullScreenPill, 3);
+        toolbar.Children.Add(fullScreenPill);
         toolbar.Children.Add(sidebarPill);
         toolbar.Children.Add(_address);
         toolbar.Children.Add(hint);
@@ -58,6 +71,15 @@ internal sealed class VaultDeskPreviewWindow : Window
                 await _engine.DisposeAsync();
         };
     }
+
+    internal void SetFullScreen(bool fullScreen)
+    {
+        AppWindow.SetPresenter(fullScreen ? AppWindowPresenterKind.FullScreen : AppWindowPresenterKind.Overlapped);
+        var text = fullScreen ? "Exit full screen" : "Full screen";
+        _fullScreenToggle.Content = text;
+        ToolTipService.SetToolTip(_fullScreenToggle, text);
+    }
+
 
     internal async Task OpenAsync()
     {
@@ -120,6 +142,12 @@ internal sealed class VaultDeskPreviewWindow : Window
     {
         try
         {
+            SetFullScreen(true);
+            var fullScreen = AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen &&
+                (string)_fullScreenToggle.Content == "Exit full screen";
+            SetFullScreen(false);
+            var restored = AppWindow.Presenter.Kind == AppWindowPresenterKind.Overlapped &&
+                (string)_fullScreenToggle.Content == "Full screen";
             await OpenAsync();
             await SetSidebarOpenAsync(false);
             var closed = await _engine!.ExecuteScriptAsync("document.querySelector('.vault-rail').inert && document.querySelector('.vault-rail').getAttribute('aria-hidden') === 'true'");
@@ -190,12 +218,12 @@ internal sealed class VaultDeskPreviewWindow : Window
                 })()
                 """);
             using var parsed = JsonDocument.Parse(result);
-            var pass = closed == "true" && reopened == "true" && search == "true" && parsed.RootElement.EnumerateObject().All(p => p.Value.GetBoolean());
+            var pass = fullScreen && restored && closed == "true" && reopened == "true" && search == "true" && parsed.RootElement.EnumerateObject().All(p => p.Value.GetBoolean());
             await Task.Delay(500);
             var shot = await _engine.CapturePreviewAsync();
             if (shot.Length == 0) throw new InvalidOperationException("No WebView2 screenshot.");
             File.WriteAllBytes(Path.ChangeExtension(logPath, ".png"), shot);
-            File.WriteAllText(logPath, (pass ? "PASS " : "FAIL ") + "sidebarClosed=" + closed + " sidebarReopened=" + reopened + " addressSearch=" + search + " " + result);
+            File.WriteAllText(logPath, (pass ? "PASS " : "FAIL ") + "fullScreen=" + fullScreen + " windowRestored=" + restored + " sidebarClosed=" + closed + " sidebarReopened=" + reopened + " addressSearch=" + search + " " + result);
             return pass ? 0 : 1;
         }
         catch (Exception e)

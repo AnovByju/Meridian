@@ -71,7 +71,7 @@ public partial class App : Application
                 _ = RunAndExitAsync(() => preview.TestAsync(cmd[previewTest + 1]));
             else
             {
-                try { await preview.OpenAsync(); }
+                try { preview.SetFullScreen(true); await preview.OpenAsync(); }
                 catch (Exception ex)
                 {
                     preview.Content = new TextBlock { Text = $"Could not open the Vault Desk preview: {ex.Message}", Margin = new Thickness(20) };
