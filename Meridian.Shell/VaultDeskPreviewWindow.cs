@@ -119,9 +119,15 @@ internal sealed class VaultDeskPreviewWindow : Window
 
                   document.querySelector('.nav[data-f=font]').click();
                   check.filter = document.querySelectorAll('#pgrid .card').length === 4;
+                  check.filterMotion = reduceDeskMotion.matches ? !deskMotion :
+                    deskMotion.effect.target === pgrid && deskMotion.effect.getTiming().duration === 140;
+                  setVaultQuery("");
+                  check.noMotionOnTyping = !deskMotion;
                   document.querySelector('.nav[data-f=all]').click();
                   document.querySelector('#pgrid .card').click();
                   check.tiles = document.querySelectorAll('#tgrid .tile:not(.newtile)').length === 6;
+                  check.openMotion = reduceDeskMotion.matches ? !deskMotion :
+                    deskMotion.effect.getKeyframes()[0].transform === 'translateX(11px)';
                   check.videoPoster = !!document.querySelector('[data-type=video] svg path');
                   check.waveform = document.querySelectorAll('[data-type=audio] svg line').length === 35;
                   check.illustration = !!document.querySelector('[data-type=image] svg circle');
@@ -137,6 +143,17 @@ internal sealed class VaultDeskPreviewWindow : Window
                   check.nested = document.querySelector('#ptitle').textContent === 'Travel Reel / Review subfolder';
                   document.querySelector('#back').click();
                   check.back = document.querySelector('#ptitle').textContent === 'Travel Reel';
+                  check.backMotion = reduceDeskMotion.matches ? !deskMotion :
+                    deskMotion.effect.getKeyframes()[0].transform === 'translateX(-11px)' &&
+                    tgrid.getAnimations().length === 1;
+                  const box = tgrid.querySelector(".tile").getBoundingClientRect();
+                  document.dispatchEvent(new PointerEvent("pointermove", {pointerType:"mouse",clientX:box.left+35,clientY:box.top+24}));
+                  drawSpot();
+                  check.spotlightShared = document.querySelectorAll("#desk-spotlight").length === 1 &&
+                      spot.classList.contains("on") && getComputedStyle(spot).pointerEvents === "none";
+                  document.documentElement.dispatchEvent(new PointerEvent("pointerleave"));
+                  check.spotlightClears = !spot.classList.contains("on");
+                  check.toolbarGlass = getComputedStyle(tgrid.querySelector(".tile")).backgroundImage.includes("linear-gradient");
                   return check;
                 })()
                 """);
