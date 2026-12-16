@@ -358,7 +358,7 @@ public sealed partial class SettingsWindow : Window
             try { _main.SkipAdGuardProvisioning(); RefreshAdGuard(); }
             catch (Exception ex) { status.Text = $"Could not save the preference: {ex.Message}"; }
         };
-        manage.Click += async (_, _) => await _main.ShowExtensionsManagerAsync();
+        manage.Click += async (sender, _) => await _main.ShowExtensionsManagerAsync((FrameworkElement)sender, WinRT.Interop.WindowNative.GetWindowHandle(this));
         adGuardActions.Children.Add(install);
         adGuardActions.Children.Add(skip);
         adGuardActions.Children.Add(manage);

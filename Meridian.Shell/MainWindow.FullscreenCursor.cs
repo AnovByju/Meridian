@@ -17,7 +17,7 @@ public sealed partial class MainWindow
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         if (!_isFullScreen || _fullScreenToolbarVisible ||
             ActiveTab?.Engine is not WebView2TabEngine { IsFullScreen: true, FullscreenVideoCursorIdle: true } ||
-            IsTabOverviewOpen || IsVaultListOpen || _readerOverlay is not null ||
+            IsTabOverviewOpen || _readerOverlay is not null ||
             RootGrid.XamlRoot is not { RasterizationScale: > 0 } root ||
             GetForegroundCursorWindow() != hwnd ||
             !GetCursorPos(out var point) || !CursorOverThisWindow(hwnd, point))

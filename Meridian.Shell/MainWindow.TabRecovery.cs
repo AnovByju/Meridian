@@ -147,7 +147,7 @@ public sealed partial class MainWindow
         AddRecoveryCustomizeEntry(menu);
     }
 
-    private async Task<BrowserTab?> ReopenRecentEntryAsync((Uri Uri, bool IsPinned, string Title) requested)
+    private async Task<BrowserTab?> ReopenRecentEntryAsync((Uri Uri, bool IsPinned, string Title, Guid Id) requested)
     {
         var entries = _closedTabs.ToArray();
         var i = Array.FindIndex(entries, item => item.IsPinned == requested.IsPinned &&
@@ -256,7 +256,7 @@ public sealed partial class MainWindow
         var forwardWorked = newer is not null && engine.State.Uri == later && !engine.State.IsLoading;
 
         var previousEntries = _closedTabs.ToArray();
-        var entry = (new Uri("about:blank"), true, "Recovery sample");
+        var entry = (new Uri("about:blank"), true, "Recovery sample", Guid.NewGuid());
         _closedTabs.Push(entry);
         var menu = new MenuFlyout();
         PopulateRecentlyClosedMenu(menu);

@@ -24,15 +24,36 @@ public sealed partial class MainWindow
         return Math.Sign(oldIndex - newIndex) * (float)Math.Clamp(width * 0.12, 50, 128);
     }
 
-    private void PresentTabPageSwipe(BrowserTab previous, BrowserTab selected)
+    private static float GetHistoryPageSwipeStart(double width, HistorySwipeDirection direction)
     {
-        if (!AllowsBrowserMotion() || _isFullScreen || IsTabOverviewOpen || _readerOverlay is not null ||
+        if (!double.IsFinite(width) || width < 100) return 0;
+        var distance = (float)Math.Clamp(width * 0.065, 30, 76);
+        return direction switch
+        {
+            HistorySwipeDirection.Back => -distance,     // rightward gesture
+            HistorySwipeDirection.Forward => distance,  // leftward gesture
+            _ => 0
+        };
+    }
+
+    private void PresentTabPageSwipe(BrowserTab previous, BrowserTab selected) =>
+        PresentPageSlide(selected,
+            GetTabPageSwipeStart(WebViewHost.ActualWidth, Tabs.IndexOf(previous), Tabs.IndexOf(selected)),
+            historyGesture: false);
+
+    private void PresentHistoryPageSwipe(BrowserTab selected, HistorySwipeDirection direction) =>
+        PresentPageSlide(selected, GetHistoryPageSwipeStart(WebViewHost.ActualWidth, direction), historyGesture: true);
+
+    private void PresentPageSlide(BrowserTab selected, float start, bool historyGesture)
+    {
+        if (start == 0 || !AllowsBrowserMotion() || _isFullScreen || IsTabOverviewOpen || _readerOverlay is not null ||
+            !ReferenceEquals(ActiveTab, selected) ||
             selected.Engine.Surface is not UIElement { Visibility: Visibility.Visible } surface ||
             surface.XamlRoot is null || WebViewHost.ActualHeight < 100)
             return;
         var width = WebViewHost.ActualWidth;
-        var start = GetTabPageSwipeStart(width, Tabs.IndexOf(previous), Tabs.IndexOf(selected));
-        if (start == 0) return;
+        // A new swipe supersedes an older swipe or tab switch on the same renderer.
+        StopTabPageSwipe();
 
         try
         {
@@ -44,10 +65,13 @@ public sealed partial class MainWindow
             var clip = new RectangleGeometry { Rect = new Rect(0, 0, width, WebViewHost.ActualHeight) };
             var animation = compositor.CreateVector3KeyFrameAnimation();
             animation.Target = nameof(UIElement.Translation);
-            animation.Duration = TimeSpan.FromMilliseconds(182);
+            animation.Duration = TimeSpan.FromMilliseconds(historyGesture ? 220 : 182);
             animation.StopBehavior = AnimationStopBehavior.SetToFinalValue;
             animation.InsertKeyFrame(0, baseline + new Vector3(start, 0, 0));
-            animation.InsertKeyFrame(1, baseline, MotionTokens.ChromeEase(compositor));
+            var ease = historyGesture
+                ? compositor.CreateCubicBezierEasingFunction(new Vector2(0.42f, 0), new Vector2(0.58f, 1))
+                : MotionTokens.ChromeEase(compositor);
+            animation.InsertKeyFrame(1, baseline, ease);
 
             var revision = ++_tabPageSwipeRevision;
             _tabPageSwipeSurface = surface;

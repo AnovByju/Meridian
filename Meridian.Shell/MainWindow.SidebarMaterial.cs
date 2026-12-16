@@ -51,28 +51,48 @@ public sealed partial class MainWindow
                 panel.Children[1] is TextBlock { Text: "Settings" } &&
                 SidebarSurfaceRoot.ActualHeight - footerBottom >= 14 &&
                 SidebarFooterActions.Children.All(child => child is not Border) &&
-                FooterOpticalAlpha(0, 700) == 255 && FooterOpticalAlpha(700, 700) == 0 &&
-                FooterOpticalAlpha(655, 700) is > 0 and < 255;
+                VerifySidebarOpticalTintContinuity();
         }
         finally { if (!wasOpen) SetSidebarOpenWithMotion(false, animate: false); }
     }
 
-    private static byte FooterOpticalAlpha(double y, double height)
+    internal static byte[] DrawSidebarOpticalTint(byte[] source, int width, int height,
+        double panelWidth, double panelHeight, double corner, bool dark)
     {
-        var fade = Math.Min(96, height * .30);
-        if (fade <= 0) return 0;
-        var t = Math.Clamp((height - y) / fade, 0, 1);
-        return (byte)Math.Round(255 * t * t * (3 - 2 * t));
+        // The docked panel can be taller than the WebView. Mapping page pixels
+        // into it creates hard content bands and extends the last sampled row
+        // over the footer. Use one broad page tint across the existing glass rim.
+        var tint = new byte[4];
+        var count = source.Length / 4;
+        if (count > 0)
+        {
+            for (int channel = 0; channel < 3; channel++)
+            {
+                long sum = 0;
+                for (int pixel = 0; pixel < count; pixel++) sum += source[pixel * 4 + channel];
+                tint[channel] = (byte)((sum + count / 2) / count);
+            }
+        }
+        tint[3] = 255;
+        return DrawOpticalRim(tint, 1, 1, width, height, panelWidth, panelHeight,
+            0, 0, panelWidth, panelHeight, corner, dark, addressMenu: false);
     }
 
-    private static void FadeSidebarOpticalFooter(byte[] pixels, int width, int height, double panelHeight)
+    private static bool VerifySidebarOpticalTintContinuity()
     {
-        for (var row = 0; row < height; row++)
+        // A synthetic sharp page boundary must not reappear near the footer,
+        // in either theme and without relying on a live browser page capture.
+        byte[] split = [5, 5, 5, 255, 220, 220, 220, 255];
+        const int width = 135, height = 350;
+        foreach (bool dark in new[] { false, true })
         {
-            var alpha = FooterOpticalAlpha((row + 0.5) * panelHeight / height, panelHeight);
-            if (alpha == 255) continue;
-            for (var col = 0; col < width; col++) pixels[(row * width + col) * 4 + 3] = alpha;
+            var frame = DrawSidebarOpticalTint(split, width, height, 270, 700, 19, dark);
+            ReadOnlySpan<byte> middle = frame.AsSpan((height / 2 * width + width / 2) * 4, 4);
+            for (int row = 275; row < 331; row++)
+                if (!frame.AsSpan((row * width + width / 2) * 4, 4).SequenceEqual(middle))
+                    return false;
         }
+        return true;
     }
 
     private void PresentSidebarOpticalFrame(BitmapImage bitmap)

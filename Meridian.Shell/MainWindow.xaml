@@ -129,9 +129,9 @@
                             <ResourceDictionary.ThemeDictionaries>
                                 <ResourceDictionary x:Key="Default">
                                     <LinearGradientBrush x:Key="AutoSuggestBoxSuggestionsListBackground" StartPoint="0,0" EndPoint="0.69,1">
-                                        <GradientStop Offset="0" Color="#F23A4C62" />
-                                        <GradientStop Offset="0.43" Color="#DC26364A" />
-                                        <GradientStop Offset="1" Color="#E6212F42" />
+                                        <GradientStop Offset="0" Color="#F83E3F41" />
+                                        <GradientStop Offset="0.43" Color="#F22E2F31" />
+                                        <GradientStop Offset="1" Color="#F6262729" />
                                     </LinearGradientBrush>
                                     <SolidColorBrush x:Key="AutoSuggestBoxSuggestionsListBorderBrush" Color="#9DE5E8EE" />
                                     <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="#1659B7" />
@@ -143,9 +143,9 @@
                                 </ResourceDictionary>
                                 <ResourceDictionary x:Key="Light">
                                     <LinearGradientBrush x:Key="AutoSuggestBoxSuggestionsListBackground" StartPoint="0,0" EndPoint="0.69,1">
-                                        <GradientStop Offset="0" Color="#F2FDFEFF" />
-                                        <GradientStop Offset="0.43" Color="#DCF0F8FF" />
-                                        <GradientStop Offset="1" Color="#E6E6F0FC" />
+                                        <GradientStop Offset="0" Color="#F8FDFEFE" />
+                                        <GradientStop Offset="0.43" Color="#F2F6F6F7" />
+                                        <GradientStop Offset="1" Color="#F6E8E9EA" />
                                     </LinearGradientBrush>
                                     <SolidColorBrush x:Key="AutoSuggestBoxSuggestionsListBorderBrush" Color="#DAFFFFFF" />
                                     <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="#0864C5" />
@@ -228,12 +228,6 @@
                         <FontIcon Glyph="&#xE72C;" FontSize="13" IsHitTestVisible="False" />
                     </Button>
                     </Grid>
-                    <TextBox x:Name="VaultToolbarSearchBox" Visibility="Collapsed" VerticalAlignment="Stretch" VerticalContentAlignment="Center"
-                             Background="Transparent" BorderThickness="0" Padding="14,0" FontSize="14" CornerRadius="18"
-                             PlaceholderText="Search Findings" AutomationProperties.Name="Search Findings" MaxLength="512"
-                             AutomationProperties.HelpText="While Findings is open, search files by name, type, project or source site."
-                             ToolTipService.ToolTip="While Findings is open, search files by name, type, project or source site."
-                             TextChanged="OnVaultToolbarSearchChanged" KeyDown="OnVaultToolbarSearchKeyDown" />
                     <TextBox x:Name="TabOverviewSearchBox" Visibility="Collapsed" VerticalAlignment="Stretch" VerticalContentAlignment="Center"
                              Background="Transparent" Foreground="{ThemeResource TextFillColorPrimaryBrush}" BorderThickness="0" Padding="14,0" FontSize="14" CornerRadius="18"
                              PlaceholderText="Search tabs" AutomationProperties.Name="Search tabs"
@@ -355,30 +349,99 @@
     </Border>
     <Button x:Name="HistoryFlyoutHost" Visibility="Collapsed" IsTabStop="False">
         <Button.Flyout>
-            <Flyout x:Name="HistoryFlyout">
-                <StackPanel Width="340" Spacing="8">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <TextBox x:Name="HistorySearchBox" PlaceholderText="Search history..." TextChanged="OnHistorySearchChanged" />
-                        <Button Grid.Column="1" Content="Clear" Click="OnClearHistoryClick" Margin="6,0,0,0" />
-                    </Grid>
-                    <ListView x:Name="HistoryList" MaxHeight="300" ItemClick="OnHistoryItemClick" IsItemClickEnabled="True">
-                        <ListView.ItemTemplate>
-                            <DataTemplate>
-                                <StackPanel Padding="4">
-                                    <TextBlock Text="{Binding Title}" FontSize="12" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{Binding Url}" FontSize="10" Opacity="0.65" TextTrimming="CharacterEllipsis" />
-                                </StackPanel>
-                            </DataTemplate>
-                        </ListView.ItemTemplate>
-                    </ListView>
-                </StackPanel>
+            <Flyout x:Name="HistoryFlyout" Placement="BottomEdgeAlignedRight" Opening="OnHistoryPopupOpening" Closed="OnHistoryPopupClosed">
+                <Flyout.FlyoutPresenterStyle>
+                    <Style TargetType="FlyoutPresenter" BasedOn="{StaticResource DefaultFlyoutPresenterStyle}">
+                        <Setter Property="Background" Value="Transparent" />
+                        <Setter Property="BorderBrush" Value="Transparent" />
+                        <Setter Property="BorderThickness" Value="0" />
+                        <Setter Property="CornerRadius" Value="15" />
+                        <Setter Property="Padding" Value="0" />
+                    </Style>
+                </Flyout.FlyoutPresenterStyle>
+                <Border x:Name="HistoryPopupSurface" CornerRadius="15" Padding="10" BorderThickness="1"
+                        Background="{ThemeResource MeridianDownloadsSurface}" BorderBrush="{ThemeResource MeridianDownloadsRim}">
+                    <StackPanel x:Name="HistoryPopupContent" Width="352" Spacing="5">
+                        <Grid Height="32" MaxHeight="32" ColumnSpacing="8" Margin="3,1,3,1">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                            <TextBlock Text="History" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level1" />
+                            <Grid Grid.Column="1" Height="30" VerticalAlignment="Center">
+                                <Border x:Name="HistorySearchChrome" CornerRadius="10" BorderThickness="1"
+                                        Background="{ThemeResource ControlFillColorSecondaryBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" IsHitTestVisible="False" />
+                                <TextBox x:Name="HistorySearchBox" PlaceholderText="Search" AutomationProperties.Name="Search history" FontSize="12"
+                                         Height="30" MinHeight="0" MaxHeight="30" AcceptsReturn="False" TextWrapping="NoWrap"
+                                         VerticalContentAlignment="Center" Background="Transparent" BorderThickness="0"
+                                         Padding="26,0,8,0" CornerRadius="10" TextChanged="OnHistorySearchChanged"
+                                         GotFocus="OnHistorySearchFocusChanged" LostFocus="OnHistorySearchFocusChanged">
+                                    <TextBox.Resources>
+                                        <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
+                                        <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+                                        <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+                                        <Thickness x:Key="TextControlBorderThemeThickness">0</Thickness>
+                                        <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
+                                    </TextBox.Resources>
+                                </TextBox>
+                                <FontIcon Glyph="&#xE721;" FontSize="11" Margin="9,0,0,0" HorizontalAlignment="Left"
+                                          VerticalAlignment="Center" IsHitTestVisible="False" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </Grid>
+                            <Button x:Name="HistoryClearButton" Grid.Column="2" Content="Clear" Click="OnClearHistoryClick"
+                                    MinWidth="47" Height="28" MinHeight="0" MaxHeight="28" Padding="8,0" FontSize="12" CornerRadius="14"
+                                    VerticalAlignment="Center" AutomationProperties.Name="Review clearing browsing history" />
+                        </Grid>
+                        <StackPanel x:Name="HistoryClearConfirmation" Visibility="Collapsed" Spacing="8" Margin="4">
+                            <TextBlock Text="Clear browsing history and recent searches? This can’t be undone."
+                                       FontSize="12" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                            <StackPanel Orientation="Horizontal" Spacing="7" HorizontalAlignment="Right">
+                                <Button x:Name="HistoryCancelClearButton" Content="Cancel" Click="OnCancelClearHistoryClick" />
+                                <Button Content="Clear history" Click="OnConfirmClearHistoryClick" AutomationProperties.Name="Permanently clear browsing history" />
+                            </StackPanel>
+                        </StackPanel>
+                        <TextBlock x:Name="HistoryEmptyText" Text="No history yet." FontSize="12" Margin="5,5,5,8"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed" />
+                        <ListView x:Name="HistoryList" MaxHeight="286" ItemClick="OnHistoryItemClick" IsItemClickEnabled="True"
+                                  SelectionMode="None" Background="Transparent" Padding="0"
+                                  ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollMode="Disabled"
+                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.IsVerticalScrollChainingEnabled="False"
+                                  AutomationProperties.Name="Browsing history">
+                            <ListView.GroupStyle>
+                                <GroupStyle>
+                                    <GroupStyle.HeaderTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Header}" Margin="4,5,0,2" FontSize="11"
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.HeadingLevel="Level2" />
+                                        </DataTemplate>
+                                    </GroupStyle.HeaderTemplate>
+                                </GroupStyle>
+                            </ListView.GroupStyle>
+                            <ListView.ItemContainerStyle>
+                                <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                    <Setter Property="MinHeight" Value="35" />
+                                    <Setter Property="Padding" Value="4,2" />
+                                    <Setter Property="CornerRadius" Value="8" />
+                                </Style>
+                            </ListView.ItemContainerStyle>
+                            <ListView.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                        <Border Width="28" Height="30" CornerRadius="8" Background="{ThemeResource ControlFillColorSecondaryBrush}" AutomationProperties.AccessibilityView="Raw">
+                                            <FontIcon Glyph="&#xE81C;" FontSize="13" />
+                                        </Border>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                            <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Url}" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListView.ItemTemplate>
+                        </ListView>
+                    </StackPanel>
+                </Border>
             </Flyout>
-        </Button.Flyout>
+       </Button.Flyout>
     </Button>
+
     </Grid>
 
         <Border x:Name="TabStripContainer" Grid.Row="1" ManipulationMode="Scale" ManipulationCompleted="OnChromePinchCompleted" Visibility="Collapsed" Margin="12,2,12,4" CornerRadius="19" Height="38" Padding="3,2" Background="Transparent" BorderBrush="Transparent" BorderThickness="0">
@@ -684,40 +747,6 @@
                 </Grid>
             </Grid>
         </Border>
-        <Button x:Name="VaultOutsideSurface" Grid.Row="4" Visibility="Collapsed" IsTabStop="False"
-                HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="#18000000"
-                Click="OnCloseVaultPanelClick" SizeChanged="OnVaultViewportSizeChanged"
-                AutomationProperties.Name="Dismiss Findings outside the panel">
-            <Button.Template>
-                <ControlTemplate TargetType="Button">
-                    <Border Background="{TemplateBinding Background}" />
-                </ControlTemplate>
-            </Button.Template>
-        </Button>
-        <Border x:Name="VaultWindowFrame" Grid.Row="4" Visibility="Collapsed" Width="900" Height="560"
-                HorizontalAlignment="Center" VerticalAlignment="Center" CornerRadius="16"
-                Background="{ThemeResource MeridianContextGlass}"
-                BorderBrush="{ThemeResource MeridianContextRim}" BorderThickness="1"
-                AutomationProperties.Name="Findings window">
-            <Grid RowSpacing="0">
-                <Grid.RowDefinitions><RowDefinition x:Name="VaultWindowHeaderRow" Height="31" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-                <Grid Background="Transparent" Padding="9,0">
-                    <TextBlock Text="Findings" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"
-                               HorizontalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    <Button x:Name="CloseVaultPanelButton" Width="24" Height="24" MinWidth="0" MinHeight="0"
-                            HorizontalAlignment="Left" VerticalAlignment="Center" Padding="0"
-                            Click="OnCloseVaultPanelClick" Background="Transparent" BorderThickness="0"
-                            CornerRadius="12" AutomationProperties.Name="Close Findings" ToolTipService.ToolTip="Close Findings (Esc)">
-                        <Grid Width="15" Height="15">
-                            <Ellipse Fill="#EDF36E65" />
-                            <FontIcon FontSize="7" Glyph="&#xE711;" Foreground="#FF451413"
-                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Grid>
-                    </Button>
-                </Grid>
-                <Border x:Name="VaultHost" Grid.Row="1" CornerRadius="0,0,15,15" />
-            </Grid>
-        </Border>
         <Border x:Name="SidebarPanel" Grid.Row="1" Grid.RowSpan="4" Width="270" HorizontalAlignment="Left" VerticalAlignment="Stretch" Margin="12,7,0,12" CornerRadius="19" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" Visibility="Collapsed" ActualThemeChanged="OnSidebarOpticalThemeChanged">
             <Grid x:Name="SidebarSurfaceRoot">
                 <Grid.Resources>
@@ -777,10 +806,6 @@
                     </Button>
                 </Grid>
                 <StackPanel Grid.Row="1" Margin="0,10,0,0" Spacing="4">
-                    <StackPanel Orientation="Horizontal" Spacing="8" Margin="8,0,0,4">
-                        <FontIcon Glyph="&#xE71D;" FontSize="14" Foreground="{ThemeResource MeridianSidebarGlyph}" />
-                        <TextBlock x:Name="SidebarTabsCaption" Text="Tabs" FontSize="14" FontWeight="SemiBold" />
-                    </StackPanel>
                     <ListView x:Name="SidebarTabQuickList" SelectionMode="None" ItemClick="OnSidebarQuickTabClick"
                               IsItemClickEnabled="True" AutomationProperties.Name="Sidebar tabs" MaxHeight="280"
                               ScrollViewer.HorizontalScrollMode="Disabled">
@@ -839,13 +864,7 @@
                                 <TextBlock Text="History" FontSize="14" />
                             </StackPanel>
                         </Button>
-                        <Button x:Name="SidebarDownloadsButton" Click="OnSidebarDownloadsClick" AllowDrop="True" DragOver="OnSidebarVaultImageDragOver" Drop="OnSidebarVaultImageDrop" Height="30" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="8,0" Background="Transparent" BorderThickness="0" CornerRadius="8" AutomationProperties.Name="Downloads" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit" AutomationProperties.HelpText="Opens Findings. Right-click for Findings and the download project.">
-                            <Button.ContextFlyout>
-                                <MenuFlyout x:Name="VaultProjectMenu" Opening="OnVaultProjectMenuOpening"
-                                            MenuFlyoutPresenterStyle="{StaticResource MeridianContextMenuPresenterStyle}">
-                                    <MenuFlyoutItem x:Name="VaultProjectCaption" IsEnabled="False" Text="Download project: Unsorted" />
-                                </MenuFlyout>
-                            </Button.ContextFlyout>
+                        <Button x:Name="SidebarDownloadsButton" Click="OnSidebarDownloadsClick" Height="30" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="8,0" Background="Transparent" BorderThickness="0" CornerRadius="8" AutomationProperties.Name="Downloads" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit" AutomationProperties.HelpText="Opens recent downloads.">
                             <Grid ColumnSpacing="10">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />

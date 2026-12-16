@@ -76,7 +76,11 @@ public sealed partial class MainWindow
         // Synchronous translucent tint over the live backdrop. No backdrop
         // initialization or image swap can expose a black frame during reveal.
         panel.Background = CreateAddressFirstPaint(dark, OpticalGlassAllowed());
-        panel.BorderBrush = GlassSurface.CreatePanelRim(dark);
+        var rim = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 1) };
+        rim.GradientStops.Add(new GradientStop { Offset = 0, Color = Color.FromArgb(dark ? (byte)131 : (byte)222, 255, 255, 255) });
+        rim.GradientStops.Add(new GradientStop { Offset = .48, Color = Color.FromArgb(dark ? (byte)65 : (byte)111, 185, 185, 185) });
+        rim.GradientStops.Add(new GradientStop { Offset = 1, Color = Color.FromArgb(dark ? (byte)62 : (byte)72, 107, 108, 111) });
+        panel.BorderBrush = rim;
     }
 
     private void PrepareNativeAddressPaint()
@@ -101,7 +105,7 @@ public sealed partial class MainWindow
     {
         var translucent = CreateAddressFirstPaint(dark, translucency: true).GradientStops;
         var fallback = CreateAddressFirstPaint(dark, translucency: false).GradientStops;
-        return translucent.Count == 3 && translucent.All(stop => stop.Color.A is >= 220 and < 255) &&
+        return translucent.Count == 3 && translucent.All(stop => stop.Color.A is >= 242 and < 255 && Math.Abs(stop.Color.R - stop.Color.B) <= 3) &&
             translucent[1].Color.A < translucent[0].Color.A &&
             fallback.All(stop => stop.Color.A == 255);
     });
@@ -113,11 +117,11 @@ public sealed partial class MainWindow
         // Keep enough tint for stable text contrast even over bright or dark
         // pages, with a lighter edge and a softer translucent center.
         brush.GradientStops.Add(new GradientStop { Offset = 0, Color = dark
-            ? Color.FromArgb(Alpha(242), 58, 76, 98) : Color.FromArgb(Alpha(242), 253, 254, 255) });
+            ? Color.FromArgb(Alpha(248), 62, 63, 65) : Color.FromArgb(Alpha(248), 253, 254, 254) });
         brush.GradientStops.Add(new GradientStop { Offset = .43, Color = dark
-            ? Color.FromArgb(Alpha(220), 38, 54, 74) : Color.FromArgb(Alpha(220), 240, 248, 255) });
+            ? Color.FromArgb(Alpha(242), 46, 47, 49) : Color.FromArgb(Alpha(242), 246, 246, 247) });
         brush.GradientStops.Add(new GradientStop { Offset = 1, Color = dark
-            ? Color.FromArgb(Alpha(230), 33, 47, 66) : Color.FromArgb(Alpha(230), 230, 240, 252) });
+            ? Color.FromArgb(Alpha(246), 38, 39, 41) : Color.FromArgb(Alpha(246), 232, 233, 234) });
         return brush;
     }
 
@@ -266,7 +270,16 @@ public sealed partial class MainWindow
                             PublishAddressResults(AddressBar, Enumerable.Range(0, sample % 2 == 0 ? 6 : 2)
                                 .Select(n => new AddressSuggestion(AddressKind.Calculator, $"= {n}", "Copy result",
                                     "Calculator", "\uE8EF", $"{n}")).ToList());
+                            // The native popup is arranged on a separate compositor pass.
+                            // Verify the same popup and exact anchor after that pass, not on a fixed frame.
                             await Task.Delay(55);
+                            for (var layout = 0; layout < 8 && !AddressMenuIsAligned &&
+                                 _opticalPopup is { IsOpen: true, Child: Border frame } &&
+                                 ReferenceEquals(frame, panel); layout++)
+                            {
+                                QueueAddressMenuPosition();
+                                await Task.Delay(35);
+                            }
                             if (!AddressMenuIsAligned || _opticalPopup?.Child is not Border stillOpen ||
                                 !ReferenceEquals(panel, stillOpen) || !ReferenceEquals(AddressBar.ItemsSource, _liveAddressResults))
                             {

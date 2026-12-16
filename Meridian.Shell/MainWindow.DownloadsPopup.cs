@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
+using Windows.ApplicationModel.DataTransfer;
 
 namespace Meridian.Shell;
 
@@ -253,7 +254,7 @@ public sealed partial class MainWindow
             try { return FormatReceivedBytes(new FileInfo(path).Length); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { }
         }
-        return status.Replace("Vault", "Findings", StringComparison.Ordinal);
+        return status.Contains("Vault", StringComparison.OrdinalIgnoreCase) ? "Could not save download" : status;
     }
 
     private void LoadDownloadsClearState()
@@ -307,7 +308,7 @@ public sealed partial class MainWindow
         ToolTipService.SetToolTip(ClearDownloadsButton, undo
             ? "Restore the cleared entries" : "Clear this list without deleting files");
         var active = Volatile.Read(ref _activeVaultTransfers) > 0;
-        DownloadsEmptyText.Text = active ? "Downloading to Findings." : query.Length > 0 ? "No matching downloads." : "No recent downloads.";
+        DownloadsEmptyText.Text = active ? "Downloading." : query.Length > 0 ? "No matching downloads." : "No recent downloads.";
         RefreshPopupActiveDownloads();
         DownloadsEmptyText.Visibility = rows.Count == 0 && DownloadsActiveHeading.Visibility == Visibility.Collapsed
             ? Visibility.Visible : Visibility.Collapsed;
@@ -378,12 +379,17 @@ public sealed partial class MainWindow
         {
             Content = rowContents, Tag = d, CornerRadius = new CornerRadius(8), Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
             BorderThickness = new Thickness(0), Padding = new Thickness(2, 0, 2, 0), HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch, MinWidth = 0, IsEnabled = fileExists
+            HorizontalContentAlignment = HorizontalAlignment.Stretch, MinWidth = 0, IsEnabled = fileExists, CanDrag = completed
         };
         AutomationProperties.SetName(open, completed ? $"Open {d.FileName}, completed" : $"Open {d.FileName}");
         ToolTipService.SetToolTip(open, new TextBlock { Text = d.FileName, MaxWidth = 260, TextWrapping = TextWrapping.Wrap });
         ToolTipService.SetPlacement(open, Microsoft.UI.Xaml.Controls.Primitives.PlacementMode.Bottom);
         open.Click += OnOpenDownloadClick;
+        if (completed)
+        {
+            AutomationProperties.SetHelpText(open, "Drag to copy the file.");
+            open.DragStarting += OnCompletedDownloadDragStarting;
+        }
         grid.Children.Add(open);
 
         Button ActionButton(string glyph, string label, int column)
@@ -414,6 +420,52 @@ public sealed partial class MainWindow
         return grid;
     }
 
+    private async void OnCompletedDownloadDragStarting(UIElement sender, DragStartingEventArgs args)
+    {
+        var deferral = args.GetDeferral();
+        try
+        {
+            if (sender is not Button { IsLoaded: true, Tag: DownloadItem { Status: "Saved to Vault" } item } button ||
+                !await DownloadsFileDrag.SetCopyFileAsync(args.Data, item.FilePath) ||
+                !button.IsLoaded || !ReferenceEquals(button.Tag, item) || item.Status != "Saved to Vault")
+            {
+                args.Cancel = true;
+                return;
+            }
+            args.AllowedOperations = DataPackageOperation.Copy;
+        }
+        catch (Exception ex)
+        {
+            args.Cancel = true;
+            Diagnostics.Log("Downloads", $"Could not start file drag ({ex.GetType().Name})");
+        }
+        finally { deferral.Complete(); }
+    }
+
+    internal async Task<bool> VerifyDownloadDragForTestAsync(string path)
+    {
+        Button RowButton(string status, string file)
+        {
+            var entry = new DownloadItem(Path.GetFileName(file), file, "") { Status = status };
+            var row = new DownloadPopupRow(entry, DateTimeOffset.UtcNow, DownloadPopupKey(file), "");
+            return (Button)((Grid)BuildDownloadPopupRow(row)).Children[0];
+        }
+
+        if (RowButton("Saved to Vault", path) is not { CanDrag: true, IsEnabled: true } ||
+            RowButton("Downloading", path).CanDrag ||
+            RowButton("Could not save to Downloads", path).CanDrag ||
+            RowButton("Saved to Vault", path + ".missing").CanDrag)
+            return false;
+
+        var data = new DataPackage();
+        if (!await DownloadsFileDrag.SetCopyFileAsync(data, path)) return false;
+        var view = data.GetView();
+        if (view.RequestedOperation != DataPackageOperation.Copy || !view.Contains(StandardDataFormats.StorageItems) ||
+            view.Contains(StandardDataFormats.Text) || view.Contains(StandardDataFormats.WebLink)) return false;
+        var files = await view.GetStorageItemsAsync();
+        return files.Count == 1 && string.Equals(files[0].Path, path, StringComparison.OrdinalIgnoreCase) && File.Exists(path);
+    }
+
     private void ToggleClearDownloadsPopup()
     {
         if (_downloadPopupUndoCutoff is long undo)
@@ -432,7 +484,7 @@ public sealed partial class MainWindow
         UpdateDownloadsIndicator();
         RenderDownloadsPopup();
     }
-    internal async Task<(bool Opened, bool Search, bool SidebarVault, bool Dates, bool KeepsFiles, bool Theme, bool Scroll, bool Icons, bool GlassHeader, bool CompactHeader, bool PersistentUndo)> VerifyDownloadsPopupForTestAsync()
+    internal async Task<(bool Opened, bool Search, bool SidebarDownloads, bool Dates, bool KeepsFiles, bool Theme, bool Scroll, bool Icons, bool GlassHeader, bool CompactHeader, bool PersistentUndo)> VerifyDownloadsPopupForTestAsync()
     {
         static bool Invoke(Button button)
         {
@@ -446,7 +498,8 @@ public sealed partial class MainWindow
         await RefreshDownloadsPopupHistoryAsync();
         var fixture = _downloadPopupHistory.FirstOrDefault(row => row.Item.FileName == "meridian-test.txt");
         var source = ActiveTab;
-        bool open = false, search = false, vault = false, keepsFiles = false, themes = true, scroll = false, icons = true, glassHeader = true, compactHeader = true;
+        bool open = false, search = false, sidebarDownloads = false, keepsFiles = false, themes = true, scroll = false, icons = true, glassHeader = true, compactHeader = true;
+        var sidebarWasOpen = IsSidebarVisible;
         var originalTheme = RootGrid.RequestedTheme;
         try
         {
@@ -457,7 +510,7 @@ public sealed partial class MainWindow
                 // Use the real toolbar attachment, rather than opening Vault directly.
                 if (!Invoke(DownloadsButton)) { themes = false; continue; }
                 for (int retry = 0; retry < 10 && !_downloadsPopupOpen; retry++) await Task.Delay(40);
-                var openedThisTheme = _downloadsPopupOpen && !IsVaultListOpen && DownloadsPopupRows.Children.Count > 0;
+                var openedThisTheme = _downloadsPopupOpen && DownloadsPopupRows.Children.Count > 0;
                 themes &= openedThisTheme;
                 glassHeader &= _isHighContrast
                     ? DownloadsSearchChrome.Background is SolidColorBrush && ClearDownloadsButton.Background is SolidColorBrush
@@ -469,18 +522,27 @@ public sealed partial class MainWindow
                       _downloadsSearchFocusRim is SolidColorBrush;
                 open |= openedThisTheme;
                 if (!openedThisTheme) { icons = false; compactHeader = false; continue; }
-                CenterDownloadsSearchText();
-                DownloadsPopupSurface.UpdateLayout();
-                var parts = DownloadsSearchTextParts(DownloadsSearchBox).ToList();
-                double CenterY(FrameworkElement element) =>
-                    element.TransformToVisual(DownloadsHeader).TransformPoint(new Windows.Foundation.Point(0, element.ActualHeight / 2)).Y;
-                compactHeader &= DownloadsHeader.ActualHeight is >= 30 and <= 33 &&
-                    DownloadsSearchBox.ActualHeight is >= 28 and <= 31 &&
-                    ClearDownloadsButton.ActualHeight is >= 26 and <= 30 &&
-                    parts.Count >= 2 && parts.All(part => part.VerticalAlignment == VerticalAlignment.Center) &&
-                    DownloadsSearchBox.VerticalContentAlignment == VerticalAlignment.Center &&
-                    Math.Abs(CenterY(DownloadsSearchIcon) - CenterY(DownloadsSearchBox)) < 1.5 &&
-                    Math.Abs(CenterY(ClearDownloadsButton) - CenterY(DownloadsSearchBox)) < 1.5;
+                // Opening fires before the native Flyout has arranged its template.
+                // Finish its asynchronous catalog render before measuring test-only rows.
+                await RefreshDownloadsPopupHistoryAsync();
+                var aligned = false;
+                for (int retry = 0; retry < 15 && !aligned; retry++)
+                {
+                    CenterDownloadsSearchText();
+                    DownloadsPopupSurface.UpdateLayout();
+                    var parts = DownloadsSearchTextParts(DownloadsSearchBox).ToList();
+                    double CenterY(FrameworkElement element) =>
+                        element.TransformToVisual(DownloadsHeader).TransformPoint(new Windows.Foundation.Point(0, element.ActualHeight / 2)).Y;
+                    aligned = DownloadsHeader.ActualHeight is >= 30 and <= 33 &&
+                        DownloadsSearchBox.ActualHeight is >= 28 and <= 31 &&
+                        ClearDownloadsButton.ActualHeight is >= 26 and <= 30 &&
+                        parts.Count >= 2 && parts.All(part => part.VerticalAlignment == VerticalAlignment.Center) &&
+                        DownloadsSearchBox.VerticalContentAlignment == VerticalAlignment.Center &&
+                        Math.Abs(CenterY(DownloadsSearchIcon) - CenterY(DownloadsSearchBox)) < 1.5 &&
+                        Math.Abs(CenterY(ClearDownloadsButton) - CenterY(DownloadsSearchBox)) < 1.5;
+                    if (!aligned) await Task.Delay(40);
+                }
+                compactHeader &= aligned;
                 static bool HasDecodedIcon(DependencyObject target)
                 {
                     if (target is MeridianFileIcon { IsDecodedForTest: true }) return true;
@@ -488,7 +550,7 @@ public sealed partial class MainWindow
                         if (HasDecodedIcon(VisualTreeHelper.GetChild(target, j))) return true;
                     return false;
                 }
-                for (int retry = 0; retry < 20 && !HasDecodedIcon(DownloadsPopupRows); retry++) await Task.Delay(40);
+                for (int retry = 0; retry < 45 && !HasDecodedIcon(DownloadsPopupRows); retry++) await Task.Delay(40);
                 icons &= HasDecodedIcon(DownloadsPopupRows);
                 DownloadsSearchBox.Text = "meridian-test.txt";
                 await Task.Delay(30);
@@ -497,20 +559,27 @@ public sealed partial class MainWindow
                 {
                     for (var i = 0; i < 16; i++)
                         DownloadsPopupRows.Children.Add(new TextBlock { Text = $"Scroll fixture {i}", Height = 30 });
-                    DownloadsPopupSurface.UpdateLayout();
-                    await Task.Delay(80);
+                    for (int retry = 0; retry < 15 && DownloadsList.ScrollableHeight < 72; retry++)
+                    {
+                        DownloadsPopupSurface.UpdateLayout();
+                        await Task.Delay(40);
+                    }
                     var hasOverflow = DownloadsList.ScrollableHeight >= 72 &&
                         DownloadsList.VerticalScrollMode == ScrollMode.Enabled && !DownloadsList.IsVerticalScrollChainingEnabled;
                     var headerY = DownloadsSearchBox.TransformToVisual(DownloadsPopupSurface).TransformPoint(new Windows.Foundation.Point()).Y;
-                    DownloadsList.ChangeView(null, 72, null, disableAnimation: true);
-                    for (int retry = 0; retry < 15 && DownloadsList.VerticalOffset <= 60; retry++) await Task.Delay(40);
+                    for (int retry = 0; retry < 20 && DownloadsList.VerticalOffset <= 60; retry++)
+                    {
+                        DownloadsList.ChangeView(null, 72, null, disableAnimation: true);
+                        await Task.Delay(40);
+                    }
                     scroll = hasOverflow && DownloadsList.VerticalOffset > 60 &&
                         Math.Abs(headerY - DownloadsSearchBox.TransformToVisual(DownloadsPopupSurface).TransformPoint(new Windows.Foundation.Point()).Y) < 1 &&
                         DownloadsPopupContent.FindName("VaultProjectCaption") is null &&
-                        ReferenceEquals(SidebarDownloadsButton.ContextFlyout, VaultProjectMenu);
+                        SidebarDownloadsButton.ContextFlyout is null;
                     DownloadsList.ChangeView(null, 0, null, disableAnimation: true);
                 }
                 DownloadsFlyout.Hide();
+                for (int retry = 0; retry < 20 && _downloadsPopupOpen; retry++) await Task.Delay(35);
                 await Task.Delay(100);
             }
 
@@ -518,10 +587,9 @@ public sealed partial class MainWindow
             if (!IsSidebarVisible) SetSidebarOpenWithMotion(true, animate: false);
             if (DownloadsPopupContent.FindName("DownloadsOpenVaultButton") is null && Invoke(SidebarDownloadsButton))
             {
-                for (int retry = 0; retry < 20 && !IsVaultListOpen; retry++) await Task.Delay(40);
-                vault = IsVaultListOpen && !_downloadsPopupOpen && ReferenceEquals(source, ActiveTab);
+                for (int retry = 0; retry < 20 && !_downloadsPopupOpen; retry++) await Task.Delay(40);
+                sidebarDownloads = _downloadsPopupOpen && ReferenceEquals(source, ActiveTab);
             }
-            CloseVaultList(false);
 
             if (fixture is not null)
             {
@@ -536,7 +604,7 @@ public sealed partial class MainWindow
         finally
         {
             DownloadsFlyout.Hide();
-            CloseVaultList(false);
+            if (!sidebarWasOpen && IsSidebarVisible) SetSidebarOpenWithMotion(false, animate: false);
             RootGrid.RequestedTheme = originalTheme;
         }
 
@@ -581,7 +649,7 @@ public sealed partial class MainWindow
             Store.SetSetting(DownloadsClearStateSetting, savedState);
             LoadDownloadsClearState();
         }
-        return (open, search, vault, dates, keepsFiles, themes, scroll, icons, glassHeader, compactHeader, persistentUndo);
+        return (open, search, sidebarDownloads, dates, keepsFiles, themes, scroll, icons, glassHeader, compactHeader, persistentUndo);
     }
     private sealed record DownloadPopupActiveView(Grid Root, TextBlock Detail, ProgressBar Progress, Button Pause, FontIcon PauseGlyph, Button Cancel);
     private readonly Dictionary<long, DownloadPopupActiveView> _downloadPopupActiveViews = [];

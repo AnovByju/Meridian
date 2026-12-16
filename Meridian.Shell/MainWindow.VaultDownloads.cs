@@ -14,9 +14,11 @@ public sealed partial class MainWindow
     private VaultDownloadCatalog VaultCatalog =>
         _vaultCatalog ??= new(Path.Combine(Store.RootDir, "vault.sqlite3"));
 
-    private static string VaultRoot => Path.Combine(
-        IsTestRun || RequestedDataRoot is not null ? Path.Combine(AppDataRoot, "Downloads") : WindowsDownloadsFolder(),
-        "Meridian");
+    private static string DownloadsRoot =>
+        IsTestRun || RequestedDataRoot is not null ? Path.Combine(AppDataRoot, "Downloads") : WindowsDownloadsFolder();
+
+    // Compatibility for legacy callers while Findings UI is removed. Normal
+    // browser transfers below never route to or modify this old folder.
 
     private static string WindowsDownloadsFolder()
     {
@@ -41,29 +43,16 @@ public sealed partial class MainWindow
         request.SuppressDefaultUi = true;
         try
         {
-            var root = VaultRoot;
+            var destination = DownloadsRoot;
             var fileName = SafeVaultFileName(request.SuggestedName);
-            var stagingDirectory = Path.Combine(root, ".incoming");
-            // Snapshot the active project at start. Changing it during the
-            // transfer cannot reroute this file or reclassify older files.
-            var catalog = VaultCatalog;
-            var project = catalog.GetActiveProject();
-            var organization = project?.Name ?? "Unsorted";
-            var folder = project?.FolderName ?? "Unsorted";
-            if (project is not null && !VaultDownloadCatalog.IsValidProjectSegment(folder))
-                throw new IOException("Vault project has an invalid folder.");
-            var destination = Path.Combine(root, folder);
+            // Stage on the destination volume. WebView2 gets an isolated
+            // scratch name; completed transfers alone get their final name.
+            var stagingDirectory = Path.Combine(destination, ".meridian-downloads-incoming");
             Directory.CreateDirectory(stagingDirectory);
-            // Chromium owns a fresh staging path. Only a completed transfer
-            // can claim its final name, with a move that cannot overwrite.
+            if (!IsDownloadStagingDirectory(stagingDirectory))
+                throw new IOException("The download staging folder is unavailable.");
             var stagingPath = Path.Combine(stagingDirectory, Guid.NewGuid().ToString("N") + Path.GetExtension(fileName));
-            IDisposable? pending = VaultFolderLease.StartWrite(destination);
-            try
-            {
-                VaultRelocation.EnsureCurrentRoute(catalog, project);
-                Directory.CreateDirectory(destination);
-            }
-            catch { pending.Dispose(); throw; }
+            var catalog = VaultCatalog; // Reuse local history, including older Findings records.
 
             var sourcePage = request.SourcePageUri;
             request.ResultPath = stagingPath;
@@ -81,77 +70,70 @@ public sealed partial class MainWindow
             request.OnProgress = (received, total) => SetVaultTransferProgressBytes(progressId, received, total);
             request.OnTransferControls = controls => SetVaultTransferControls(progressId, controls);
             request.OnPaused = paused => SetVaultTransferPaused(progressId, paused);
-            request.OnInterrupted = () =>
-            {
-                Interlocked.Exchange(ref pending, null)?.Dispose();
-                UpdateTransfer(false);
-            };
+            request.OnInterrupted = () => UpdateTransfer(false);
             request.OnResuming = () =>
             {
-                if (pending is not null) return true;
-                try
-                {
-                    var lease = VaultFolderLease.StartWrite(destination);
-                    try
-                    {
-                        VaultRelocation.EnsureCurrentRoute(catalog, project);
-                        if (!Directory.Exists(destination)) { lease.Dispose(); return false; }
-                        if (Interlocked.CompareExchange(ref pending, lease, null) is not null) lease.Dispose();
-                    }
-                    catch
-                    {
-                        lease.Dispose();
-                        throw;
-                    }
-                    UpdateTransfer(true);
-                    return true;
-                }
-                catch (Exception ex) when (ex is IOException or Microsoft.Data.Sqlite.SqliteException) { return false; }
+                if (!Directory.Exists(destination) || !IsDownloadStagingDirectory(stagingDirectory)) return false;
+                UpdateTransfer(true);
+                return true;
             };
             request.OnCompleted = () =>
             {
                 UpdateTransfer(false);
-                _ = FinishVaultDownloadAsync(catalog, sourcePage, stagingPath, destination, fileName,
-                    organization, Interlocked.Exchange(ref pending, null));
+                _ = FinishDownloadAsync(catalog, sourcePage, stagingPath, destination, fileName);
             };
             UpdateTransfer(true);
-            if (_isSelfTest) _lastStartedVaultProjectForTest = organization;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or Microsoft.Data.Sqlite.SqliteException)
         {
             request.Cancel = true;
             Diagnostics.Log("Vault", $"Download location unavailable ({ex.GetType().Name})");
             DispatcherQueue.TryEnqueue(() => ReportVaultDownload(
-                SafeVaultFileName(request.SuggestedName), "", "Vault folder unavailable"));
+                SafeVaultFileName(request.SuggestedName), "", "Downloads folder unavailable"));
         }
     }
 
-    private async Task FinishVaultDownloadAsync(VaultDownloadCatalog catalog, Uri? sourcePage,
-        string stagingPath, string destination, string fileName, string organization, IDisposable? transfer = null)
+    private static bool IsDownloadStagingDirectory(string path)
     {
-        using var activeWrite = transfer;
+        try
+        {
+            var attributes = File.GetAttributes(path);
+            return (attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) == FileAttributes.Directory;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    private async Task FinishDownloadAsync(VaultDownloadCatalog catalog, Uri? sourcePage,
+        string stagingPath, string destination, string fileName)
+    {
         var completedUtc = DateTimeOffset.UtcNow;
         var outcome = await Task.Run(() =>
         {
             string finalPath;
-            try { finalPath = MoveCompletedVaultFile(stagingPath, destination, fileName); }
+            try
+            {
+                if (Path.GetDirectoryName(stagingPath) is not { } stagingDirectory || !IsDownloadStagingDirectory(stagingDirectory))
+                    throw new IOException("The staging folder changed.");
+                finalPath = MoveCompletedVaultFile(stagingPath, destination, fileName);
+            }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
             {
                 // Preserve the completed bytes if a user moves or locks the final folder.
                 Diagnostics.Log("Vault", $"Download could not be filed ({ex.GetType().Name})");
-                return (Path: File.Exists(stagingPath) ? stagingPath : "", Status: "Could not file in Vault");
+                return (Path: File.Exists(stagingPath) ? stagingPath : "", Status: "Could not save to Downloads");
             }
 
             try
             {
-                catalog.Record(finalPath, sourcePage, completedUtc, organization);
+                catalog.Record(finalPath, sourcePage, completedUtc, "Downloads");
+                // Compatibility token consumed by the existing recent-downloads history.
                 return (Path: finalPath, Status: "Saved to Vault");
             }
             catch (Exception ex)
             {
                 // A database error must not take away a downloaded file.
                 Diagnostics.Log("Vault", $"Download saved without an index record ({ex.GetType().Name})");
-                return (Path: finalPath, Status: "Saved; Vault record unavailable");
+                return (Path: finalPath, Status: "Saved; download history unavailable");
             }
         });
         DispatcherQueue.TryEnqueue(() => ReportVaultDownload(
@@ -164,11 +146,8 @@ public sealed partial class MainWindow
             _downloadCompletionUnseen = true;
         Store.Downloads.Insert(0, new DownloadItem(fileName, filePath, "") { Status = status });
         UpdateDownloadsIndicator();
-        if (status == "Saved to Vault")
-        {
-            RefreshVaultListIfOpen();
-            if (_downloadsPopupOpen) _ = RefreshDownloadsPopupHistoryAsync();
-        }
+        if (status == "Saved to Vault" && _downloadsPopupOpen)
+            _ = RefreshDownloadsPopupHistoryAsync();
     }
 
     internal static string SafeVaultFileName(string suggestedName)
@@ -207,9 +186,9 @@ public sealed partial class MainWindow
             }
             catch (IOException) when (File.Exists(target) || Directory.Exists(target)) { }
         }
-        throw new IOException("No free Vault file name was available.");
+        throw new IOException("No free download file name was available.");
     }
 
-    internal string VaultUnsortedForTest => Path.Combine(VaultRoot, "Unsorted");
+    internal string DownloadsRootForTest => DownloadsRoot;
     internal IReadOnlyList<VaultDownloadEntry> ReadVaultForTest() => VaultCatalog.ReadRecent();
 }

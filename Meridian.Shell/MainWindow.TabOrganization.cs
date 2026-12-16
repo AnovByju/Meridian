@@ -273,7 +273,7 @@ public sealed partial class MainWindow
             if (!wasVisible) SetSidebarOpenWithMotion(true, animate: false);
             await Task.Delay(100);
             var expectsDock = RootGrid.ActualWidth >= 1000 && UseSafariWindowButtons;
-            return SidebarTabsCaption.Text == "Tabs" &&
+            return SidebarPanel.FindName("SidebarTabsCaption") is null &&
                 ReferenceEquals(SidebarTabQuickList.ItemsSource, Tabs) &&
                 SidebarNewTabButton.IsEnabled && SidebarDownloadsButton.IsEnabled &&
                 (!expectsDock || Grid.GetRow(SidebarPanel) == 0 &&

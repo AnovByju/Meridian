@@ -634,17 +634,20 @@ internal static class SelfTestRunner
             await WaitUntilAsync(() => window.Store.Downloads.Count > dlCountBefore, 8000);
             var firstDownload = window.Store.Downloads.Count > dlCountBefore ? window.Store.Downloads[0] : null;
             var dlOk = firstDownload is { Status: "Saved to Vault" } && File.Exists(firstDownload.FilePath) &&
-                string.Equals(Path.GetDirectoryName(firstDownload.FilePath), window.VaultUnsortedForTest, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(Path.GetDirectoryName(firstDownload.FilePath), window.DownloadsRootForTest, StringComparison.OrdinalIgnoreCase) &&
                 await File.ReadAllTextAsync(firstDownload.FilePath) == "meridian download test";
             Record("Downloads", dlOk, firstDownload?.FileName ?? "none");
             Record("DownloadsButtonShownWhenPresent", window.IsDownloadsButtonVisible);
+            Record("DownloadsRouteUsesDisposableProfile",
+                string.Equals(window.DownloadsRootForTest, Path.Combine(MainWindow.AppDataRoot, "Downloads"),
+                    StringComparison.OrdinalIgnoreCase));
 
             var firstRecord = dlOk ? window.ReadVaultForTest().SingleOrDefault(entry =>
                 entry.FullPath.Equals(firstDownload!.FilePath, StringComparison.OrdinalIgnoreCase)) : null;
-            Record("VaultRecordsSourceForCompletedDownload",
+            Record("DownloadsRecordsSourceAndTimestamp",
                 firstRecord is not null && firstRecord.SourcePageUri == sourcePage &&
                 firstRecord.DownloadedUtc >= receiptStart && firstRecord.DownloadedUtc <= DateTimeOffset.UtcNow &&
-                firstRecord.Organization == "Unsorted" &&
+                firstRecord.Organization == "Downloads" &&
                 string.Equals(firstRecord.FileType.ToString(), "Document", StringComparison.OrdinalIgnoreCase));
 
             // Reopen the page to perform a distinct navigation, then download a
@@ -657,218 +660,82 @@ internal static class SelfTestRunner
             var secondDownload = window.Store.Downloads.Count > secondCountBefore ? window.Store.Downloads[0] : null;
             var differentFiles = dlOk && secondDownload is { Status: "Saved to Vault" } &&
                 !secondDownload.FilePath.Equals(firstDownload!.FilePath, StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(Path.GetDirectoryName(secondDownload.FilePath), window.VaultUnsortedForTest, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(Path.GetDirectoryName(secondDownload.FilePath), window.DownloadsRootForTest, StringComparison.OrdinalIgnoreCase) &&
                 File.Exists(secondDownload.FilePath) &&
                 await File.ReadAllTextAsync(firstDownload.FilePath) == "meridian download test" &&
                 await File.ReadAllTextAsync(secondDownload.FilePath) == "meridian second download";
-            Record("VaultSameNameDoesNotOverwrite", differentFiles &&
+            Record("DownloadsSameNameDoesNotOverwrite", differentFiles &&
                 firstDownload!.FileName == "meridian-test.txt" && secondDownload!.FileName == "meridian-test (1).txt");
-            Record("VaultPersistsDistinctSourceRecords", differentFiles && window.ReadVaultForTest().Any(entry =>
+            Record("DownloadsPersistsDistinctSourceRecords", differentFiles && window.ReadVaultForTest().Any(entry =>
                 entry.FullPath.Equals(secondDownload!.FilePath, StringComparison.OrdinalIgnoreCase) && entry.SourcePageUri == secondSource));
-            Record("VaultNormalizesUnsafeFileNames",
+            Record("DownloadsNormalizesUnsafeFileNames",
                 MainWindow.SafeVaultFileName("NUL.txt") == "_NUL.txt" &&
                 MainWindow.SafeVaultFileName(@"..\outside.txt") == "outside.txt" &&
                 MainWindow.SafeVaultFileName("filename.txt   ") == "filename.txt");
 
-            var project = window.CreateVaultProjectForTest("Vault fixture project");
-            Record("VaultProjectPickerShowsActiveAndUnsorted", window.VerifyVaultProjectPickerForTest(project.Name));
-            Record("VaultActiveProjectPersists", window.ReadActiveVaultProjectForTest() == project);
-            var vaultRoot = Path.GetDirectoryName(window.VaultUnsortedForTest)!;
-            var projectFolder = Path.Combine(vaultRoot, project.FolderName);
-            var projectSource = server.Url("/find?project=1");
-            await NavigateAndWaitAsync(downloadTab, projectSource);
-            var projectCountBefore = window.Store.Downloads.Count;
-            bool projectStarted;
+            var heldSource = server.Url("/find?held=1");
+            await NavigateAndWaitAsync(downloadTab, heldSource);
+            var heldBefore = window.Store.Downloads.Count;
+            DownloadTransferControls? heldControls = null;
+            bool observedPause = false, observedResume = false;
+            void ObserveHeldTransfer(object? sender, DownloadRequestedEventArgs e)
+            {
+                if (!e.SuggestedName.Equals("meridian-held.txt", StringComparison.OrdinalIgnoreCase)) return;
+                var originalControls = e.OnTransferControls;
+                var originalPaused = e.OnPaused;
+                e.OnTransferControls = controls =>
+                {
+                    originalControls?.Invoke(controls);
+                    heldControls = controls;
+                };
+                e.OnPaused = paused =>
+                {
+                    originalPaused?.Invoke(paused);
+                    if (paused) observedPause = true;
+                    else if (observedPause) observedResume = true;
+                };
+            }
+            downloadTab.Engine.DownloadRequested += ObserveHeldTransfer;
             try
             {
-                await downloadTab.Engine.ExecuteScriptAsync($"location.href='{server.Url("/download?project=1")}'");
-                await WaitUntilAsync(() => window.StartedVaultProjectForTest == project.Name, 6000);
-                projectStarted = window.StartedVaultProjectForTest == project.Name &&
-                    window.Store.Downloads.Count == projectCountBefore;
-                await WaitUntilAsync(() => window.VaultTransferIndicatorsVisibleForTest, 1600);
-                Record("VaultShowsIndicatorsDuringDownloadBeforeFiling", window.VaultTransferIndicatorsVisibleForTest);
-                await WaitUntilAsync(() => window.VaultTransferProgressVisibleForTest("vault-project.txt", 50), 3500);
-                Record("VaultSidebarDisplaysRealHalfDownload", window.VaultTransferProgressVisibleForTest("vault-project.txt", 50));
+                await downloadTab.Engine.ExecuteScriptAsync($"location.href='{server.Url("/download?held=1")}'");
+                await WaitUntilAsync(() => heldControls is not null &&
+                    window.VaultTransferProgressVisibleForTest("meridian-held.txt", 50), 6500);
+                Record("DownloadsShowIndicatorsBeforeCompletion", window.VaultTransferIndicatorsVisibleForTest &&
+                    window.Store.Downloads.Count == heldBefore);
+                Record("DownloadsSidebarDisplaysRealHalfDownload",
+                    window.VaultTransferProgressVisibleForTest("meridian-held.txt", 50));
                 Record("DownloadsToolbarRingDisplaysRealHalfDownload", window.ToolbarDownloadRingAtForTest(50));
-                Record("DownloadsPopupDisplaysRealHalfDownload", await window.VerifyActiveDownloadsPopupForTestAsync("vault-project.txt", 50));
-                window.SetVaultProjectForTest(null);
+                Record("DownloadsPopupDisplaysRealHalfDownload",
+                    await window.VerifyActiveDownloadsPopupForTestAsync("meridian-held.txt", 50));
+
+                heldControls?.Pause();
+                await WaitUntilAsync(() => observedPause, 3500);
+                Record("DownloadsCanPauseRealTransfer", observedPause && window.Store.Downloads.Count == heldBefore);
+                if (observedPause) heldControls?.Resume();
             }
-            finally { server.ReleaseVaultProjectDownload(); }
+            finally { server.ReleaseHeldDownload(); }
 
-            await WaitUntilAsync(() => window.Store.Downloads.Count > projectCountBefore, 9000);
-            Record("VaultClearsDownloadIndicatorsAfterCompletion", !window.VaultTransferIndicatorsVisibleForTest);
-            Record("DownloadsToolbarRingClearsAfterCompletion", window.ToolbarDownloadRingClearedForTest);
-            await WaitUntilAsync(() => window.DownloadsCompletionCheckForTest, 1500);
-            Record("DownloadsToolbarShowsCheckAfterFiling", window.DownloadsCompletionCheckForTest);
-            var projectDownload = window.Store.Downloads.Count > projectCountBefore ? window.Store.Downloads[0] : null;
-            var projectRoute = projectDownload is { Status: "Saved to Vault" } &&
-                Path.GetDirectoryName(projectDownload.FilePath) == projectFolder &&
-                File.Exists(projectDownload.FilePath) && new FileInfo(projectDownload.FilePath).Length == 4096;
-            Record("VaultActiveProjectRoutesBrowserDownload", projectRoute);
-            Record("VaultDownloadKeepsProjectChosenAtStart", projectStarted && projectRoute &&
-                window.ReadActiveVaultProjectForTest() is null && window.ReadVaultForTest().Any(entry =>
-                    entry.FullPath.Equals(projectDownload!.FilePath, StringComparison.OrdinalIgnoreCase) &&
-                    entry.Organization == project.Name && entry.SourcePageUri == projectSource));
-            await NavigateAndWaitAsync(downloadTab, server.Url("/find?after=1"));
-            var finalCountBefore = window.Store.Downloads.Count;
-            await downloadTab.Engine.ExecuteScriptAsync($"location.href='{server.Url("/download?after=1")}'");
-            await WaitUntilAsync(() => window.Store.Downloads.Count > finalCountBefore, 8000);
-            var unsortedAfter = window.Store.Downloads.Count > finalCountBefore ? window.Store.Downloads[0] : null;
-            Record("VaultClearingProjectReturnsNewDownloadsToUnsorted",
-                unsortedAfter is { Status: "Saved to Vault" } &&
-                Path.GetDirectoryName(unsortedAfter.FilePath) == window.VaultUnsortedForTest);
-            Record("VaultChangingProjectsLeavesOldFilesInPlace",
-                dlOk && File.Exists(firstDownload!.FilePath) &&
-                await File.ReadAllTextAsync(firstDownload.FilePath) == "meridian download test");
-
-
-            var vaultList = await window.OpenVaultListForTestAsync();
-            Record("VaultNativeListShowsPreviouslyDownloadedFiles", window.VaultListIsOpenForTest &&
-                vaultList.VisibleRowsForTest.Any(row => row.Name == "meridian-test.txt") &&
-                vaultList.VisibleRowsForTest.Any(row => row.Name == "vault-project.txt"));
-            var vaultSearchTime = Stopwatch.StartNew();
-            await vaultList.SetSearchForTestAsync("vault-project.txt");
-            vaultSearchTime.Stop();
-            Record("VaultSearchByFileNameWithinOneSecond",
-                vaultSearchTime.ElapsedMilliseconds < 1000 &&
-                vaultList.VisibleRowsForTest.Count == 1 && vaultList.VisibleRowsForTest[0].Name == "vault-project.txt",
-                $"{vaultSearchTime.ElapsedMilliseconds}ms");
-            await vaultList.SetSearchForTestAsync("Vault fixture project");
-            Record("VaultSearchesByProject", vaultList.VisibleRowsForTest.Count == 1 &&
-                vaultList.VisibleRowsForTest[0].Project == project.Name);
-            await vaultList.SetSearchForTestAsync("document");
-            Record("VaultSearchesByFileType", vaultList.VisibleRowsForTest.Count >= 4 &&
-                vaultList.VisibleRowsForTest.All(row => row.Type == "Document"));
-            await vaultList.SetSearchForTestAsync("127.0.0.1");
-            Record("VaultSearchesBySourceWebsite", vaultList.VisibleRowsForTest.Count >= 4 &&
-                vaultList.VisibleRowsForTest.All(row => row.Website == "127.0.0.1" && row.HasSource));
-            await vaultList.SetSearchForTestAsync("no-such-vault-file-fixture");
-            Record("VaultSearchShowsNoMatches", vaultList.VisibleRowsForTest.Count == 0 &&
-                vaultList.StatusForTest == "No matching files.");
-            Record("VaultSearchLeavesFilesAndCurrentTabInPlace",
-                window.CloseVaultListForTest() && !window.VaultListIsOpenForTest &&
-                ReferenceEquals(downloadTab, window.ActiveTab) && projectRoute && File.Exists(projectDownload!.FilePath));
-
-
-
-            Record("VaultToolbarSearchUsesRealFilesAndReturnsToDesk", await window.VerifyVaultToolbarSearchAsync("vault-project.txt"));
-            var deskCatalog = new Meridian.Core.Data.VaultDownloadCatalog(Path.Combine(window.Store.RootDir, "vault.sqlite3"));
-            var fixtureImage = Path.Combine(projectFolder, "desk-image.png");
-            var fixturePalette = Path.Combine(projectFolder, "desk-colors.gpl");
-            var fixtureFont = Path.Combine(projectFolder, "desk-font.ttf");
-            var fixtureAudio = Path.Combine(projectFolder, "desk-audio.wav");
-            var fixtureVideo = Path.Combine(projectFolder, "desk-video.mp4");
-            File.Copy(Path.Combine(AppContext.BaseDirectory, "Assets", "Logo", "logo-1024.png"), fixtureImage);
-            File.Copy(Path.Combine(AppContext.BaseDirectory, "Assets", "Fonts", "Inter_18pt-Regular.ttf"), fixtureFont);
-            File.WriteAllText(fixturePalette, "GIMP Palette\nName: Test colors\nColumns: 3\n#\n236 83 81 Coral\n78 174 169 Jade\n59 81 127 Steel\n");
-            WriteSilentDeskWav(fixtureAudio);
-            var sourceImage = await Windows.Storage.StorageFile.GetFileFromPathAsync(fixtureImage);
-            var videoDirectory = await Windows.Storage.StorageFolder.GetFolderFromPathAsync(projectFolder);
-            var videoFile = await videoDirectory.CreateFileAsync("desk-video.mp4", Windows.Storage.CreationCollisionOption.FailIfExists);
-            var composition = new Windows.Media.Editing.MediaComposition();
-            composition.Clips.Add(await Windows.Media.Editing.MediaClip.CreateFromImageFileAsync(sourceImage, TimeSpan.FromSeconds(3)));
-            var videoEncoding = Windows.Media.MediaProperties.MediaEncodingProfile.CreateMp4(
-                Windows.Media.MediaProperties.VideoEncodingQuality.Qvga);
-            var videoCreated = await composition.RenderToFileAsync(videoFile,
-                Windows.Media.Editing.MediaTrimmingPreference.Precise, videoEncoding);
-            Record("VaultDeskLocalVideoFixture", videoCreated == Windows.Media.Transcoding.TranscodeFailureReason.None &&
-                new FileInfo(fixtureVideo).Length > 64, videoCreated.ToString());
-            var imageEntry = deskCatalog.Record(fixtureImage, projectSource, DateTimeOffset.UtcNow, project.Name);
-            var paletteEntry = deskCatalog.Record(fixturePalette, null, DateTimeOffset.UtcNow, project.Name);
-            var fontEntry = deskCatalog.Record(fixtureFont, null, DateTimeOffset.UtcNow, project.Name);
-            var audioEntry = deskCatalog.Record(fixtureAudio, null, DateTimeOffset.UtcNow, project.Name);
-            var videoEntry = deskCatalog.Record(fixtureVideo, null, DateTimeOffset.UtcNow, project.Name);
-            Record("VaultUsesCompactWindowWithCloseAndOutsideDismiss", await window.VerifyCompactVaultDismissalForTestAsync());
-            var vaultDesk = await window.OpenVaultDeskForTestAsync();
-            Record("VaultReferenceDeskFiltersAndNewFolderCommands", await vaultDesk.VerifyVaultReferenceDeskForTestAsync());
-            Record("VaultDeskUsesFinderLayoutAndIconGrid", await VerifyFinderDeskLayoutAsync(vaultDesk));
-            Record("FindingsUsesOneToolbarAndSearch", vaultDesk.VerifyFindingsToolbarForTest());
-            Record("VaultFinderGridAndListKeepFolderScope", await vaultDesk.VerifyVaultLayoutModesForTestAsync(project.Name));
-            Record("FindingsSortingUsesTheCurrentFolderAndFiles", await vaultDesk.VerifyFindingsSortingForTestAsync(project.Name));
-            Record("FindingsContextTargetsFolderAndSupportsSorting", await vaultDesk.VerifyFindingsFolderContextForTestAsync(project.Name));
-            Record("FindingsMenusOfferApplicableFileAndFolderActions", FindingsContextCommands.VerifyMenuGroupsForTest());
-            var disposableCopy = Path.Combine(window.Store.RootDir, "findings-action-copy-check");
-            Directory.CreateDirectory(disposableCopy);
-            var copiedFixture = FindingsCopyTools.CopyTo(vaultRoot, fixtureImage, disposableCopy);
-            var zippedFixture = FindingsCopyTools.CompressZip(vaultRoot, fixtureImage, disposableCopy);
-            using (var archive = System.IO.Compression.ZipFile.OpenRead(zippedFixture))
-                Record("FindingsCopyAndZipKeepOriginalFixture", File.Exists(fixtureImage) &&
-                    (await File.ReadAllBytesAsync(fixtureImage)).SequenceEqual(await File.ReadAllBytesAsync(copiedFixture)) &&
-                    archive.Entries.Any(entry => entry.Name == "desk-image.png"));
-            var movingFixture = FindingsCopyTools.Duplicate(vaultRoot, fixtureImage);
-            var moveRecord = deskCatalog.Record(movingFixture, null, DateTimeOffset.UtcNow, project.Name);
-            var shownDestination = VaultRelocation.PreviewMoveFileOut(deskCatalog, vaultRoot, moveRecord, disposableCopy);
-            var movedFixture = VaultRelocation.MoveFileOut(deskCatalog, vaultRoot, moveRecord, disposableCopy,
-                confirmedPath: shownDestination);
-            Record("FindingsExplicitExternalMoveUpdatesCatalogWithoutChangingOriginal",
-                movedFixture == shownDestination && File.Exists(movedFixture) && File.Exists(fixtureImage) &&
-                !File.Exists(movingFixture) && deskCatalog.ReadRecent(500).All(row => row.FullPath != movingFixture));
-            if (Environment.GetEnvironmentVariable("MERIDIAN_VAULT_DESIGN_SHOT") is { Length: > 0 } vaultDesignShot)
-                Record("VaultReferenceCapturesNativeDesk", await vaultDesk.CaptureReferenceDeskForTestAsync(vaultDesignShot));
-            Record("VaultNativeSidebarCanCloseAndReopen", vaultDesk.VerifyNativeVaultSidebarForTest());
-            Record("VaultDeskProjectsAndUnsortedAreVisualCards", vaultDesk.ProjectsForTest.Any(
-                       card => card.Name == project.Name && card.Count >= 6) &&
-                vaultDesk.ProjectsForTest.Any(card => card.Name == "Unsorted" && card.IsActive && card.Count >= 3));
-            await vaultDesk.OpenProjectForTestAsync(project.Name);
-            Record("VaultDeskShowsOnlyFilesInSelectedProject", vaultDesk.FilesForTest.Count >= 6 &&
-                vaultDesk.FilesForTest.All(tile => tile.Item.Organization == project.Name));
-            Record("VaultFolderSidebarTracksSelectedFolder", vaultDesk.FolderNavigationForTest(project.Name, canDelete: true));
-            await vaultDesk.OpenProjectForTestAsync("Unsorted");
-            Record("VaultFolderSidebarProtectsUnsorted", vaultDesk.FolderNavigationForTest("Unsorted", canDelete: false));
-            await vaultDesk.BackToFoldersForTestAsync();
-            Record("VaultFolderSidebarReturnsToAllFolders", vaultDesk.FolderNavigationForTest(null, canDelete: false));
-            var inactiveFolder = deskCatalog.CreateProject("Desk folder fixture", "Desk folder fixture", activate: false);
-            await vaultDesk.RefreshAsync();
-            Record("VaultDeskFolderListRefreshesWithoutChangingDownloadRouting",
-                vaultDesk.ProjectsForTest.Any(card => card.ProjectId == inactiveFolder.Id) &&
-                deskCatalog.GetActiveProject() is null);
-            var imageVisual = await VaultDeskVisuals.LoadAsync(imageEntry, CancellationToken.None);
-            var paletteVisual = await VaultDeskVisuals.LoadAsync(paletteEntry, CancellationToken.None);
-            var fontVisual = await VaultDeskVisuals.LoadAsync(fontEntry, CancellationToken.None);
-            Record("VaultDeskShowsImageThumbnail", imageVisual.Artwork is not null);
-            Record("VaultDeskShowsColorSwatches", paletteVisual.Swatches.Count == 3 &&
-                paletteVisual.Swatches[0].R == 236 && paletteVisual.Swatches[0].G == 83);
-            Record("VaultDeskRendersPrivateFontSample", fontVisual.Artwork is not null, fontVisual.Note ?? "");
-
-            var mediaProbe = new VaultDeskMediaPreview();
-            var videoSurface = new Microsoft.UI.Xaml.Controls.MediaPlayerElement { Visibility = Microsoft.UI.Xaml.Visibility.Collapsed };
-            var audioSurface = new Microsoft.UI.Xaml.Controls.MediaPlayerElement { Visibility = Microsoft.UI.Xaml.Visibility.Collapsed };
             try
             {
-                await mediaProbe.EnterAsync(videoEntry, videoSurface);
-                await WaitUntilAsync(() => mediaProbe.IsPlaying, 5500);
-                Record("VaultDeskVideoPreviewPlaysMuted", mediaProbe.IsPlaying &&
-                    videoSurface.Visibility == Microsoft.UI.Xaml.Visibility.Visible &&
-                    videoSurface.MediaPlayer?.IsMuted == true);
-                mediaProbe.Leave(videoSurface);
-                Record("VaultDeskVideoPreviewStopsOnLeave", !mediaProbe.IsPlaying &&
-                    videoSurface.Visibility == Microsoft.UI.Xaml.Visibility.Collapsed);
-                await mediaProbe.EnterAsync(audioEntry, audioSurface);
-                await WaitUntilAsync(() => mediaProbe.IsPlaying, 5500);
-                Record("VaultDeskAudioPreviewPlaysQuietly", mediaProbe.IsPlaying && audioSurface.MediaPlayer is { Volume: > 0 and < 0.3 });
-                mediaProbe.Leave(audioSurface);
-                Record("VaultDeskAudioPreviewStopsOnLeave", !mediaProbe.IsPlaying);
+                await WaitUntilAsync(() => window.Store.Downloads.Count > heldBefore, 9500);
+                if (observedPause && !observedResume) await WaitUntilAsync(() => observedResume, 900);
+                Record("DownloadsCanResumePausedTransfer", observedPause && observedResume);
+                Record("DownloadsClearIndicatorsAfterCompletion", !window.VaultTransferIndicatorsVisibleForTest);
+                Record("DownloadsToolbarRingClearsAfterCompletion", window.ToolbarDownloadRingClearedForTest);
+                await WaitUntilAsync(() => window.DownloadsCompletionCheckForTest, 1500);
+                Record("DownloadsToolbarShowsCheckAfterCompletion", window.DownloadsCompletionCheckForTest);
+                var held = window.Store.Downloads.Count > heldBefore ? window.Store.Downloads[0] : null;
+                Record("CompletedDownloadDragsAsCopyOnlyStorageFile", held is not null &&
+                    await window.VerifyDownloadDragForTestAsync(held.FilePath));
+                Record("DownloadsCompletesInOrdinaryFolder",
+                    held is { Status: "Saved to Vault", FileName: "meridian-held.txt" } &&
+                    Path.GetDirectoryName(held.FilePath) == window.DownloadsRootForTest && File.Exists(held.FilePath) &&
+                    (await File.ReadAllBytesAsync(held.FilePath)).SequenceEqual(Enumerable.Repeat((byte)'d', 4096)) &&
+                    window.ReadVaultForTest().Any(entry => entry.FullPath == held.FilePath &&
+                        entry.SourcePageUri == heldSource && entry.Organization == "Downloads"));
             }
-            finally
-            {
-                mediaProbe.Stop();
-                window.CloseVaultListForTest();
-            }
-            Record("VaultDeskLeavesSavedPathsAlone", File.Exists(fixtureImage) && File.Exists(projectDownload!.FilePath));
-
-
-
-            var dragPackage = new Windows.ApplicationModel.DataTransfer.DataPackage();
-            var dragEntry = deskCatalog.ReadDeskProject(project.Name).Single(item => item.FullPath == projectDownload!.FilePath);
-            var dragReady = await VaultFileDrag.SetCopyFileAsync(dragPackage, dragEntry);
-            var dataView = dragPackage.GetView();
-            var storageItems = dragReady ? await dataView.GetStorageItemsAsync() : [];
-            Record("VaultDragOffersOriginalFileOnlyAsCopy",
-                dragReady && dataView.RequestedOperation == Windows.ApplicationModel.DataTransfer.DataPackageOperation.Copy &&
-                dataView.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.StorageItems) &&
-                !dataView.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.Text) &&
-                !dataView.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.WebLink) &&
-                storageItems.Count == 1 && storageItems[0].Path == dragEntry.FullPath);
+            finally { downloadTab.Engine.DownloadRequested -= ObserveHeldTransfer; }
 
             var draftPage = server.Url("/save-point");
             await NavigateAndWaitAsync(downloadTab, draftPage);
@@ -963,11 +830,7 @@ internal static class SelfTestRunner
                 Record("AutomaticSavePointRestoresWithoutUserCommandsOrSubmit", autoRestored == "true");
             }
             finally { window.SetAutomaticDrafts(false); }
-            await window.ToggleVaultToolbarAsync(focus: false);
-            var toolbarVaultOpened = window.VaultListIsOpenForTest;
-            await window.ToggleVaultToolbarAsync(focus: false);
-            Record("VaultCanStillToggleAndKeepPage", toolbarVaultOpened &&
-                !window.VaultListIsOpenForTest && ReferenceEquals(downloadTab, window.ActiveTab));
+            Record("DownloadsWorkspaceRemoved", window.DownloadsWorkspaceIsRemovedForTest);
             var downloadPopup = await window.VerifyDownloadsPopupForTestAsync();
             Record("DownloadsToolbarOpensPopupInBothThemes", downloadPopup.Opened && downloadPopup.Theme);
             Record("DownloadsPopupFiltersAndGroups", downloadPopup.Search && downloadPopup.Dates);
@@ -1001,8 +864,9 @@ internal static class SelfTestRunner
                 await WaitUntilAsync(() => window.Store.Downloads.Count > imageCountBefore &&
                     window.Store.Downloads.Any(d => d.FileName == imageName), 7000);
                 var imageDownload = window.Store.Downloads.FirstOrDefault(d => d.FileName == imageName);
-                bool saved = imageDownload is { Status: "Saved to Vault" } && File.Exists(imageDownload.FilePath);
-                Record("InlineImageUsesVaultWithoutNativeDownloadPanel", saved && !imageEngine.NativeDownloadsPanelOpenForTest);
+                bool saved = imageDownload is { Status: "Saved to Vault" } && File.Exists(imageDownload.FilePath) &&
+                    Path.GetDirectoryName(imageDownload.FilePath) == window.DownloadsRootForTest;
+                Record("InlineImageUsesDownloadsWithoutNativeDownloadPanel", saved && !imageEngine.NativeDownloadsPanelOpenForTest);
                 if (saved)
                 {
                     imageEngine.OpenNativeDownloadsPanelForTest();
@@ -1017,9 +881,8 @@ internal static class SelfTestRunner
                 ("Brand-Guidelines.pdf","pdf"), ("Footage-Pack.zip","zip"), ("Interview-Cut.mp4","mp4"),
                 ("Meridian-Setup.exe","exe"), ("photo.JPEG","jpg"), ("page.htm","html"), ("README","file"), ("data.xyz","file")
             }.All(item => MeridianFileIcon.ResolveStem(item.File) == item.Icon));
-            Record("DownloadsPopupLeavesVaultInSidebar", downloadPopup.SidebarVault);
-            Record("DownloadsHoldAndContextOpenFindings", await window.VerifyFindingsDownloadShortcutsForTestAsync());
-            Record("DownloadsPopupDismissLeavesFileAndVaultRecord", downloadPopup.KeepsFiles);
+            Record("SidebarDownloadsOpensOrdinaryDownloadsPopup", downloadPopup.SidebarDownloads);
+            Record("DownloadsPopupDismissKeepsFileAndHistory", downloadPopup.KeepsFiles);
             var captionPieces = MainWindow.KeepCaptionOutsideAddress(
                 new Windows.Graphics.RectInt32(0, 0, 600, 52), new Windows.Graphics.RectInt32(100, 7, 410, 38)).ToArray();
             Record("AddressControlsAreExcludedFromTitlebarDrag",
@@ -1040,86 +903,6 @@ internal static class SelfTestRunner
             }
             Record("AddressRefreshReloadsTheCurrentPage", refreshVerified &&
                 downloadTab.Engine.State.Uri?.AbsoluteUri == otherDraftPage.AbsoluteUri);
-            var vaultUploadPage = server.Url("/vault-upload");
-            await NavigateAndWaitAsync(downloadTab, vaultUploadPage);
-            await window.OpenVaultDeskForTestAsync();
-            var exposed = window.RevealVaultPageForDragForTest() && window.VaultWebPageExposedForDragForTest;
-            Record("VaultDragExposesWebPageWithoutUnloadingDesk", exposed &&
-                ReferenceEquals(downloadTab, window.ActiveTab));
-            var expectedDrop = Path.GetFileName(dragEntry.FullPath) + ":" + new FileInfo(dragEntry.FullPath).Length;
-            var siteReceivedFile = false;
-            if (exposed && storageItems.Count == 1 && downloadTab.Engine is Engine.WebView2TabEngine dropEngine)
-            {
-                // Separately exercise the disposable page's real DataTransfer.files
-                // via Chromium's test protocol. Windows packaging is checked above.
-                foreach (var type in new[] { "dragEnter", "dragOver", "drop" })
-                {
-                    var json = System.Text.Json.JsonSerializer.Serialize(new
-                    {
-                        type, x = 60, y = 60,
-                        data = new { items = Array.Empty<object>(), files = new[] { storageItems[0].Path }, dragOperationsMask = 1 }
-                    });
-                    await dropEngine.CallDevToolsProtocolAsync("Input.dispatchDragEvent", json);
-                }
-                for (var attempt = 0; attempt < 30 && !siteReceivedFile; attempt++)
-                {
-                    var received = await dropEngine.ExecuteScriptAsync("window.vaultReceived");
-                    siteReceivedFile = received == System.Text.Json.JsonSerializer.Serialize(expectedDrop);
-                    if (!siteReceivedFile) await Task.Delay(50);
-                }
-            }
-            Record("VaultWebUploadTargetReceivesARealFile", siteReceivedFile);
-            Record("VaultCancelRestoresDeskAndSourceFile", window.RestoreVaultAfterCancelForTest() &&
-                File.Exists(dragEntry.FullPath) && new FileInfo(dragEntry.FullPath).Length == 4096);
-            window.CloseVaultListForTest();
-
-
-
-            Record("VaultMotionReversesAndKeepsHitTargetsStable", await window.VerifyVaultMotionForTestAsync());
-            bool blocksBusyRecycle;
-            using (VaultFolderLease.StartWrite(projectFolder))
-                blocksBusyRecycle = VaultFolderLease.TryStartRecycle(projectFolder) is null;
-            var blocksNewWriteDuringRecycle = false;
-            using (var recycleLease = VaultFolderLease.TryStartRecycle(projectFolder))
-            {
-                if (recycleLease is not null)
-                {
-                    try { using var blockedWrite = VaultFolderLease.StartWrite(projectFolder); }
-                    catch (IOException) { blocksNewWriteDuringRecycle = true; }
-                }
-            }
-            Record("VaultRecycleCannotRaceAnActiveDownload", blocksBusyRecycle && blocksNewWriteDuringRecycle);
-
-            var capturePackage = new Windows.ApplicationModel.DataTransfer.DataPackage();
-            capturePackage.SetStorageItems(new[] { sourceImage }, readOnly: true);
-            var captureBefore = new FileInfo(fixtureImage).Length;
-            var captured = await window.SaveVaultImageForTestAsync(capturePackage.GetView(), project.Name);
-            var imageRecord = deskCatalog.ReadDeskProject(project.Name).FirstOrDefault(row =>
-                Path.GetFileName(row.FullPath) == "desk-image (1).png" && row.FileType == Meridian.Core.Data.VaultFileType.Image);
-            Record("VaultImageDropCopiesIntoSelectedProject", captured.Succeeded && imageRecord is not null &&
-                Path.GetDirectoryName(imageRecord.FullPath) == projectFolder && File.Exists(imageRecord.FullPath) &&
-                new FileInfo(fixtureImage).Length == captureBefore, captured.Message ?? "");
-
-            var imagePage = server.Url("/vault-image-page");
-            await NavigateAndWaitAsync(downloadTab, imagePage);
-            for (var attempt = 0; attempt < 30; attempt++)
-            {
-                if (await downloadTab.Engine.ExecuteScriptAsync("document.querySelector('img')?.naturalWidth > 0") == "true") break;
-                await Task.Delay(60);
-            }
-            var imageLink = new Windows.ApplicationModel.DataTransfer.DataPackage();
-            imageLink.SetWebLink(server.Url("/vault-test-pixel"));
-            var renderedCapture = await window.SaveVaultImageForTestAsync(imageLink.GetView(), project.Name);
-            Record("VaultImageDropAcceptsAnAlreadyRenderedPageImage", renderedCapture.Succeeded &&
-                deskCatalog.ReadDeskProject(project.Name).Any(row =>
-                    Path.GetFileName(row.FullPath) == "vault-test-pixel.png" && row.SourcePageUri == imagePage),
-                renderedCapture.Message ?? "");
-            var linkOnly = new Windows.ApplicationModel.DataTransfer.DataPackage();
-            linkOnly.SetWebLink(server.Url("/not-an-image"));
-            var linkAttempt = await window.SaveVaultImageForTestAsync(linkOnly.GetView(), project.Name);
-            Record("VaultImageDropDoesNotFetchAPlainLink", !linkAttempt.Succeeded);
-
-
             var tempStore = new LocalDataStore(Path.Combine(Path.GetTempPath(), "meridian-selftest-store"));
             tempStore.ClearHistory();
             tempStore.RecordVisit("Test Page", "https://example.com/test");
@@ -1558,67 +1341,6 @@ internal static class SelfTestRunner
         return results.All(r => r.Pass) ? 0 : 1;
     }
 
-    private static void WriteSilentDeskWav(string path)
-    {
-        const int samples = 24_000;
-        const int rate = 8_000;
-        const int dataBytes = samples * 2;
-        using var writer = new BinaryWriter(File.Create(path));
-        writer.Write("RIFF"u8);
-        writer.Write(36 + dataBytes);
-        writer.Write("WAVEfmt "u8);
-        writer.Write(16);
-        writer.Write((short)1);
-        writer.Write((short)1);
-        writer.Write(rate);
-        writer.Write(rate * 2);
-        writer.Write((short)2);
-        writer.Write((short)16);
-        writer.Write("data"u8);
-        writer.Write(dataBytes);
-        writer.Write(new byte[dataBytes]);
-    }
-
-
-    private static async Task<bool> VerifyFinderDeskLayoutAsync(VaultDeskView desk)
-    {
-        if (desk.FindName("FinderToolbar") is not Microsoft.UI.Xaml.FrameworkElement toolbar ||
-            desk.FindName("VaultRail") is not Microsoft.UI.Xaml.FrameworkElement rail ||
-            desk.FindName("ProjectGrid") is not Microsoft.UI.Xaml.Controls.GridView grid)
-            return false;
-
-        grid.ScrollIntoView(grid.Items[0]);
-        for (var retry = 0; retry < 15; retry++)
-        {
-            desk.UpdateLayout();
-            var icon = FindVisual(grid, "ProjectIcon");
-            var caption = FindVisual(grid, "ProjectCaption");
-            if (icon is { ActualWidth: > 0 } && caption is { ActualHeight: > 0 })
-            {
-                var iconOrigin = icon.TransformToVisual(desk).TransformPoint(new Windows.Foundation.Point());
-                var captionOrigin = caption.TransformToVisual(desk).TransformPoint(new Windows.Foundation.Point());
-                return rail.ActualWidth is >= 125 and <= 175 &&
-                    toolbar.ActualHeight is >= 28 and <= 62 &&
-                    icon.ActualWidth is >= 42 and <= 80 && icon.ActualHeight is >= 26 and <= 62 &&
-                    captionOrigin.Y >= iconOrigin.Y + icon.ActualHeight - 1 &&
-                    iconOrigin.X >= rail.ActualWidth;
-            }
-            await Task.Delay(40);
-        }
-        return false;
-
-        static Microsoft.UI.Xaml.FrameworkElement? FindVisual(Microsoft.UI.Xaml.DependencyObject root, string name)
-        {
-            if (root is Microsoft.UI.Xaml.FrameworkElement e && e.Name == name &&
-                e.Visibility == Microsoft.UI.Xaml.Visibility.Visible) return e;
-            for (var i = 0; i < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(root); i++)
-            {
-                if (FindVisual(Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(root, i), name) is { } match)
-                    return match;
-            }
-            return null;
-        }
-    }
     private static async Task<string> RunStartPageEditAsync(BrowserTab tab, Uri uri, string script)
     {
         // Applying an edit persists it, then reloads the Start Page.
@@ -1692,8 +1414,8 @@ internal static class SelfTestRunner
         private readonly HttpListener _listener = new();
         private readonly int _port;
         private readonly CancellationTokenSource _cts = new();
-        private readonly TaskCompletionSource _vaultProjectDownload = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public void ReleaseVaultProjectDownload() => _vaultProjectDownload.TrySetResult();
+        private readonly TaskCompletionSource _heldDownload = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public void ReleaseHeldDownload() => _heldDownload.TrySetResult();
 
         public LoopbackServer()
         {
@@ -1718,29 +1440,11 @@ internal static class SelfTestRunner
                         var ctx = await _listener.GetContextAsync();
                         var path = ctx.Request.Url?.AbsolutePath;
 
-                        if (path == "/vault-test-pixel")
-                        {
-                            var imageBytes = await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "Assets", "Logo", "logo-1024.png"));
-                            ctx.Response.ContentType = "image/png";
-                            ctx.Response.ContentLength64 = imageBytes.Length;
-                            await ctx.Response.OutputStream.WriteAsync(imageBytes);
-                            ctx.Response.Close();
-                            continue;
-                        }
-
                         if (path == "/download")
                         {
-                            if (ctx.Request.QueryString["project"] == "1")
+                            if (ctx.Request.QueryString["held"] == "1")
                             {
-                                var payload = Enumerable.Repeat((byte)'v', 4096).ToArray();
-                                ctx.Response.ContentType = "application/octet-stream";
-                                ctx.Response.AddHeader("Content-Disposition", "attachment; filename=\"vault-project.txt\"");
-                                ctx.Response.ContentLength64 = payload.Length;
-                                await ctx.Response.OutputStream.WriteAsync(payload.AsMemory(0, 2048));
-                                await ctx.Response.OutputStream.FlushAsync();
-                                await _vaultProjectDownload.Task.WaitAsync(_cts.Token);
-                                await ctx.Response.OutputStream.WriteAsync(payload.AsMemory(2048));
-                                ctx.Response.Close();
+                                _ = ServeHeldDownloadAsync(ctx);
                                 continue;
                             }
                             var dlBytes = Encoding.UTF8.GetBytes(ctx.Request.QueryString["second"] == "1"
@@ -1776,27 +1480,6 @@ internal static class SelfTestRunner
                                 });
                                 </script>
                                 """,
-                            "/vault-upload" => """
-                                <!doctype html><meta charset="utf-8"><title>Vault Drop Test</title>
-                                <style>html,body{margin:0;min-height:100vh}main{min-height:100vh;background:#152843;color:white;padding:20px;box-sizing:border-box}</style>
-                                <main id="target"><h1>Drop a Vault file here</h1><p id="result">Waiting for a file</p></main>
-                                <script>
-                                  addEventListener('dragover', event => {
-                                    event.preventDefault();
-                                    event.dataTransfer.dropEffect = 'copy';
-                                  });
-                                  addEventListener('drop', async event => {
-                                    event.preventDefault();
-                                    const file = event.dataTransfer.files[0];
-                                    if (!file) return;
-                                    const bytes = await file.arrayBuffer();
-                                    window.vaultReceived = file.name + ':' + bytes.byteLength;
-                                    document.querySelector('#result').textContent = window.vaultReceived;
-                                  });
-                                </script>
-                                """,
-
-                            "/vault-image-page" => "<!doctype html><title>Vault image test</title><img src=\"/vault-test-pixel\">",
                             "/pageA" => "<html><head><title>Page A</title></head><body><h1>Page A</h1><p>Alpha beta gamma</p></body></html>",
                             "/pageB" => "<html><head><title>Page B</title></head><body><h1>Page B</h1><p>Delta epsilon</p></body></html>",
                             "/chrome-color" => "<html><head><meta name=\"theme-color\" content=\"#2468AC\"><title>Chrome Color</title></head><body style=\"background:#123456\"></body></html>",
@@ -1818,6 +1501,42 @@ internal static class SelfTestRunner
             });
         }
 
+        private async Task ServeHeldDownloadAsync(HttpListenerContext ctx)
+        {
+            try
+            {
+                var payload = Enumerable.Repeat((byte)'d', 4096).ToArray();
+                ctx.Response.ContentType = "application/octet-stream";
+                ctx.Response.AddHeader("Content-Disposition", "attachment; filename=\"meridian-held.txt\"");
+                ctx.Response.AddHeader("Accept-Ranges", "bytes");
+                ctx.Response.AddHeader("ETag", "\"meridian-held-fixture\"");
+                ctx.Response.AddHeader("Last-Modified", "Mon, 14 Dec 2026 12:00:00 GMT");
+                var range = ctx.Request.Headers["Range"];
+                if (range?.StartsWith("bytes=", StringComparison.OrdinalIgnoreCase) == true &&
+                    int.TryParse(range[6..].Split('-', 2)[0], out int start) && start >= 0 && start < payload.Length)
+                {
+                    ctx.Response.StatusCode = 206;
+                    ctx.Response.AddHeader("Content-Range", $"bytes {start}-{payload.Length - 1}/{payload.Length}");
+                    ctx.Response.ContentLength64 = payload.Length - start;
+                    await _heldDownload.Task.WaitAsync(_cts.Token);
+                    await ctx.Response.OutputStream.WriteAsync(payload.AsMemory(start), _cts.Token);
+                }
+                else
+                {
+                    ctx.Response.ContentLength64 = payload.Length;
+                    await ctx.Response.OutputStream.WriteAsync(payload.AsMemory(0, 2048), _cts.Token);
+                    await ctx.Response.OutputStream.FlushAsync(_cts.Token);
+                    await _heldDownload.Task.WaitAsync(_cts.Token);
+                    await ctx.Response.OutputStream.WriteAsync(payload.AsMemory(2048), _cts.Token);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or HttpListenerException or OperationCanceledException or ObjectDisposedException)
+            {
+                // Pausing the browser can close the first loopback connection; the Range request
+                // then gets the remaining synthetic bytes from an independent response.
+            }
+            finally { ctx.Response.Close(); }
+        }
         public void Dispose()
         {
             _cts.Cancel();

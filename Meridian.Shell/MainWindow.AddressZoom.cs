@@ -38,7 +38,7 @@ public sealed partial class MainWindow
 
     private async Task MeasureAddressZoomAsync()
     {
-        if (_measuringAddressZoom || IsTabOverviewOpen || IsVaultListOpen || RootGrid.XamlRoot is not { RasterizationScale: > 0 } root ||
+        if (_measuringAddressZoom || IsTabOverviewOpen || RootGrid.XamlRoot is not { RasterizationScale: > 0 } root ||
             GetZoomForegroundWindow() != WinRT.Interop.WindowNative.GetWindowHandle(this))
             return;
         var tab = ActiveTab;
@@ -83,7 +83,7 @@ public sealed partial class MainWindow
     private async void OnAddressZoomResetClick(object sender, RoutedEventArgs args)
     {
         if (_resettingAddressZoom || ActiveTab is not { Engine.Surface: WebView2 page } tab ||
-            _zoomChipPercent == 100 || IsTabOverviewOpen || IsVaultListOpen ||
+            _zoomChipPercent == 100 || IsTabOverviewOpen ||
             page.XamlRoot is not { } root) return;
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         if (GetZoomForegroundWindow() != hwnd) return;
@@ -101,7 +101,7 @@ public sealed partial class MainWindow
             await Task.Delay(32);
             if (GetZoomForegroundWindow() != hwnd || !ReferenceEquals(tab, ActiveTab) ||
                 !ReferenceEquals(FocusManager.GetFocusedElement(root), page) ||
-                IsTabOverviewOpen || IsVaultListOpen ||
+                IsTabOverviewOpen ||
                 (GetZoomKeyState(0x11) & 0x8000) != 0 ||
                 (GetZoomKeyState(0x10) & 0x8000) != 0 ||
                 (GetZoomKeyState(0x12) & 0x8000) != 0) return;

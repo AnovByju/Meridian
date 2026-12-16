@@ -45,7 +45,7 @@ public sealed partial class MainWindow : Window
     private int _addressLoadingAnimationId;
     private FrameworkElement? _tooltipTarget;
     private DataTransferManager? _shareDataTransferManager;
-    private readonly Stack<(Uri Uri, bool IsPinned, string Title)> _closedTabs = new();
+    private readonly Stack<(Uri Uri, bool IsPinned, string Title, Guid Id)> _closedTabs = new();
     private bool _closingLastTab;
     private int _toolbarTintVersion;
     private ElementTheme _chromeTheme = ElementTheme.Default;
@@ -276,8 +276,6 @@ public sealed partial class MainWindow : Window
         TabStrip.Loaded += (_, _) => BindTabTrackScrolling();
         FavoritesBar.ItemsSource = Store.Bookmarks;
         InitializeDownloadsPopup();
-        InitializeFindingsShortcuts();
-        HistoryList.ItemsSource = Store.SearchHistory("");
         UpdateDownloadsIndicator();
         RegisterShortcuts();
         InitializeReaderView();
@@ -378,11 +376,39 @@ public sealed partial class MainWindow : Window
         sb.Append($".label{{font-size:12px;color:{sub};text-align:center;max-width:92px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;}}");
         sb.Append($".privacy{{background:{card};border-radius:16px;padding:18px 22px;max-width:720px;box-shadow:0 4px 14px rgba(0,0,0,0.08);display:flex;align-items:center;gap:14px;margin-bottom:36px;}}");
         sb.Append($".privacy-detail{{color:{sub};}}");
-        sb.Append($"#editBtn{{position:fixed;right:24px;bottom:20px;z-index:10;border:1px solid {glassEdge};border-radius:999px;padding:8px 18px;font-size:13px;font-weight:600;cursor:pointer;background:linear-gradient(145deg,rgba(255,255,255,.32),rgba(255,255,255,.06) 48%,rgba(151,192,255,.12)),{card};color:{fg};backdrop-filter:blur(24px) saturate(1.7);box-shadow:inset 0 1px 0 rgba(255,255,255,.58),0 8px 22px rgba(0,0,0,.18);transition:transform .24s cubic-bezier(.16,1,.3,1),box-shadow .24s cubic-bezier(.16,1,.3,1),border-color .24s cubic-bezier(.16,1,.3,1);}}");
-        sb.Append("#editBtn:hover{background:linear-gradient(145deg,rgba(255,255,255,.42),rgba(255,255,255,.08)),rgba(128,128,128,0.28);transform:translateY(-1px) scale(1.025);}");
-        sb.Append("#editBtn:active{transform:scale(.97);}");
-        sb.Append("#editBtn:focus-visible{outline:2px solid #0a84ff;outline-offset:2px;}");
-        sb.Append("#editBtn.active{background:linear-gradient(145deg,rgba(255,255,255,.32),rgba(255,255,255,.06)),rgba(10,132,255,.82);color:#fff;}");
+        // The Edit button is a sheer material, never a dark card or solid active chip.
+        sb.Append("""
+            #editBtn{
+                position:fixed;right:24px;bottom:20px;z-index:10;
+                --edit-edge:rgba(236,244,255,.54);--edit-ink:#fff;
+                --edit-ink-shadow:0 1px 2px rgba(0,0,0,.56);
+                border:1px solid var(--edit-edge);border-radius:999px;padding:8px 18px;
+                font-size:13px;font-weight:600;cursor:pointer;color:var(--edit-ink);
+                text-shadow:var(--edit-ink-shadow);
+                background-color:rgba(255,255,255,.09);
+                background-image:linear-gradient(145deg,rgba(255,255,255,.14),rgba(255,255,255,.03) 66%,transparent);
+                backdrop-filter:blur(20px) saturate(1.3);
+                box-shadow:inset 0 1px 0 rgba(255,255,255,.32);
+                transition:transform .24s cubic-bezier(.16,1,.3,1),background-color .18s ease,border-color .18s ease;
+            }
+            .start-light:not(.has-wallpaper) #editBtn,.has-wallpaper.has-light-wallpaper #editBtn{
+                --edit-edge:rgba(45,65,91,.34);--edit-ink:#172133;--edit-ink-shadow:none;
+            }
+            #editBtn:hover{background-color:rgba(255,255,255,.20);transform:translateY(-1px) scale(1.025);}
+            #editBtn:active{transform:scale(.97);}
+            #editBtn.active{background-color:rgba(73,151,245,.13);border-color:#5da8ff;}
+            #editBtn.active:hover{background-color:rgba(73,151,245,.20);}
+            #editBtn:focus-visible{outline:2px solid #0a84ff;outline-offset:2px;}
+            @media(prefers-reduced-transparency:reduce){#editBtn{backdrop-filter:none;}}
+            @media(prefers-reduced-motion:reduce){#editBtn{transition:none;transform:none;}}
+            @media(forced-colors:active){
+                #editBtn,#editBtn:hover,#editBtn.active,#editBtn.active:hover{
+                    background:ButtonFace;border-color:ButtonText;color:ButtonText;text-shadow:none;
+                    box-shadow:none;backdrop-filter:none;
+                }
+                #editBtn:focus-visible{outline-color:Highlight;}
+            }
+            """);
         sb.Append($"#editPopover{{position:fixed;right:24px;bottom:64px;z-index:11;box-sizing:border-box;width:min(264px,calc(100vw - 48px));max-height:calc(100vh - 76px);overflow:auto;background:{editOpaque};--edit-thumb:{editThumb};--edit-thumb-hover:{editThumbHover};color:{fg};border:1px solid {glassEdge};border-radius:24px;padding:9px;box-shadow:0 10px 30px rgba(0,0,0,.22);opacity:0;transform-origin:right bottom;transform:translateY(6px) scale(.98);pointer-events:none;transition:opacity .18s ease,transform .18s ease;}}");
         // The fallback is fully solid unless a compositor is available and Windows permits effects.
         if (OpticalGlassAllowed())
@@ -417,7 +443,10 @@ public sealed partial class MainWindow : Window
         var pageClasses = (isDark ? "start-dark" : "start-light") +
             (bgEnabled ? " has-wallpaper" : "") +
             (bgEnabled && IsLightBuiltInWallpaper(activeBgId) ? " has-light-wallpaper" : "");
-        sb.Append($"</style></head><body class='{pageClasses}'>");
+        var textShadow = StartPageTextPreference(Store.GetSetting("startpage_text_shadow", "auto"));
+        var textBackground = StartPageTextPreference(Store.GetSetting("startpage_text_background", "auto"));
+        sb.Append(StartPageDismissStyles);
+        sb.Append($"</style></head><body class='{pageClasses}' data-start-text-shadow='{textShadow}' data-start-text-background='{textBackground}'>");
         sb.Append("<div id='bgLayer'></div><div id='scrim'></div><div class='content'>");
         sb.Append($"<div class='meridian-mark' aria-label='Meridian'><img src='{logoUri}' alt='' /></div>");
 
@@ -446,7 +475,10 @@ public sealed partial class MainWindow : Window
             }
             else if (sec.Id == "frequently_visited")
             {
-                var suggestions = Store.GetFrequentlyVisited(6).ToList();
+                var dismissed = ReadStartPageDismissals(DismissedSuggestionSetting);
+                var suggestions = Store.GetFrequentlyVisited(int.MaxValue)
+                    .Where(row => !dismissed.Contains(SuggestionDismissId(row.Url)))
+                    .Take(StartPageItemLimit).ToList();
                 sb.Append("<h2>Suggestions for you</h2>");
                 if (suggestions.Count == 0)
                     sb.Append("<div class='privacy'>Sites you visit often will appear here.</div>");
@@ -464,7 +496,8 @@ public sealed partial class MainWindow : Window
                         var mark = icon is null
                             ? $"<span class='suggestion-initial' style='background:hsl({hue},55%,45%)'>{WebUtility.HtmlEncode(site.Length > 0 ? site[0].ToString().ToUpperInvariant() : "?")}</span>"
                             : $"<img class='suggestion-icon' src='{icon}' alt='' />";
-                        sb.Append($"<a class='suggestion-card' href='{safeUrl}'>{mark}<span style='min-width:0'><span class='suggestion-title'>{safeTitle}</span><span class='suggestion-site'>{safeSite}</span></span></a>");
+                        AppendStartPageDismissibleItem(sb, "suggestion", SuggestionDismissId(h.Url), h.Url, safeTitle,
+                            $"<a class='suggestion-card' href='{safeUrl}'>{mark}<span style='min-width:0'><span class='suggestion-title'>{safeTitle}</span><span class='suggestion-site'>{safeSite}</span></span></a>");
                     }
                     sb.Append("</div>");
                 }
@@ -482,7 +515,9 @@ public sealed partial class MainWindow : Window
             else if (sec.Id == "recently_closed")
             {
                 sb.Append("<h2>Recently Closed Tabs</h2>");
-                var closedTabs = _closedTabs.Take(6).ToList();
+                var dismissed = ReadStartPageDismissals(DismissedClosedSetting);
+                var closedTabs = _closedTabs.Where(row => !dismissed.Contains(ClosedDismissId(row.Id)))
+                    .Take(StartPageItemLimit).ToList();
                 if (closedTabs.Count == 0)
                 {
                     sb.Append("<div class='privacy'><div>No recently closed tabs.</div></div>");
@@ -497,7 +532,8 @@ public sealed partial class MainWindow : Window
                             : closed.Title;
                         var safeTitle = WebUtility.HtmlEncode(title);
                         var safeUrl = WebUtility.HtmlEncode(closed.Uri.AbsoluteUri);
-                        sb.Append($"<a class='recently-closed-pill' data-reopen-uri='{safeUrl}' href='{safeUrl}' title='{safeTitle}'><span class='recently-closed-title'>{safeTitle}</span></a>");
+                        AppendStartPageDismissibleItem(sb, "closed", ClosedDismissId(closed.Id), closed.Uri.AbsoluteUri, safeTitle,
+                            $"<a class='recently-closed-pill' data-reopen-uri='{safeUrl}' href='{safeUrl}' title='{safeTitle}'><span class='recently-closed-title'>{safeTitle}</span></a>");
                     }
                     sb.Append("</div>");
                 }
@@ -524,6 +560,8 @@ public sealed partial class MainWindow : Window
             sb.Append($"<div class='sec-row' draggable='true' data-id='{sec.Id}'><input type='checkbox' {chk} aria-label='Show {title}' /><span class='sec-icon' aria-hidden='true'>{icon}</span><span>{title}</span><span class='move-actions'><button type='button' data-move='-1' aria-label='Move {title} up'>↑</button><button type='button' data-move='1' aria-label='Move {title} down'>↓</button></span></div>");
         }
         sb.Append("</div><div class='bg-option'><label><input id='backgroundToggle' type='checkbox' " + (bgEnabled ? "checked" : "") + " /> Background Image</label></div>");
+        sb.Append("<div class='bg-option'><label><input id='textShadowToggle' type='checkbox' role='switch' /> Text shadow</label>" +
+            "<label><input id='textBackgroundToggle' type='checkbox' role='switch' /> Text background</label></div>");
         sb.Append("<div id='wallpaperScroller' class='bg-row' role='region' tabindex='0' aria-label='Wallpaper choices'><div id='pickBg' class='bg-thumb' role='button' tabindex='0' aria-label='Choose custom background'>+</div>");
         foreach (var id in new[] { "tahoe-dunes", "coastal-mist", "alpine-glow", "nordic-slate", "forest-canopy", "aurora-arc" })
         {
@@ -540,9 +578,12 @@ public sealed partial class MainWindow : Window
         }
         sb.Append("</div><input id='bgFile' type='file' accept='image/*' hidden /></div>");
         sb.Append(BuildEditorScript());
+        sb.Append(StartPageDismissScript);
         sb.Append("</body></html>");
         return sb.ToString();
     }
+
+    private static string StartPageTextPreference(string value) => value is "on" or "off" ? value : "auto";
 
     private static void AppendStartPageWallpaperContrastCss(StringBuilder sb, bool isDark)
     {
@@ -587,6 +628,29 @@ public sealed partial class MainWindow : Window
                 .start-dark.has-wallpaper.has-open-wallpaper-labels .content .label{
                     color:#f9fbff;text-shadow:0 1px 3px #09121bef,0 0 5px #09121bbd;
                 }
+            }
+            @media(forced-colors:none){
+                body[data-start-text-background="on"] .content :is(h2,.label){
+                    box-sizing:border-box;padding:2px 7px;border-radius:8px;
+                    color:#f7f8fc!important;background:rgba(19,22,29,.85)!important;
+                    box-shadow:inset 0 0 0 1px rgba(230,240,255,.19),0 2px 8px #0002!important;
+                }
+                body[data-start-text-background="on"] .content h2{width:fit-content;max-width:100%;}
+                body[data-start-text-background="off"] .content :is(h2,.label){
+                    background:transparent!important;box-shadow:none!important;
+                }
+                body[data-start-text-shadow="on"] .content :is(h2,.label){
+                    text-shadow:0 1px 2px #fffe,0 0 4px #fffb!important;
+                }
+                body.start-dark[data-start-text-shadow="on"] .content :is(h2,.label),
+                body[data-start-text-background="on"][data-start-text-shadow="on"] .content :is(h2,.label){
+                    text-shadow:0 1px 3px #09121bef,0 0 5px #09121bbd!important;
+                }
+                body[data-start-text-shadow="off"] .content :is(h2,.label){text-shadow:none!important;}
+            }
+            @media(forced-colors:none) and (prefers-reduced-transparency:reduce),
+                  (forced-colors:none) and (prefers-contrast:more){
+                body[data-start-text-background="on"] .content :is(h2,.label){background:#191d27!important;}
             }
             @media(prefers-reduced-transparency:reduce), (prefers-contrast:more){
                 .has-wallpaper .content{--wallpaper-text-surface:var(--wallpaper-text-solid);--wallpaper-text-hover:var(--wallpaper-text-solid);}
@@ -635,6 +699,8 @@ public sealed partial class MainWindow : Window
           const scrimLayer = document.getElementById("scrim");
           const bgFile = document.getElementById("bgFile");
           const backgroundToggle = document.getElementById("backgroundToggle");
+          const textShadowToggle = document.getElementById("textShadowToggle");
+          const textBackgroundToggle = document.getElementById("textBackgroundToggle");
           const rows = [...document.querySelectorAll(".sec-row")];
           const labels = {
             favorites: "Favorites",
@@ -650,6 +716,8 @@ public sealed partial class MainWindow : Window
               row.querySelector('input[type="checkbox"]').checked
             ])),
             backgroundEnabled: backgroundToggle.checked,
+            textShadow: document.body.dataset.startTextShadow,
+            textBackground: document.body.dataset.startTextBackground,
             backgroundId:
               document.querySelector(".bg-thumb.active[data-bg-id]")?.dataset.bgId ||
               "tahoe-dunes",
@@ -969,12 +1037,38 @@ public sealed partial class MainWindow : Window
             applySections();
             post({ type: "reorderSection", id, index });
           };
+          const textMode = value => value === "on" || value === "off" ? value : "auto";
+          const forcedColors = matchMedia("(forced-colors:active)");
+          const applyTextOptions = () => {
+            const shadow = textMode(state.textShadow);
+            const backing = textMode(state.textBackground);
+            document.body.dataset.startTextShadow = shadow;
+            document.body.dataset.startTextBackground = backing;
+            const label = content.querySelector("h2,.label");
+            const computed = label ? getComputedStyle(label) : null;
+            const color = computed?.backgroundColor;
+            const hasBackground = !!color && color !== "transparent" && !/^rgba\([^)]*,\s*0\)$/.test(color);
+            textShadowToggle.checked = !forcedColors.matches && (shadow === "auto"
+              ? !!computed && computed.textShadow !== "none" : shadow === "on");
+            textBackgroundToggle.checked = forcedColors.matches || (backing === "auto" ? hasBackground : backing === "on");
+            textShadowToggle.disabled = textBackgroundToggle.disabled = forcedColors.matches;
+          };
+          const bindTextOption = (toggle, stateKey) => toggle.addEventListener("change", () => {
+            state[stateKey] = toggle.checked ? "on" : "off";
+            applyTextOptions();
+            save();
+            post({ type: "setTextOption", id: stateKey, enabled: toggle.checked });
+          });
+          bindTextOption(textShadowToggle, "textShadow");
+          bindTextOption(textBackgroundToggle, "textBackground");
+          forcedColors.addEventListener("change", applyTextOptions);
           let wallpaperContrastRevision = 0;
           const applyWallpaperContrast = (thumb, customSource) => {
             const revision = ++wallpaperContrastRevision;
             document.body.classList.toggle("has-light-wallpaper",
               state.backgroundEnabled && thumb?.dataset.lightWallpaper === "true");
             document.body.classList.remove("has-open-wallpaper-labels");
+            applyTextOptions();
             if (!state.backgroundEnabled || thumb?.dataset.lightWallpaper === "true" || !customSource) return;
             const local = customSource.startsWith("https://meridian.backgrounds/");
             if (!local && !/^data:image\/[a-z0-9.+-]+;base64,/i.test(customSource)) return;
@@ -994,6 +1088,7 @@ public sealed partial class MainWindow : Window
                 const mode = wallpaperLabelMode(pixels);
                 document.body.classList.toggle("has-light-wallpaper", mode === "uniform");
                 document.body.classList.toggle("has-open-wallpaper-labels", mode === "open");
+                applyTextOptions();
               } catch { /* A failed read leaves the contrast backing in place. */ }
             };
             image.src = customSource;
@@ -1533,6 +1628,22 @@ public sealed partial class MainWindow : Window
                         changed = true;
                     }
                     break;
+                case "setTextOption":
+                    if (IsOwnStartPageDocument(tab.Engine.State.Uri) &&
+                        root.TryGetProperty("id", out var textOption) && textOption.ValueKind == JsonValueKind.String &&
+                        root.TryGetProperty("enabled", out var textEnabled) &&
+                        textEnabled.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                    {
+                        var key = textOption.GetString() switch
+                        {
+                            "textShadow" => "startpage_text_shadow",
+                            "textBackground" => "startpage_text_background",
+                            _ => null
+                        };
+                        if (key is not null)
+                            Store.SetSetting(key, textEnabled.GetBoolean() ? "on" : "off");
+                    }
+                    break;
                 case "toggleBg":
                     if (root.TryGetProperty("enabled", out var backgroundEnabled))
                     {
@@ -1563,6 +1674,9 @@ public sealed partial class MainWindow : Window
                         await StartPageManager.AddCustomBackgroundAsync(Store, file.Path, _profileId);
                         changed = true;
                     }
+                    break;
+                case "dismissStartPageItem":
+                    DismissStartPageItem(root, tab);
                     break;
                 case "reopenClosed":
                     if (root.TryGetProperty("uri", out var closedUriElement) &&
@@ -1640,7 +1754,7 @@ public sealed partial class MainWindow : Window
                 title = tab.Engine.State.Title;
             if (string.IsNullOrWhiteSpace(title) || title == "New Tab")
                 title = closedUri.Host;
-            _closedTabs.Push((closedUri, tab.IsPinned, title));
+            _closedTabs.Push((closedUri, tab.IsPinned, title, Guid.NewGuid()));
         }
 
         if (Tabs.Count == 1)
@@ -1670,7 +1784,7 @@ public sealed partial class MainWindow : Window
     internal async Task<BrowserTab?> ReopenLastClosedTabAsync()
     {
         if (_closedTabs.Count == 0) return null;
-        var (uri, pinned, _) = _closedTabs.Pop();
+        var (uri, pinned, _, _) = _closedTabs.Pop();
         return await OpenTabAsync(uri, activate: true, isPinned: pinned);
     }
 
@@ -1876,7 +1990,6 @@ public sealed partial class MainWindow : Window
         CheckStartPageFirstPaintSelection();
         StopTabPageSwipe();
         var previous = e.RemovedItems.OfType<BrowserTab>().FirstOrDefault();
-        CloseVaultList();
         CloseReaderView();
         foreach (var tab in Tabs)
         {
@@ -2312,7 +2425,7 @@ public sealed partial class MainWindow : Window
     private void OnRootGridPreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
         HideToolbarTooltip();
-        if (e.Key == VirtualKey.Escape && (CloseVaultList(focusSource: true) || CloseReaderView(focusSource: true) || DismissTabOverviewFromEscape()))
+        if (e.Key == VirtualKey.Escape && (CloseReaderView(focusSource: true) || DismissTabOverviewFromEscape()))
         {
             e.Handled = true;
             return;
@@ -2390,15 +2503,18 @@ public sealed partial class MainWindow : Window
 
     private void OnSidebarHistoryClick(object sender, RoutedEventArgs e)
     {
-        HistoryList.ItemsSource = Store.SearchHistory(HistorySearchBox.Text).ToList();
         HistoryFlyout.ShowAt(SidebarHistoryButton);
     }
 
-    private void OnSidebarDownloadsClick(object sender, RoutedEventArgs e)
-    {
-        if (!ConsumeFindingsHoldClick(sender)) OnOpenVaultClick(sender, e);
-    }
+    private void OnSidebarDownloadsClick(object sender, RoutedEventArgs e) =>
+        DownloadsFlyout.ShowAt(SidebarDownloadsButton);
 
+    internal bool DownloadsWorkspaceIsRemovedForTest =>
+        RootGrid.FindName("VaultHost") is null &&
+        RootGrid.FindName("VaultWindowFrame") is null &&
+        RootGrid.FindName("VaultToolbarSearchBox") is null &&
+        SidebarDownloadsButton.ContextFlyout is null &&
+        ReferenceEquals(DownloadsButton.Flyout, DownloadsFlyout);
     private void OnCopyUrlClick(object sender, RoutedEventArgs e)
     {
         if (ActiveTab?.Engine.State.Uri is { } uri && uri.Scheme != "data")
@@ -2427,7 +2543,6 @@ public sealed partial class MainWindow : Window
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         try
         {
-            FindingsWindowsIntegration.CancelPendingShare(hwnd);
             _shareDataTransferManager ??= DataTransferManagerInterop.GetForWindow(hwnd);
             _shareDataTransferManager.DataRequested -= OnShareDataRequested;
             _shareDataTransferManager.DataRequested += OnShareDataRequested;
@@ -2633,7 +2748,6 @@ public sealed partial class MainWindow : Window
     private void FocusAddressFromShortcut()
     {
         if (IsTabOverviewOpen) { TabOverviewSearchBox.Focus(FocusState.Keyboard); return; }
-        if (IsVaultListOpen) { VaultToolbarSearchBox.Focus(FocusState.Keyboard); return; }
         _holdSuggestionsForSidebar = false;
         AddressBar.Focus(FocusState.Keyboard);
     }
@@ -2827,15 +2941,6 @@ public sealed partial class MainWindow : Window
             Store.RemoveBookmark(b);
     }
 
-    private void OnHistorySearchChanged(object sender, TextChangedEventArgs e) =>
-        HistoryList.ItemsSource = Store.SearchHistory(HistorySearchBox.Text).ToList();
-
-    private void OnClearHistoryClick(object sender, RoutedEventArgs e)
-    {
-        Store.ClearHistory();
-        HistoryList.ItemsSource = Array.Empty<HistoryEntry>();
-    }
-
     private void OnHistoryItemClick(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is HistoryEntry h && ActiveTab is not null && Uri.TryCreate(h.Url, UriKind.Absolute, out var u))
@@ -2993,7 +3098,7 @@ public sealed partial class MainWindow : Window
         AddAccel(VirtualKey.L, VirtualKeyModifiers.Control, FocusAddressFromShortcut);
         AddAccel(VirtualKey.R, VirtualKeyModifiers.Control, ReloadCurrentPage);
         AddAccel(VirtualKey.F, VirtualKeyModifiers.Control, () => { FindBar.Visibility = Visibility.Visible; FindBox.Focus(FocusState.Keyboard); });
-        AddAccel(VirtualKey.H, VirtualKeyModifiers.Control, () => { HistoryList.ItemsSource = Store.SearchHistory(HistorySearchBox.Text).ToList(); HistoryFlyout.ShowAt(NavPill); });
+        AddAccel(VirtualKey.H, VirtualKeyModifiers.Control, () => HistoryFlyout.ShowAt(NavPill));
         AddAccel(VirtualKey.D, VirtualKeyModifiers.Control, () => OnAddBookmarkClick(this, new RoutedEventArgs()));
         AddAccel((VirtualKey)0xDC, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift,
             () => OnTabOverviewToolbarClick(this, new RoutedEventArgs())); // VK_OEM_5 (Backslash on US layouts)

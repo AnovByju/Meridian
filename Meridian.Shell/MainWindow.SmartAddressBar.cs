@@ -208,7 +208,6 @@ public sealed partial class MainWindow
             {
                 if (suggestion.Tab is { } tab && Tabs.Contains(tab))
                 {
-                    CloseVaultList();
                     SelectTab(tab);
                     if (tab.Engine.Surface is not Control browser || !browser.Focus(FocusState.Programmatic))
                         NewTabButton.Focus(FocusState.Programmatic);
@@ -238,7 +237,6 @@ public sealed partial class MainWindow
             if (ActiveTab is not { } current) return;
             var text = (suggestion?.Value ?? input).Trim();
             if (text.Length == 0) return;
-            CloseVaultList();
             if (suggestion?.Kind is AddressKind.Favorite or AddressKind.History or AddressKind.SiteShortcut)
             {
                 if (IsSafeSuggestionUrl(text, out var saved))

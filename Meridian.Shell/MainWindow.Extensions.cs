@@ -3,6 +3,9 @@ using Meridian.Core.Extensions;
 using Meridian.Shell.Engine;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Media;
 using Windows.Storage.Pickers;
 
 namespace Meridian.Shell;
@@ -195,152 +198,171 @@ public sealed partial class MainWindow
     private async void OnManageExtensionsClick(object sender, RoutedEventArgs e)
     {
         ExtensionsFlyout.Hide();
+        await Task.Yield();
         await ShowExtensionsManagerAsync();
-        await UpdateExtensionsButtonVisibilityAsync();
     }
 
-    internal async Task ShowExtensionsManagerAsync()
+    internal async Task ShowExtensionsManagerAsync(FrameworkElement? target = null, nint ownerHwnd = 0)
     {
-        var listPanel = new StackPanel { Spacing = 8 };
-        var statusText = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+        var anchor = target ?? (ExtensionsButton.IsLoaded && ExtensionsButton.ActualHeight > 0
+            ? ExtensionsButton : SidebarButton);
+        if (anchor.XamlRoot is not { } xamlRoot) return;
+        var rootWidth = xamlRoot.Size.Width;
+        var title = new TextBlock { Text = "Manage Extensions", FontSize = 15,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetHeadingLevel(title, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level1);
+        var list = new StackPanel { Spacing = 3 };
+        var status = new TextBlock { FontSize = 12, Opacity = .8, TextWrapping = TextWrapping.Wrap };
+        AutomationProperties.SetLiveSetting(status, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
+        var body = new ScrollViewer { MaxHeight = 270, Content = list,
+            HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        var folderButton = new Button { Content = "Add Folder…", FontSize = 11 };
+        var packageButton = new Button { Content = "Add .zip / .crx…", FontSize = 11 };
+        var footer = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        footer.Children.Add(folderButton);
+        footer.Children.Add(packageButton);
+        var layout = new StackPanel { Spacing = 7 };
+        layout.Children.Add(title);
+        layout.Children.Add(body);
+        layout.Children.Add(status);
+        layout.Children.Add(footer);
 
+        var rim = _isHighContrast ? DownloadPopupBrush("SystemControlForegroundBaseHighBrush")
+            : GlassSurface.CreatePanelRim(anchor.ActualTheme == ElementTheme.Dark);
+        var dark = anchor.ActualTheme == ElementTheme.Dark;
+        var tint = GlassSurface.PanelTone(dark);
+        var paint = _isHighContrast ? DownloadPopupBrush("ApplicationPageBackgroundThemeBrush")
+            : OpticalGlassAllowed() ? GlassSurface.CreatePanelFill(dark, tint, tint) : new SolidColorBrush(tint);
+        var surface = new Border { Width = Math.Clamp(rootWidth - 20, 220, 374), Padding = new Thickness(11),
+            CornerRadius = new CornerRadius(15), BorderThickness = new Thickness(1), BorderBrush = rim,
+            Background = paint, Child = layout, RequestedTheme = anchor.ActualTheme };
+        var flyout = new Flyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight,
+            Content = surface, FlyoutPresenterStyle = DownloadsFlyout.FlyoutPresenterStyle };
+        var closed = false;
+        flyout.Closed += (_, _) => closed = true;
+
+        void ShowStatus(string? text)
+        {
+            if (closed) return;
+            status.Text = text ?? "";
+            status.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
+        }
         async Task ReloadListAsync()
         {
-            listPanel.Children.Clear();
-            var items = await ExtensionService.ListAsync();
-            if (items.Count == 0)
+            try
             {
-                listPanel.Children.Add(new TextBlock { Text = "No extensions installed.", Opacity = 0.65, FontSize = 12 });
-                return;
+                var items = await ExtensionService.ListAsync();
+                if (closed) return;
+                list.Children.Clear();
+                ShowStatus(items.Count == 0 ? "No extensions installed." : null);
+                foreach (var extension in items)
+                {
+                    var row = new Grid { ColumnSpacing = 7, MinHeight = 40 };
+                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                    var label = new TextBlock { Text = extension.Name, FontSize = 12,
+                        VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+                    ToolTipService.SetToolTip(label, extension.Name);
+                    var toggle = new ToggleSwitch { IsOn = extension.IsEnabled, OnContent = "", OffContent = "",
+                        MinWidth = 0, VerticalAlignment = VerticalAlignment.Center };
+                    AutomationProperties.SetName(toggle, $"Enable {extension.Name}");
+                    var changing = false;
+                    toggle.Toggled += async (_, _) =>
+                    {
+                        if (changing || closed) return;
+                        changing = true;
+                        toggle.IsEnabled = false;
+                        var requested = toggle.IsOn;
+                        try
+                        {
+                            await ExtensionService.SetEnabledAsync(extension.Id, requested);
+                            ShowStatus(null);
+                        }
+                        catch (Exception ex)
+                        {
+                            toggle.IsOn = !requested;
+                            ShowStatus(ex.Message);
+                        }
+                        finally { toggle.IsEnabled = true; changing = false; }
+                    };
+
+                    var remove = new Button { Padding = new Thickness(7, 3, 7, 3), VerticalAlignment = VerticalAlignment.Center,
+                        Content = new FontIcon { Glyph = "\uE74D", FontSize = 13 } };
+                    AutomationProperties.SetName(remove, $"Remove {extension.Name}");
+                    ToolTipService.SetToolTip(remove, $"Remove {extension.Name}");
+                    remove.Click += async (_, _) =>
+                    {
+                        if (closed) return;
+                        remove.IsEnabled = false;
+                        flyout.Hide();
+                        var confirm = new ContentDialog
+                        {
+                            Title = $"Remove {extension.Name}?", Content = "This removes the extension from this browser profile.",
+                            PrimaryButtonText = "Remove", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close,
+                            XamlRoot = xamlRoot
+                        };
+                        await Task.Yield();
+                        try
+                        {
+                            if (await confirm.ShowAsync() != ContentDialogResult.Primary) return;
+                            await ExtensionService.RemoveAsync(extension.Id);
+                            await UpdateExtensionsButtonVisibilityAsync();
+                        }
+                        catch (Exception ex)
+                        {
+                            var error = new ContentDialog { Title = "Could not remove extension", Content = ex.Message,
+                                CloseButtonText = "OK", XamlRoot = xamlRoot };
+                            await error.ShowAsync();
+                        }
+                    };
+                    Grid.SetColumn(toggle, 1);
+                    Grid.SetColumn(remove, 2);
+                    row.Children.Add(label);
+                    row.Children.Add(toggle);
+                    row.Children.Add(remove);
+                    list.Children.Add(row);
+                }
             }
-
-            foreach (var ext in items)
-            {
-                var row = new Grid { ColumnSpacing = 8 };
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-                var nameBlock = new TextBlock
-                {
-                    Text = ext.Name,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    TextTrimming = TextTrimming.CharacterEllipsis
-                };
-                Grid.SetColumn(nameBlock, 0);
-
-                var toggle = new ToggleSwitch
-                {
-                    IsOn = ext.IsEnabled,
-                    OnContent = "On",
-                    OffContent = "Off",
-                    MinWidth = 0
-                };
-                toggle.Toggled += async (_, _) =>
-                {
-                    try
-                    {
-                        await ExtensionService.SetEnabledAsync(ext.Id, toggle.IsOn);
-                    }
-                    catch (Exception ex)
-                    {
-                        statusText.Text = ex.Message;
-                        statusText.Visibility = Visibility.Visible;
-                    }
-                };
-                Grid.SetColumn(toggle, 1);
-
-                var removeBtn = new Button { Content = "Remove", FontSize = 11, Padding = new Thickness(8, 4, 8, 4) };
-                removeBtn.Click += async (_, _) =>
-                {
-                    try
-                    {
-                        await ExtensionService.RemoveAsync(ext.Id);
-                        await ReloadListAsync();
-                        await UpdateExtensionsButtonVisibilityAsync();
-                    }
-                    catch (Exception ex)
-                    {
-                        statusText.Text = ex.Message;
-                        statusText.Visibility = Visibility.Visible;
-                    }
-                };
-                Grid.SetColumn(removeBtn, 2);
-
-                row.Children.Add(nameBlock);
-                row.Children.Add(toggle);
-                row.Children.Add(removeBtn);
-                listPanel.Children.Add(row);
-            }
+            catch (Exception ex) { ShowStatus(ex.Message); }
         }
 
-        await ReloadListAsync();
-
-        var addFolderBtn = new Button { Content = "Add Unpacked Folder..." };
-        var addPackageBtn = new Button { Content = "Add .zip / .crx..." };
-        var actionsRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        actionsRow.Children.Add(addFolderBtn);
-        actionsRow.Children.Add(addPackageBtn);
-
-        var noteText = new TextBlock
-        {
-            Text = "Chrome Web Store installs are not supported. Install from an unpacked folder or a .zip / .crx file.",
-            FontSize = 12,
-            Opacity = 0.75,
-            TextWrapping = TextWrapping.Wrap
-        };
-
-        var root = new StackPanel { Spacing = 12, MinWidth = 420 };
-        root.Children.Add(noteText);
-        root.Children.Add(actionsRow);
-        root.Children.Add(statusText);
-        root.Children.Add(new ScrollViewer { MaxHeight = 280, Content = listPanel });
-
-        var dlg = new ContentDialog
-        {
-            Title = "Extensions",
-            Content = root,
-            CloseButtonText = "Close",
-            XamlRoot = Content.XamlRoot
-        };
-
-        addFolderBtn.Click += async (_, _) =>
+        nint PickerOwner() => ownerHwnd != 0 ? ownerHwnd : WinRT.Interop.WindowNative.GetWindowHandle(this);
+        folderButton.Click += async (_, _) =>
         {
             var picker = new FolderPicker();
             picker.FileTypeFilter.Add("*");
-            WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, PickerOwner());
+            flyout.Hide();
             var folder = await picker.PickSingleFolderAsync();
-            if (folder is null) return;
-
-            dlg.Hide();
-            await ConfirmAndInstallFolderAsync(folder.Path);
+            if (folder is not null) await ConfirmAndInstallFolderAsync(folder.Path, xamlRoot);
         };
-
-        addPackageBtn.Click += async (_, _) =>
+        packageButton.Click += async (_, _) =>
         {
             var picker = new FileOpenPicker();
             picker.FileTypeFilter.Add(".zip");
             picker.FileTypeFilter.Add(".crx");
-            WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, PickerOwner());
+            flyout.Hide();
             var file = await picker.PickSingleFileAsync();
             if (file is null) return;
-
-            dlg.Hide();
             try
             {
                 var unpackedDir = ExtensionUnpacker.UnpackPackage(file.Path);
-                await ConfirmAndInstallFolderAsync(unpackedDir);
+                await ConfirmAndInstallFolderAsync(unpackedDir, xamlRoot);
             }
             catch (Exception ex)
             {
-                await ShowExtensionErrorAsync("Extension Package Error", ex.Message);
+                await ShowExtensionErrorAsync("Extension Package Error", ex.Message, xamlRoot);
             }
         };
-
-        await dlg.ShowAsync();
+        ShowStatus("Loading extensions…");
+        flyout.ShowAt(anchor);
+        await ReloadListAsync();
     }
 
-    private async Task ConfirmAndInstallFolderAsync(string folderPath)
+    private async Task ConfirmAndInstallFolderAsync(string folderPath, XamlRoot ownerRoot)
     {
         ExtensionManifest manifest;
         try
@@ -349,7 +371,7 @@ public sealed partial class MainWindow
         }
         catch (Exception ex)
         {
-            await ShowExtensionErrorAsync("Invalid Extension Manifest", ex.Message);
+            await ShowExtensionErrorAsync("Invalid Extension Manifest", ex.Message, ownerRoot);
             return;
         }
 
@@ -386,7 +408,7 @@ public sealed partial class MainWindow
             Content = panel,
             PrimaryButtonText = "Install",
             CloseButtonText = "Cancel",
-            XamlRoot = Content.XamlRoot
+            XamlRoot = ownerRoot
         };
 
         if (await confirmDlg.ShowAsync() == ContentDialogResult.Primary)
@@ -398,19 +420,19 @@ public sealed partial class MainWindow
             }
             catch (Exception ex)
             {
-                await ShowExtensionErrorAsync("Install Failed", ex.Message);
+                await ShowExtensionErrorAsync("Install Failed", ex.Message, ownerRoot);
             }
         }
     }
 
-    private async Task ShowExtensionErrorAsync(string title, string message)
+    private async Task ShowExtensionErrorAsync(string title, string message, XamlRoot ownerRoot)
     {
         var errDlg = new ContentDialog
         {
             Title = title,
             Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap },
             CloseButtonText = "OK",
-            XamlRoot = Content.XamlRoot
+            XamlRoot = ownerRoot
         };
         await errDlg.ShowAsync();
     }

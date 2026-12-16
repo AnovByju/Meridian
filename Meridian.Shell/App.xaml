@@ -28,11 +28,11 @@
                     <LinearGradientBrush x:Key="MeridianSelectionWash" StartPoint="0,0" EndPoint="1,1">
                         <GradientStop Offset="0" Color="#1887BDFF" /><GradientStop Offset="1" Color="#060A84FF" />
                     </LinearGradientBrush>
-                    <AcrylicBrush x:Key="MeridianContextGlass" TintColor="#283C57" TintOpacity="0.24" TintLuminosityOpacity="0.67" FallbackColor="#26374D" />
+                    <AcrylicBrush x:Key="MeridianContextGlass" TintColor="#353638" TintOpacity="0.28" TintLuminosityOpacity="0.73" FallbackColor="#2C2D2F" />
                     <LinearGradientBrush x:Key="MeridianContextRim" StartPoint="0,0" EndPoint="1,1">
-                        <GradientStop Offset="0" Color="#A6D8E8FC" />
-                        <GradientStop Offset="0.46" Color="#5490B0D4" />
-                        <GradientStop Offset="1" Color="#435E7798" />
+                        <GradientStop Offset="0" Color="#AEDFE0E3" />
+                        <GradientStop Offset="0.46" Color="#558F9195" />
+                        <GradientStop Offset="1" Color="#4A66686C" />
                     </LinearGradientBrush>
                     <AcrylicBrush x:Key="MeridianDownloadsSurface" TintColor="#242529" TintOpacity="0.72" TintLuminosityOpacity="0.90" FallbackColor="#25262A" />
                     <SolidColorBrush x:Key="MeridianDownloadsRim" Color="#526D717A" />
@@ -63,11 +63,11 @@
                     <LinearGradientBrush x:Key="MeridianSelectionWash" StartPoint="0,0" EndPoint="1,1">
                         <GradientStop Offset="0" Color="#150A84FF" /><GradientStop Offset="1" Color="#041B7EFA" />
                     </LinearGradientBrush>
-                    <AcrylicBrush x:Key="MeridianContextGlass" TintColor="#F6FAFF" TintOpacity="0.24" TintLuminosityOpacity="0.73" FallbackColor="#F1F6FD" />
+                    <AcrylicBrush x:Key="MeridianContextGlass" TintColor="#F8F8F8" TintOpacity="0.27" TintLuminosityOpacity="0.76" FallbackColor="#F4F4F5" />
                     <LinearGradientBrush x:Key="MeridianContextRim" StartPoint="0,0" EndPoint="1,1">
                         <GradientStop Offset="0" Color="#F2FFFFFF" />
-                        <GradientStop Offset="0.46" Color="#98C1D4ED" />
-                        <GradientStop Offset="1" Color="#6693ACCA" />
+                        <GradientStop Offset="0.46" Color="#98C8C9CC" />
+                        <GradientStop Offset="1" Color="#669FA1A5" />
                     </LinearGradientBrush>
                     <AcrylicBrush x:Key="MeridianDownloadsSurface" TintColor="#F8F9FB" TintOpacity="0.68" TintLuminosityOpacity="0.91" FallbackColor="#F7F8FA" />
                     <SolidColorBrush x:Key="MeridianDownloadsRim" Color="#6D9AABC1" />

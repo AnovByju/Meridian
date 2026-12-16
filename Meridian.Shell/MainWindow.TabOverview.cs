@@ -130,7 +130,6 @@ public sealed partial class MainWindow
         bool pinchClose = false, bool surfaceMotion = false)
     {
         if (open == IsTabOverviewOpen || (open && Tabs.Count == 0)) return;
-        if (open) CloseVaultList();
         var useSurfaceMotion = surfaceMotion || preservePageInput || pinchClose;
         var revision = ++_tabOverviewRevision;
         var wasCollapsed = TabOverviewOverlay.Visibility == Visibility.Collapsed;

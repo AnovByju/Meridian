@@ -184,16 +184,17 @@ public sealed partial class MainWindow
             var w = Math.Max(1, (int)Math.Round(pw * ratio));
             var h = Math.Max(1, (int)Math.Round(ph * ratio));
             var corner = panel.CornerRadius.TopLeft;
-            var pixels = await Task.Run(() => downloadsTone is { } tone
-                ? DrawDownloadsFrost(source, (int)sw, (int)sh, w, h, pw, ph, bounds.X, bounds.Y, vw, vh, tone, dark)
-                : DrawOpticalRim(source, (int)sw, (int)sh, w, h,
-                    pw, ph, bounds.X, bounds.Y, vw, vh, corner, dark, addressMenu));
-            if (!Current()) return;
             var isSidebarFrame = ReferenceEquals(panel, SidebarPanel);
-            if (isSidebarFrame) FadeSidebarOpticalFooter(pixels, w, h, ph);
+            var pixels = await Task.Run(() => isSidebarFrame
+                ? DrawSidebarOpticalTint(source, w, h, pw, ph, corner, dark)
+                : downloadsTone is { } tone
+                    ? DrawDownloadsFrost(source, (int)sw, (int)sh, w, h, pw, ph, bounds.X, bounds.Y, vw, vh, tone, dark)
+                    : DrawOpticalRim(source, (int)sw, (int)sh, w, h,
+                        pw, ph, bounds.X, bounds.Y, vw, vh, corner, dark, addressMenu));
+            if (!Current()) return;
             using var output = new InMemoryRandomAccessStream();
             var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, output);
-            encoder.SetPixelData(BitmapPixelFormat.Bgra8, isSidebarFrame ? BitmapAlphaMode.Straight : BitmapAlphaMode.Ignore, (uint)w, (uint)h, 96, 96, pixels);
+            encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore, (uint)w, (uint)h, 96, 96, pixels);
             await encoder.FlushAsync();
             output.Seek(0);
             var image = new BitmapImage();
