@@ -10,8 +10,6 @@ public sealed partial class MainWindow
     private bool _vaultProjectDialogOpen;
     private string? _lastStartedVaultProjectForTest;
 
-    private void OnVaultDownloadsOpening(object sender, object args) => RefreshVaultProjectLabel();
-
     private void RefreshVaultProjectLabel()
     {
         try

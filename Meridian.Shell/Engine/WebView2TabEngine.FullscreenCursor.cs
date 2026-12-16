@@ -4,11 +4,32 @@ namespace Meridian.Shell.Engine;
 
 public sealed partial class WebView2TabEngine
 {
-    private static async Task InstallFullscreenVideoCursorAsync(CoreWebView2 core)
+    internal bool FullscreenVideoCursorIdle { get; private set; }
+
+    private async Task InstallFullscreenVideoCursorAsync(CoreWebView2 core)
     {
         try
         {
-            await core.AddScriptToExecuteOnDocumentCreatedAsync(FullscreenVideoCursorScript);
+            var token = "meridian-fs-cursor-" + Guid.NewGuid().ToString("N");
+            core.NavigationStarting += (_, _) => FullscreenVideoCursorIdle = false;
+            core.ContainsFullScreenElementChanged += (_, _) =>
+            {
+                if (!core.ContainsFullScreenElement) FullscreenVideoCursorIdle = false;
+            };
+            core.WebMessageReceived += (_, args) =>
+            {
+                try
+                {
+                    var message = args.TryGetWebMessageAsString();
+                    if (message == token + ":idle")
+                        FullscreenVideoCursorIdle = core.ContainsFullScreenElement;
+                    else if (message == token + ":active")
+                        FullscreenVideoCursorIdle = false;
+                }
+                catch (ArgumentException) { /* The page may send non-string messages. */ }
+            };
+            await core.AddScriptToExecuteOnDocumentCreatedAsync(
+                FullscreenVideoCursorScript.Replace("__MERIDIAN_CURSOR_TOKEN__", token, StringComparison.Ordinal));
         }
         catch (Exception ex)
         {
@@ -24,6 +45,11 @@ public sealed partial class WebView2TabEngine
           const idleMs = 2000, intervalMs = 200;
           let timer = 0, hidden = null, playing = null, stylesReady = false;
           let lastActivity = 0, point = null;
+          const send = window.chrome?.webview?.postMessage.bind(window.chrome.webview);
+          const notify = idle => {
+            if (window === window.top)
+              send?.('__MERIDIAN_CURSOR_TOKEN__' + (idle ? ':idle' : ':active'));
+          };
 
           function ensureStyles(){
             if (stylesReady) return true;
@@ -47,7 +73,10 @@ public sealed partial class WebView2TabEngine
           }
 
           function reveal(){
-            if (hidden) hidden.removeAttribute(marker);
+            if (hidden) {
+              hidden.removeAttribute(marker);
+              notify(false);
+            }
             hidden = null;
           }
 
@@ -77,6 +106,7 @@ public sealed partial class WebView2TabEngine
               if (!ensureStyles()) return;
               target.setAttribute(marker, '');
               hidden = target;
+              notify(true);
             }
           }
 

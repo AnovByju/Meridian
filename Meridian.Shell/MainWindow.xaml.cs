@@ -275,7 +275,7 @@ public sealed partial class MainWindow : Window
         TabStrip.ItemsSource = Tabs;
         TabStrip.Loaded += (_, _) => BindTabTrackScrolling();
         FavoritesBar.ItemsSource = Store.Bookmarks;
-        DownloadsList.ItemsSource = Store.Downloads;
+        InitializeDownloadsPopup();
         HistoryList.ItemsSource = Store.SearchHistory("");
         UpdateDownloadsIndicator();
         RegisterShortcuts();
@@ -2293,7 +2293,8 @@ public sealed partial class MainWindow : Window
 
     private void OnTabOverviewItemClick(object sender, ItemClickEventArgs e)
     {
-        if (e.ClickedItem is BrowserTab tab) SetTabOverviewOpen(false, tab);
+        if (e.ClickedItem is BrowserTab tab)
+            ActivateOverviewCard(tab, OverviewModifierDown(VirtualKey.Control), OverviewModifierDown(VirtualKey.Shift));
         else if (ReferenceEquals(e.ClickedItem, OverviewTileTemplateSelector.NewTabMarker)) _ = OpenNewTabFromOverviewAsync();
     }
 
@@ -2305,7 +2306,7 @@ public sealed partial class MainWindow : Window
         }
         else if (e.Key == VirtualKey.Enter && TabOverviewGrid.SelectedItem is BrowserTab tab)
         {
-            SetTabOverviewOpen(false, tab);
+            SelectOverviewCard(tab);
             e.Handled = true;
         }
         else if (e.Key == VirtualKey.Enter && ReferenceEquals(TabOverviewGrid.SelectedItem, OverviewTileTemplateSelector.NewTabMarker))
@@ -2317,15 +2318,13 @@ public sealed partial class MainWindow : Window
 
     private void OnClearDownloadsClick(object sender, RoutedEventArgs e)
     {
-        Store.Downloads.Clear();
-        UpdateDownloadsIndicator();
+        ClearDownloadsPopup();
     }
 
     private void UpdateDownloadsIndicator()
     {
         var count = Volatile.Read(ref _activeVaultTransfers);
         var active = count > 0;
-        var hasDownloads = Store.Downloads.Count > 0;
         UpdateToolbarCustomizationVisibility();
         var visibility = active ? Visibility.Visible : Visibility.Collapsed;
         DownloadsProgressRing.IsActive = active;
@@ -2334,7 +2333,7 @@ public sealed partial class MainWindow : Window
         SidebarDownloadingBadge.Visibility = visibility;
         SidebarDownloadingCount.Text = count.ToString(System.Globalization.CultureInfo.CurrentCulture);
         DownloadsEmptyText.Text = active ? "Downloading to Vault…" : "No downloads yet.";
-        DownloadsEmptyText.Visibility = !hasDownloads || active ? Visibility.Visible : Visibility.Collapsed;
+        if (_downloadsPopupOpen) RenderDownloadsPopup();
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(SidebarDownloadsButton, active ? $"Downloads, {count} active" : "Downloads");
     }
 

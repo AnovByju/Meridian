@@ -38,6 +38,7 @@ public sealed class LoadCompletedEventArgs(Uri uri, string title, bool success) 
 { public Uri Uri { get; } = uri; public string Title { get; } = title; public bool Success { get; } = success; }
 public sealed class NewWindowRequestedEventArgs(Uri uri, NewWindowDisposition disposition) : EventArgs
 { public Uri Uri { get; } = uri; public NewWindowDisposition Disposition { get; } = disposition; public bool Handled { get; set; } }
+public sealed record DownloadTransferControls(Action Pause, Action Resume, Action Cancel);
 public sealed class DownloadRequestedEventArgs(Uri uri, string suggestedName) : EventArgs
 {
     public Uri Uri { get; } = uri;
@@ -50,6 +51,8 @@ public sealed class DownloadRequestedEventArgs(Uri uri, string suggestedName) : 
     public Action? OnInterrupted { get; set; }
     public Func<bool>? OnResuming { get; set; }
     public Action<long, long?>? OnProgress { get; set; }
+    public Action<DownloadTransferControls>? OnTransferControls { get; set; }
+    public Action<bool>? OnPaused { get; set; }
 }
 public sealed class PermissionRequestedEventArgs(string origin, PermissionKind kind) : EventArgs
 { public string Origin { get; } = origin; public PermissionKind Kind { get; } = kind; public PermissionDecision Decision { get; set; } = PermissionDecision.Ask; }

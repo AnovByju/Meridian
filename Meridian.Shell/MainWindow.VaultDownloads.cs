@@ -75,6 +75,8 @@ public sealed partial class MainWindow
                 DispatcherQueue.TryEnqueue(UpdateDownloadsIndicator);
             }
             request.OnProgress = (received, total) => SetVaultTransferProgressBytes(progressId, received, total);
+            request.OnTransferControls = controls => SetVaultTransferControls(progressId, controls);
+            request.OnPaused = paused => SetVaultTransferPaused(progressId, paused);
             request.OnInterrupted = () =>
             {
                 Interlocked.Exchange(ref pending, null)?.Dispose();
@@ -147,7 +149,11 @@ public sealed partial class MainWindow
     {
         Store.Downloads.Insert(0, new DownloadItem(fileName, filePath, "") { Status = status });
         UpdateDownloadsIndicator();
-        if (status == "Saved to Vault") RefreshVaultListIfOpen();
+        if (status == "Saved to Vault")
+        {
+            RefreshVaultListIfOpen();
+            if (_downloadsPopupOpen) _ = RefreshDownloadsPopupHistoryAsync();
+        }
     }
 
     internal static string SafeVaultFileName(string suggestedName)

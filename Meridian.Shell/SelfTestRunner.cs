@@ -559,6 +559,7 @@ internal static class SelfTestRunner
                 Record("VaultShowsIndicatorsDuringDownloadBeforeFiling", window.VaultTransferIndicatorsVisibleForTest);
                 await WaitUntilAsync(() => window.VaultTransferProgressVisibleForTest("vault-project.txt", 50), 3500);
                 Record("VaultSidebarDisplaysRealHalfDownload", window.VaultTransferProgressVisibleForTest("vault-project.txt", 50));
+                Record("DownloadsPopupDisplaysRealHalfDownload", await window.VerifyActiveDownloadsPopupForTestAsync("vault-project.txt", 50));
                 window.SetVaultProjectForTest(null);
             }
             finally { server.ReleaseVaultProjectDownload(); }
@@ -808,8 +809,13 @@ internal static class SelfTestRunner
             await window.ToggleVaultToolbarAsync(focus: false);
             var toolbarVaultOpened = window.VaultListIsOpenForTest;
             await window.ToggleVaultToolbarAsync(focus: false);
-            Record("DownloadsToolbarTogglesVaultAndKeepsPage", toolbarVaultOpened &&
+            Record("VaultCanStillToggleAndKeepPage", toolbarVaultOpened &&
                 !window.VaultListIsOpenForTest && ReferenceEquals(downloadTab, window.ActiveTab));
+            var downloadPopup = await window.VerifyDownloadsPopupForTestAsync();
+            Record("DownloadsToolbarOpensPopupInBothThemes", downloadPopup.Opened && downloadPopup.Theme);
+            Record("DownloadsPopupFiltersAndGroups", downloadPopup.Search && downloadPopup.Dates);
+            Record("DownloadsPopupOpenVaultKeepsTab", downloadPopup.Vault);
+            Record("DownloadsPopupDismissLeavesFileAndVaultRecord", downloadPopup.KeepsFiles);
             var captionPieces = MainWindow.KeepCaptionOutsideAddress(
                 new Windows.Graphics.RectInt32(0, 0, 600, 52), new Windows.Graphics.RectInt32(100, 7, 410, 38)).ToArray();
             Record("AddressControlsAreExcludedFromTitlebarDrag",

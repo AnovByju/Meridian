@@ -1,11 +1,13 @@
 using System.Globalization;
+using Meridian.Core.Engine;
 using Microsoft.UI.Xaml;
 
 namespace Meridian.Shell;
 
 public sealed partial class MainWindow
 {
-    private sealed record VaultTransferProgress(string FileName, long Received = 0, long? Total = null);
+    private sealed record VaultTransferProgress(string FileName, long Received = 0, long? Total = null, bool Paused = false,
+        DownloadTransferControls? Controls = null);
 
     private readonly object _vaultTransferProgressGate = new();
     private readonly SortedDictionary<long, VaultTransferProgress> _vaultTransferProgress = new();
@@ -34,6 +36,21 @@ public sealed partial class MainWindow
         QueueVaultTransferProgress();
     }
 
+    private void SetVaultTransferControls(long id, DownloadTransferControls controls)
+    {
+        lock (_vaultTransferProgressGate)
+            if (_vaultTransferProgress.TryGetValue(id, out var current))
+                _vaultTransferProgress[id] = current with { Controls = controls };
+        QueueVaultTransferProgress();
+    }
+
+    private void SetVaultTransferPaused(long id, bool paused)
+    {
+        lock (_vaultTransferProgressGate)
+            if (_vaultTransferProgress.TryGetValue(id, out var current))
+                _vaultTransferProgress[id] = current with { Paused = paused };
+        QueueVaultTransferProgress();
+    }
     private void QueueVaultTransferProgress()
     {
         if (Interlocked.Exchange(ref _vaultTransferProgressPosted, 1) != 0) return;
@@ -48,6 +65,7 @@ public sealed partial class MainWindow
     {
         VaultTransferProgress? progress;
         lock (_vaultTransferProgressGate) progress = _vaultTransferProgress.Values.FirstOrDefault();
+        if (_downloadsPopupOpen) RefreshPopupActiveDownloads();
         SidebarDownloadProgressPanel.Visibility = progress is null ? Visibility.Collapsed : Visibility.Visible;
         if (progress is null)
         {
@@ -60,7 +78,7 @@ public sealed partial class MainWindow
 
         SidebarDownloadFileName.Text = progress.FileName;
         var percent = VaultTransferPercent(progress.Received, progress.Total);
-        SidebarDownloadAmount.Text = percent is { } n
+        SidebarDownloadAmount.Text = progress.Paused ? "Paused" : percent is { } n
             ? (n / 100d).ToString("P0", CultureInfo.CurrentCulture)
             : progress.Received > 0 ? FormatReceivedBytes(progress.Received) : "Downloading";
         SidebarDownloadProgressBar.Value = percent ?? 0;

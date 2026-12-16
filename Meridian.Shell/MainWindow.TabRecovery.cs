@@ -37,7 +37,7 @@ public sealed partial class MainWindow
 
     private void InitializeTabRecovery()
     {
-        var menu = new MenuFlyout();
+        var menu = new MenuFlyout { MenuFlyoutPresenterStyle = (Style)Application.Current.Resources["MeridianContextMenuPresenterStyle"] };
         menu.Opening += (_, _) => PopulateRecentlyClosedMenu(menu);
         NewTabButton.ContextFlyout = menu;
         var newPrivateTab = new KeyboardAccelerator
@@ -70,7 +70,7 @@ public sealed partial class MainWindow
 
     private void AttachDirectionalHistory(Button button, bool forward)
     {
-        var menu = new MenuFlyout();
+        var menu = new MenuFlyout { MenuFlyoutPresenterStyle = (Style)Application.Current.Resources["MeridianContextMenuPresenterStyle"] };
         var generation = 0;
         menu.Opening += (_, _) => _ = PopulateDirectionalHistoryAsync(menu, ++generation, () => generation, forward);
         menu.Closed += (_, _) => generation++;

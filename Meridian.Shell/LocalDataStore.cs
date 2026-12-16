@@ -29,6 +29,7 @@ public sealed class DownloadItem : INotifyPropertyChanged
     public string FilePath { get; }
     public string Url { get; }
     public Action? CancelAction { get; set; }
+    public DateTimeOffset AddedUtc { get; } = DateTimeOffset.UtcNow;
     public string Status { get => _status; set { _status = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Status))); } }
     public event PropertyChangedEventHandler? PropertyChanged;
 

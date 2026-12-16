@@ -82,9 +82,12 @@ public sealed partial class MainWindow
                 TabOverviewOverlay.Visibility == Visibility.Collapsed && _overviewFlight is null;
 
             SetTabOverviewOpen(true);
-            SetTabOverviewOpen(false, other);
-            await Task.Delay(OverviewCloseDuration + TimeSpan.FromMilliseconds(130));
-            var select = ReferenceEquals(ActiveTab, other) && !IsTabOverviewOpen &&
+            var exitsBeforeCard = _overviewSnapshotExitCount;
+            SelectOverviewCard(other);
+            var cardUsesSurfaceFade = ReferenceEquals(ActiveTab, other) && !TabOverviewOverlay.IsHitTestVisible &&
+                _overviewFlight is null && _overviewSnapshotExitCount == exitsBeforeCard;
+            await Task.Delay(OverviewPinchFadeDuration + TimeSpan.FromMilliseconds(130));
+            var select = cardUsesSurfaceFade && ReferenceEquals(ActiveTab, other) && !IsTabOverviewOpen &&
                 TabOverviewOverlay.Visibility == Visibility.Collapsed && !TabOverviewOverlay.IsHitTestVisible;
 
             bool? snapshot = usesMotion
@@ -109,6 +112,15 @@ public sealed partial class MainWindow
         }
     }
 
+    private void SelectOverviewCard(BrowserTab tab)
+    {
+        if (!IsTabOverviewOpen || !Tabs.Contains(tab)) return;
+
+        // Card activation follows the same whole-overview motion as toolbar/pinch.
+        // Selection and input are handed to the live tab without a snapshot flight.
+        SetTabOverviewOpen(false, tab, surfaceMotion: true);
+    }
+
     private void OnTabOverviewToolbarClick(object sender, RoutedEventArgs e) =>
         SetTabOverviewOpen(!IsTabOverviewOpen, select: null, surfaceMotion: true);
 
@@ -125,6 +137,7 @@ public sealed partial class MainWindow
         var previousFlight = _overviewFlight;
         ClearOverviewFlight();
         _isTabOverviewOpen = open;
+        if (!open) ClearOverviewBatchSelection();
         UpdateToolbarCustomizationVisibility();
         SidebarDownloadsButton.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
         if (open) DownloadsFlyout.Hide();
@@ -777,6 +790,7 @@ public sealed partial class MainWindow
         TabOverviewNoResults.Visibility = shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (query.Length == 0) shown.Add(OverviewTileTemplateSelector.NewTabMarker);
         TabOverviewGrid.ItemsSource = shown;
+        PruneOverviewBatchSelection(shown.OfType<BrowserTab>().ToArray());
         if (selected is not null && shown.Contains(selected)) TabOverviewGrid.SelectedItem = selected;
         else if (shown.OfType<BrowserTab>().FirstOrDefault() is { } first) TabOverviewGrid.SelectedItem = first;
     }

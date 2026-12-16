@@ -56,6 +56,7 @@ public sealed partial class MainWindow
         Closed += (_, _) =>
         {
             _captionHoverTimer?.Stop();
+            RestoreFullscreenVideoCursor();
             PointerSpot.ClearPolled(ref _chromeSpot);
         };
         Activated += (_, args) =>
@@ -63,7 +64,11 @@ public sealed partial class MainWindow
             _isWindowActive = args.WindowActivationState != WindowActivationState.Deactivated;
             UpdateTrafficLightColors();
             ApplyRoundedWindowCorners();
-            if (!_isWindowActive) PointerSpot.ClearPolled(ref _chromeSpot);
+            if (!_isWindowActive)
+            {
+                RestoreFullscreenVideoCursor();
+                PointerSpot.ClearPolled(ref _chromeSpot);
+            }
         };
 
         _captionHoverTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
@@ -237,6 +242,7 @@ public sealed partial class MainWindow
     {
         if (!_isFullScreen) return;
         _isFullScreen = false;
+        RestoreFullscreenVideoCursor();
         _fullScreenToolbarVisible = false;
         if (ActiveTab?.Engine is Engine.WebView2TabEngine { IsFullScreen: true } wv2)
             _ = wv2.ExecuteScriptAsync("if(document.fullscreenElement)document.exitFullscreen();");
@@ -275,6 +281,7 @@ public sealed partial class MainWindow
 
     private void PollCaptionHover()
     {
+        PollFullscreenVideoCursor();
         if (RootGrid.XamlRoot is not null)
             PointerSpot.PollWindow(WinRT.Interop.WindowNative.GetWindowHandle(this), RootGrid, ref _chromeSpot);
         else

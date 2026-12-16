@@ -28,7 +28,7 @@ public sealed partial class MainWindow
 
     private MenuFlyout CreateToolbarContextMenu()
     {
-        var menu = new MenuFlyout();
+        var menu = new MenuFlyout { MenuFlyoutPresenterStyle = (Style)Application.Current.Resources["MeridianContextMenuPresenterStyle"] };
         var item = new MenuFlyoutItem { Text = "Customize Toolbar…" };
         item.Click += OnCustomizeToolbarClick;
         menu.Items.Add(item);
@@ -272,7 +272,7 @@ public sealed partial class MainWindow
             : Math.Clamp((int)((width - fixedWidth - (sidebarVisible ? sidebarWidth : 0)) / 36), 0, ToolbarLayout.OptionalActions.Length);
         SidebarPill.Visibility = sidebarVisible ? Visibility.Visible : Visibility.Collapsed;
         var shown = 0;
-        var hasDownloads = Store.Downloads.Count > 0 || Volatile.Read(ref _activeVaultTransfers) > 0;
+        var hasDownloads = _downloadsPopupOpen || Store.Downloads.Count > 0 || DownloadsPopupHasRecentFiles || Volatile.Read(ref _activeVaultTransfers) > 0;
         foreach (var id in _toolbarLayout.Order)
             OptionalToolbarButton(id).Visibility = !(IsTabOverviewOpen && id == "downloads") && _toolbarLayout.Allows(id, hasDownloads) && shown++ < capacity
                 ? Visibility.Visible : Visibility.Collapsed;

@@ -61,7 +61,7 @@ public sealed partial class WebView2TabEngine
         try
         {
             _pageContextMenu?.Hide();
-            menu = new MenuFlyout();
+            menu = new MenuFlyout { MenuFlyoutPresenterStyle = (Style)Application.Current.Resources["MeridianContextMenuPresenterStyle"] };
             int remaining = 300;
             if (!TryBuildWebMenu(args.MenuItems, menu.Items, Select, 0, ref remaining) || menu.Items.Count == 0)
                 return;

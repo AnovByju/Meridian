@@ -251,16 +251,88 @@ public sealed partial class WebView2TabEngine : IBrowserTabEngine
                 e.ResultFilePath = args.ResultPath;
 
             if (args.OnCompleted is not { } completed) return;
+            bool terminal = false, pauseRequested = false, paused = false;
+            bool interrupted = false, notifiedInterruption = false;
+            bool cancelRequested = false;
+
             if (args.OnProgress is not null)
             {
                 download.BytesReceivedChanged += OnBytesReceivedChanged;
                 ReportProgress(download);
             }
             download.StateChanged += OnDownloadStateChanged;
+            args.OnTransferControls?.Invoke(new DownloadTransferControls(
+                () => OnUiThread(PauseDownload), () => OnUiThread(ResumeDownload), () => OnUiThread(CancelDownload)));
+
+            void OnUiThread(Action action)
+            {
+                void Guarded()
+                {
+                    if (terminal) return;
+                    try { action(); }
+                    catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
+                    {
+                        pauseRequested = false;
+                        Diagnostics.Log("WARN", $"Download control unavailable ({ex.GetType().Name})");
+                    }
+                }
+                if (_webView.DispatcherQueue.HasThreadAccess) Guarded();
+                else _webView.DispatcherQueue.TryEnqueue(Guarded);
+            }
+
+            void PauseDownload()
+            {
+                if (paused || pauseRequested || interrupted || cancelRequested ||
+                    download.State != CoreWebView2DownloadState.InProgress) return;
+                pauseRequested = true;
+                download.Pause();
+                if (download.State == CoreWebView2DownloadState.Interrupted)
+                    OnDownloadStateChanged(download, EventArgs.Empty);
+            }
+
+            void ResumeDownload()
+            {
+                if (cancelRequested || !interrupted || !download.CanResume ||
+                    download.State != CoreWebView2DownloadState.Interrupted) return;
+                download.Resume();
+                if (download.State == CoreWebView2DownloadState.InProgress)
+                    OnDownloadStateChanged(download, EventArgs.Empty);
+            }
+
+            void CancelDownload()
+            {
+                if (terminal || cancelRequested || download.State == CoreWebView2DownloadState.Completed) return;
+                cancelRequested = true;
+                pauseRequested = false;
+                try { download.Cancel(); }
+                catch (InvalidOperationException) when (download.State == CoreWebView2DownloadState.Interrupted) { }
+                catch (System.Runtime.InteropServices.COMException) when (download.State == CoreWebView2DownloadState.Interrupted) { }
+                catch { cancelRequested = false; throw; }
+                // On some runtime versions cancelling a paused item leaves its
+                // state Interrupted, so there is no second StateChanged event.
+                if (!terminal && download.State != CoreWebView2DownloadState.Completed)
+                    FinishInterrupted(download);
+            }
+
+            void NotifyInterrupted()
+            {
+                if (notifiedInterruption) return;
+                notifiedInterruption = true;
+                args.OnInterrupted?.Invoke();
+            }
+
+            void FinishInterrupted(CoreWebView2DownloadOperation sender)
+            {
+                if (terminal) return;
+                terminal = true;
+                StopObserving(sender);
+                NotifyInterrupted();
+            }
 
             void OnBytesReceivedChanged(CoreWebView2DownloadOperation sender, object _)
             {
-                if (sender.State == CoreWebView2DownloadState.InProgress) ReportProgress(sender);
+                if (!terminal && !cancelRequested && !paused &&
+                    sender.State == CoreWebView2DownloadState.InProgress) ReportProgress(sender);
             }
 
             void ReportProgress(CoreWebView2DownloadOperation sender)
@@ -271,25 +343,58 @@ public sealed partial class WebView2TabEngine : IBrowserTabEngine
 
             void StopObserving(CoreWebView2DownloadOperation sender)
             {
-                sender.StateChanged -= OnDownloadStateChanged;
-                if (args.OnProgress is not null) sender.BytesReceivedChanged -= OnBytesReceivedChanged;
+                try { sender.StateChanged -= OnDownloadStateChanged; }
+                catch (System.Runtime.InteropServices.COMException) { }
+                if (args.OnProgress is not null)
+                {
+                    try { sender.BytesReceivedChanged -= OnBytesReceivedChanged; }
+                    catch (System.Runtime.InteropServices.COMException) { }
+                }
             }
 
             void OnDownloadStateChanged(CoreWebView2DownloadOperation sender, object _)
             {
+                if (terminal) return;
                 switch (sender.State)
                 {
                     case CoreWebView2DownloadState.Completed:
+                        terminal = true;
                         StopObserving(sender);
                         completed();
                         break;
                     case CoreWebView2DownloadState.Interrupted:
-                        args.OnInterrupted?.Invoke();
-                        if (!sender.CanResume) StopObserving(sender);
+                        if (cancelRequested || !sender.CanResume)
+                        {
+                            FinishInterrupted(sender);
+                            break;
+                        }
+                        if (interrupted) break;
+                        interrupted = true;
+                        if (pauseRequested)
+                        {
+                            pauseRequested = false;
+                            paused = true;
+                            args.OnPaused?.Invoke(true);
+                        }
+                        else NotifyInterrupted();
                         break;
                     case CoreWebView2DownloadState.InProgress:
-                        if (args.OnResuming is { } resume && !resume()) sender.Cancel();
-                        else ReportProgress(sender);
+                        if (interrupted)
+                        {
+                            interrupted = false;
+                            if (args.OnResuming is { } resume && !resume())
+                            {
+                                CancelDownload();
+                                break;
+                            }
+                            notifiedInterruption = false;
+                            if (paused)
+                            {
+                                paused = false;
+                                args.OnPaused?.Invoke(false);
+                            }
+                        }
+                        ReportProgress(sender);
                         break;
                 }
             }

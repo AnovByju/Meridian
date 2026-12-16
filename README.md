@@ -2,6 +2,14 @@
 
 Meridian is a Windows browser built with WinUI 3, .NET 8, and WebView2.
 
+## Everyday use
+
+- **Downloads:** Click **Downloads** in the toolbar to see recent downloads grouped by date or use search to find an entry. In-progress downloads show received bytes and pause, resume, and cancel controls. Clearing the list or removing an entry does not delete the downloaded file. Choose **Open Vault** at the bottom of the panel, or click **Downloads** in the sidebar to open Vault directly. While Vault is open, the address bar searches your local Vault files.
+- **Right-click menus:** Meridian uses light frosted glass in light mode and dark smoke in dark mode, with system colors in high-contrast mode.
+- **All Tabs:** Click a tab preview or press Enter on a selected preview to switch to that tab with the same smooth fade as the toolbar and pinch gesture. Ctrl-click toggles individual tabs, Shift-click selects a range, and right-click offers **Close Selected Tabs**.
+- **Full-screen video:** Meridian attempts to hide the pointer after a brief idle period during full-screen playback. Behavior can vary by player.
+- **Page zoom:** When a page is zoomed, click **Reset to 100%** in the address bar to return to its default size.
+
 ## Build
 
 Requires the .NET 8 SDK, Windows App SDK 1.6, and WebView2 Evergreen Runtime.
@@ -19,12 +27,3 @@ node tools/reader_test.js
 ```
 
 The reader test requires `jsdom` (`npm i jsdom`).
-
-## Milestones
-
-- M0 through M1b: done.
-- M2 Steps 0 through 2: done.
-- `StartPageBackgroundFunction` remains failing: the checkbox toggles in JavaScript, but
-  the host setting is not persisted.
-
-KNOWN ISSUE: the app currently does not start after M2 Step 2; under investigation.
