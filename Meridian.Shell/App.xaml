@@ -17,6 +17,11 @@
                     <SolidColorBrush x:Key="TextControlSelectionHighlightColor" Color="#316EBB" />
                     <SolidColorBrush x:Key="SystemControlHighlightAccentBrush" Color="#4D9FFF" />
                     <SolidColorBrush x:Key="FocusStrokeColorOuterBrush" Color="#4D9FFF" />
+                    <SolidColorBrush x:Key="MeridianOverviewBatchBlue" Color="#0A84FF" />
+                    <SolidColorBrush x:Key="MeridianOverviewBatchCheck" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="MeridianOverviewControlFill" Color="#193A78B6" />
+                    <SolidColorBrush x:Key="MeridianOverviewControlEdge" Color="#554D9FFF" />
+                    <SolidColorBrush x:Key="MeridianOverviewControlInk" Color="#BCDFFF" />
                     <LinearGradientBrush x:Key="MeridianSelectionRim" StartPoint="0,0" EndPoint="1,1">
                         <GradientStop Offset="0" Color="#FF93CEFF" /><GradientStop Offset="0.52" Color="#FF4D9FFF" /><GradientStop Offset="1" Color="#EF0A7AF5" />
                     </LinearGradientBrush>
@@ -24,8 +29,10 @@
                         <GradientStop Offset="0" Color="#1887BDFF" /><GradientStop Offset="1" Color="#060A84FF" />
                     </LinearGradientBrush>
                     <AcrylicBrush x:Key="MeridianMenuGlass" TintColor="#323943" TintOpacity="0.58" TintLuminosityOpacity="0.92" FallbackColor="#292F39" />
-                    <AcrylicBrush x:Key="MeridianContextGlass" TintColor="#1B2738" TintOpacity="0.38" TintLuminosityOpacity="0.65" FallbackColor="#202A38" />
+                    <AcrylicBrush x:Key="MeridianContextGlass" TintColor="#263442" TintOpacity="0.28" TintLuminosityOpacity="0.82" FallbackColor="#26313F" />
                     <SolidColorBrush x:Key="MeridianContextRim" Color="#60C6DAF1" />
+                    <AcrylicBrush x:Key="MeridianDownloadsSurface" TintColor="#242529" TintOpacity="0.72" TintLuminosityOpacity="0.90" FallbackColor="#25262A" />
+                    <SolidColorBrush x:Key="MeridianDownloadsRim" Color="#526D717A" />
                     <LinearGradientBrush x:Key="MeridianMenuRim" StartPoint="0,0" EndPoint="1,1">
                         <GradientStop Offset="0" Color="#6FFFFFFF" />
                         <GradientStop Offset="0.48" Color="#36AEC5DE" />
@@ -47,6 +54,11 @@
                     <SolidColorBrush x:Key="TextControlSelectionHighlightColor" Color="#B7D9FF" />
                     <SolidColorBrush x:Key="SystemControlHighlightAccentBrush" Color="#005FC8" />
                     <SolidColorBrush x:Key="FocusStrokeColorOuterBrush" Color="#005FC8" />
+                    <SolidColorBrush x:Key="MeridianOverviewBatchBlue" Color="#005FC8" />
+                    <SolidColorBrush x:Key="MeridianOverviewBatchCheck" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="MeridianOverviewControlFill" Color="#1461A8FC" />
+                    <SolidColorBrush x:Key="MeridianOverviewControlEdge" Color="#49005FC8" />
+                    <SolidColorBrush x:Key="MeridianOverviewControlInk" Color="#0053B0" />
                     <LinearGradientBrush x:Key="MeridianSelectionRim" StartPoint="0,0" EndPoint="1,1">
                         <GradientStop Offset="0" Color="#FF258EFF" /><GradientStop Offset="0.52" Color="#FF006ADB" /><GradientStop Offset="1" Color="#FF0056B9" />
                     </LinearGradientBrush>
@@ -54,8 +66,10 @@
                         <GradientStop Offset="0" Color="#150A84FF" /><GradientStop Offset="1" Color="#041B7EFA" />
                     </LinearGradientBrush>
                     <AcrylicBrush x:Key="MeridianMenuGlass" TintColor="#F4F7FA" TintOpacity="0.68" TintLuminosityOpacity="0.94" FallbackColor="#F4F6FA" />
-                    <AcrylicBrush x:Key="MeridianContextGlass" TintColor="#F3F8FC" TintOpacity="0.43" TintLuminosityOpacity="0.71" FallbackColor="#F1F5FA" />
+                    <AcrylicBrush x:Key="MeridianContextGlass" TintColor="#F7FAFD" TintOpacity="0.29" TintLuminosityOpacity="0.86" FallbackColor="#F2F6FA" />
                     <SolidColorBrush x:Key="MeridianContextRim" Color="#B9FFFFFF" />
+                    <AcrylicBrush x:Key="MeridianDownloadsSurface" TintColor="#F8F9FB" TintOpacity="0.68" TintLuminosityOpacity="0.91" FallbackColor="#F7F8FA" />
+                    <SolidColorBrush x:Key="MeridianDownloadsRim" Color="#6D9AABC1" />
                     <LinearGradientBrush x:Key="MeridianMenuRim" StartPoint="0,0" EndPoint="1,1">
                         <GradientStop Offset="0" Color="#D0FFFFFF" />
                         <GradientStop Offset="0.48" Color="#73AEC5DE" />
@@ -77,11 +91,18 @@
                     <SolidColorBrush x:Key="TextControlSelectionHighlightColor" Color="{ThemeResource SystemColorHighlightColor}" />
                     <SolidColorBrush x:Key="SystemControlHighlightAccentBrush" Color="{ThemeResource SystemColorHighlightColor}" />
                     <SolidColorBrush x:Key="FocusStrokeColorOuterBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="MeridianOverviewBatchBlue" Color="{ThemeResource SystemColorHighlightColor}" />
+                    <SolidColorBrush x:Key="MeridianOverviewBatchCheck" Color="{ThemeResource SystemColorHighlightTextColor}" />
+                    <SolidColorBrush x:Key="MeridianOverviewControlFill" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="MeridianOverviewControlEdge" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="MeridianOverviewControlInk" Color="{ThemeResource SystemColorWindowTextColor}" />
                     <SolidColorBrush x:Key="MeridianSelectionRim" Color="{ThemeResource SystemColorHighlightColor}" />
                     <SolidColorBrush x:Key="MeridianSelectionWash" Color="Transparent" />
                     <SolidColorBrush x:Key="MeridianMenuGlass" Color="{ThemeResource SystemColorWindowColor}" />
                     <SolidColorBrush x:Key="MeridianContextGlass" Color="{ThemeResource SystemColorWindowColor}" />
                     <SolidColorBrush x:Key="MeridianContextRim" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="MeridianDownloadsSurface" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="MeridianDownloadsRim" Color="{ThemeResource SystemColorWindowTextColor}" />
                     <SolidColorBrush x:Key="MeridianMenuRim" Color="{ThemeResource SystemColorWindowTextColor}" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>

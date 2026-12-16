@@ -814,7 +814,8 @@ internal static class SelfTestRunner
             var downloadPopup = await window.VerifyDownloadsPopupForTestAsync();
             Record("DownloadsToolbarOpensPopupInBothThemes", downloadPopup.Opened && downloadPopup.Theme);
             Record("DownloadsPopupFiltersAndGroups", downloadPopup.Search && downloadPopup.Dates);
-            Record("DownloadsPopupOpenVaultKeepsTab", downloadPopup.Vault);
+            Record("DownloadsPopupScrollsInsideTheList", downloadPopup.Scroll);
+            Record("DownloadsPopupLeavesVaultInSidebar", downloadPopup.SidebarVault);
             Record("DownloadsPopupDismissLeavesFileAndVaultRecord", downloadPopup.KeepsFiles);
             var captionPieces = MainWindow.KeepCaptionOutsideAddress(
                 new Windows.Graphics.RectInt32(0, 0, 600, 52), new Windows.Graphics.RectInt32(100, 7, 410, 38)).ToArray();

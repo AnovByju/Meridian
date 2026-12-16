@@ -285,7 +285,7 @@ public sealed partial class MainWindow
         {
             _toolbarLayout = new ToolbarLayout(["downloads", "pip", "overview", "share"], ["pip"], "always");
             ApplyToolbarCustomization();
-            var grouped = RightToolbarHasNoDividersForTest && DownloadsCustomizeToolbarButton.IsEnabled &&
+            var grouped = RightToolbarHasNoDividersForTest && ToolbarRightClickOffersCustomizationForTest &&
                 RightToolbarItems.Children.Count(child => child.Visibility == Visibility.Visible) >= 2;
             _toolbarLayout = new ToolbarLayout(["pip", "share", "overview", "downloads"], ["share", "pip", "overview"], "hidden");
             ApplyToolbarCustomization();

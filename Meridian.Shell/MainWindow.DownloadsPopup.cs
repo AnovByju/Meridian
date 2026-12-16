@@ -21,6 +21,7 @@ public sealed partial class MainWindow
     private bool _downloadsPopupOpen, _downloadsPopupInitialized;
     private long _downloadPopupCutoff;
     private int _downloadPopupLoad;
+    private Brush? _downloadsPageAccent;
     private bool DownloadsPopupHasRecentFiles => _downloadPopupHistory.Any(IsDownloadPopupRowVisible);
 
     private void InitializeDownloadsPopup()
@@ -37,13 +38,52 @@ public sealed partial class MainWindow
     private void OnVaultDownloadsOpening(object sender, object args)
     {
         _downloadsPopupOpen = true;
-        if (RootGrid.ActualWidth > 0) DownloadsPopupContent.Width = Math.Clamp(RootGrid.ActualWidth - 42, 188, 344);
+        if (RootGrid.ActualWidth > 0) DownloadsPopupContent.Width = Math.Clamp(RootGrid.ActualWidth - 42, 188, 352);
+        UpdateDownloadsPopupPalette();
         RefreshVaultProjectLabel();
         DownloadsSearchBox.Text = "";
         RenderDownloadsPopup();
         _ = RefreshDownloadsPopupHistoryAsync();
     }
 
+    private void UpdateDownloadsPopupPalette()
+    {
+        // Use the resolved chrome material, not another page capture. Sample again on each open,
+        // after selecting a new page or changing the browser's theme.
+        var theme = RootGrid.ActualTheme;
+        bool dark = theme == ElementTheme.Dark;
+        DownloadsPopupSurface.RequestedTheme = theme;
+        if (_isHighContrast)
+        {
+            DownloadsPopupSurface.Background = DownloadPopupBrush("ApplicationPageBackgroundThemeBrush");
+            DownloadsPopupSurface.BorderBrush = DownloadPopupBrush("SystemControlForegroundBaseHighBrush");
+            _downloadsPageAccent = null;
+            ClearDownloadsButton.Foreground = DownloadPopupBrush("SystemControlForegroundBaseHighBrush");
+            return;
+        }
+
+        var page = (ToolbarGlassSurface.Background as AcrylicBrush)?.TintColor;
+        var neutral = dark ? Color.FromArgb(255, 35, 38, 42) : Color.FromArgb(255, 245, 247, 249);
+        var tint = Mix(neutral, page ?? neutral, .29);
+        var ink = dark ? Color.FromArgb(255, 243, 246, 252) : Color.FromArgb(255, 28, 34, 43);
+        // These bounded mixes preserve contrast while showing the site's hue in the accents.
+        var accent = Mix(ink, page ?? ink, dark ? .24 : .27);
+        _downloadsPageAccent = new SolidColorBrush(accent);
+        ClearDownloadsButton.Foreground = _downloadsPageAccent;
+        DownloadsPopupSurface.Background = new AcrylicBrush
+        {
+            TintColor = tint, TintOpacity = .37, TintLuminosityOpacity = .89, FallbackColor = tint
+        };
+        var rimColor = Mix(ink, page ?? ink, .48);
+        rimColor.A = dark ? (byte)91 : (byte)79;
+        DownloadsPopupSurface.BorderBrush = new SolidColorBrush(rimColor);
+
+        static Color Mix(Color basis, Color page, double fraction)
+        {
+            byte Blend(byte a, byte b) => (byte)Math.Round(a + (b - a) * fraction);
+            return Color.FromArgb(255, Blend(basis.R, page.R), Blend(basis.G, page.G), Blend(basis.B, page.B));
+        }
+    }
     private void OnDownloadsPopupClosed(object sender, object args)
     {
         _downloadsPopupOpen = false;
@@ -136,7 +176,7 @@ public sealed partial class MainWindow
             {
                 var label = new TextBlock
                 {
-                    Text = heading, FontSize = 11, Margin = new Thickness(3, 7, 0, 3),
+                    Text = heading, FontSize = 11, Margin = new Thickness(4, 5, 0, 2),
                     Foreground = DownloadPopupBrush("TextFillColorSecondaryBrush")
                 };
                 AutomationProperties.SetHeadingLevel(label, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2);
@@ -151,10 +191,11 @@ public sealed partial class MainWindow
     {
         var ext = Path.GetExtension(fileName).TrimStart('.').ToUpperInvariant();
         if (ext.Length == 0 || ext.Length > 5) ext = "FILE";
-        var badge = new Border { Width = 30, Height = 34, CornerRadius = new CornerRadius(7), VerticalAlignment = VerticalAlignment.Center };
+        var badge = new Border { Width = 26, Height = 30, CornerRadius = new CornerRadius(5), VerticalAlignment = VerticalAlignment.Center };
         var systemColors = new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast;
         var tint = ext switch { "ZIP" or "RAR" or "7Z" => Color.FromArgb(255, 255, 177, 58),
-            "PDF" => Color.FromArgb(255, 255, 127, 65), _ => Color.FromArgb(255, 119, 179, 244) };
+            "PDF" => Color.FromArgb(255, 248, 142, 125), "MP3" or "WAV" or "FLAC" => Color.FromArgb(255, 202, 151, 243),
+            "MP4" or "MOV" or "WEBM" => Color.FromArgb(255, 118, 201, 173), _ => Color.FromArgb(255, 123, 180, 242) };
         badge.Background = systemColors ? DownloadPopupBrush("ControlFillColorSecondaryBrush") : new SolidColorBrush(tint);
         badge.Child = new TextBlock
         {
@@ -168,12 +209,12 @@ public sealed partial class MainWindow
     private UIElement BuildDownloadPopupRow(DownloadPopupRow row)
     {
         var d = row.Item;
-        var grid = new Grid { ColumnSpacing = 4, Padding = new Thickness(0, 2, 0, 2) };
+        var grid = new Grid { ColumnSpacing = 4, Padding = new Thickness(0, 1, 0, 1) };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        var rowContents = new Grid { ColumnSpacing = 9 };
+        var rowContents = new Grid { ColumnSpacing = 8 };
         rowContents.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         rowContents.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var badge = BuildDownloadPopupBadge(d.FileName);
@@ -199,7 +240,7 @@ public sealed partial class MainWindow
         {
             var button = new Button
             {
-                Content = new FontIcon { Glyph = glyph, FontSize = 11 }, Width = 29, Height = 29, Padding = new Thickness(0),
+                Content = new FontIcon { Glyph = glyph, FontSize = 11 }, Width = 27, Height = 27, Padding = new Thickness(0),
                 MinWidth = 0, MinHeight = 0, CornerRadius = new CornerRadius(15), Tag = d,
                 BorderThickness = new Thickness(0), VerticalAlignment = VerticalAlignment.Center
             };
@@ -234,7 +275,7 @@ public sealed partial class MainWindow
         Store.Downloads.Clear();
         UpdateDownloadsIndicator();
     }
-    internal async Task<(bool Opened, bool Search, bool Vault, bool Dates, bool KeepsFiles, bool Theme)> VerifyDownloadsPopupForTestAsync()
+    internal async Task<(bool Opened, bool Search, bool SidebarVault, bool Dates, bool KeepsFiles, bool Theme, bool Scroll)> VerifyDownloadsPopupForTestAsync()
     {
         static bool Invoke(Button button)
         {
@@ -248,7 +289,7 @@ public sealed partial class MainWindow
         await RefreshDownloadsPopupHistoryAsync();
         var fixture = _downloadPopupHistory.FirstOrDefault(row => row.Item.FileName == "meridian-test.txt");
         var source = ActiveTab;
-        bool open = false, search = false, vault = false, keepsFiles = false, themes = true;
+        bool open = false, search = false, vault = false, keepsFiles = false, themes = true, scroll = false;
         var originalTheme = RootGrid.RequestedTheme;
         try
         {
@@ -266,18 +307,33 @@ public sealed partial class MainWindow
                 DownloadsSearchBox.Text = "meridian-test.txt";
                 await Task.Delay(30);
                 search |= DownloadPopupRows(DownloadsSearchBox.Text).Count == 1 && DownloadsPopupRows.Children.Count == 2;
+                if (theme == ElementTheme.Dark)
+                {
+                    for (var i = 0; i < 16; i++)
+                        DownloadsPopupRows.Children.Add(new TextBlock { Text = $"Scroll fixture {i}", Height = 30 });
+                    DownloadsPopupSurface.UpdateLayout();
+                    await Task.Delay(80);
+                    var hasOverflow = DownloadsList.ScrollableHeight >= 72 &&
+                        DownloadsList.VerticalScrollMode == ScrollMode.Enabled && !DownloadsList.IsVerticalScrollChainingEnabled;
+                    var headerY = DownloadsSearchBox.TransformToVisual(DownloadsPopupSurface).TransformPoint(new Windows.Foundation.Point()).Y;
+                    var footerY = VaultProjectCaption.TransformToVisual(DownloadsPopupSurface).TransformPoint(new Windows.Foundation.Point()).Y;
+                    DownloadsList.ChangeView(null, 72, null, disableAnimation: true);
+                    for (int retry = 0; retry < 15 && DownloadsList.VerticalOffset <= 60; retry++) await Task.Delay(40);
+                    scroll = hasOverflow && DownloadsList.VerticalOffset > 60 &&
+                        Math.Abs(headerY - DownloadsSearchBox.TransformToVisual(DownloadsPopupSurface).TransformPoint(new Windows.Foundation.Point()).Y) < 1 &&
+                        Math.Abs(footerY - VaultProjectCaption.TransformToVisual(DownloadsPopupSurface).TransformPoint(new Windows.Foundation.Point()).Y) < 1;
+                    DownloadsList.ChangeView(null, 0, null, disableAnimation: true);
+                }
                 DownloadsFlyout.Hide();
                 await Task.Delay(100);
             }
 
-            if (Invoke(DownloadsButton))
+            for (int retry = 0; retry < 20 && _downloadsPopupOpen; retry++) await Task.Delay(35);
+            if (!IsSidebarVisible) SetSidebarOpenWithMotion(true, animate: false);
+            if (DownloadsPopupContent.FindName("DownloadsOpenVaultButton") is null && Invoke(SidebarDownloadsButton))
             {
-                for (int retry = 0; retry < 10 && !_downloadsPopupOpen; retry++) await Task.Delay(40);
-                if (_downloadsPopupOpen && Invoke(DownloadsOpenVaultButton))
-                {
-                    for (int retry = 0; retry < 30 && (!IsVaultListOpen || _downloadsPopupOpen); retry++) await Task.Delay(40);
-                    vault = IsVaultListOpen && !_downloadsPopupOpen && ReferenceEquals(source, ActiveTab);
-                }
+                for (int retry = 0; retry < 20 && !IsVaultListOpen; retry++) await Task.Delay(40);
+                vault = IsVaultListOpen && !_downloadsPopupOpen && ReferenceEquals(source, ActiveTab);
             }
             CloseVaultList(false);
 
@@ -304,7 +360,7 @@ public sealed partial class MainWindow
                     DownloadPopupDateLabel(LocalDate(saturday.AddDays(-1)), saturday) == "Yesterday" &&
                     DownloadPopupDateLabel(LocalDate(saturday.AddDays(-3)), saturday) == "Earlier this week" &&
                     DownloadPopupDateLabel(LocalDate(saturday.AddDays(-10)), saturday) == "Earlier";
-        return (open, search, vault, dates, keepsFiles, themes);
+        return (open, search, vault, dates, keepsFiles, themes, scroll);
     }
 
     private sealed record DownloadPopupActiveView(Grid Root, TextBlock Detail, ProgressBar Progress, Button Pause, FontIcon PauseGlyph, Button Cancel);
@@ -334,6 +390,8 @@ public sealed partial class MainWindow
             var percent = VaultTransferPercent(transfer.Received, transfer.Total);
             view.Progress.Visibility = percent is null ? Visibility.Collapsed : Visibility.Visible;
             view.Progress.Value = percent ?? 0;
+            if (_downloadsPageAccent is { } accent) view.Progress.Foreground = accent;
+            else view.Progress.ClearValue(Control.ForegroundProperty);
             var received = FormatReceivedBytes(transfer.Received);
             view.Detail.Text = (transfer.Total is { } total ? $"{received} of {FormatReceivedBytes(total)}" : received) +
                 (transfer.Paused ? " · Paused" : "");
