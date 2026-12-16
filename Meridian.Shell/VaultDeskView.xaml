@@ -12,27 +12,27 @@
                 <Setter Property="BorderBrush" Value="{ThemeResource VaultGlassInnerRim}" />
                 <Setter Property="Padding" Value="9,4" />
                 <Setter Property="CornerRadius" Value="8" />
-                <Setter Property="MinHeight" Value="32" />
+                <Setter Property="MinHeight" Value="28" />
                 <Setter Property="FontSize" Value="12" />
             </Style>
         </ResourceDictionary>
     </UserControl.Resources>
-    <Grid AllowDrop="True" DragOver="OnDeskImageDragOver" Drop="OnDeskImageDrop" Background="{ThemeResource VaultGlassSurface}" Padding="14" RowSpacing="0" ColumnSpacing="14">
+    <Grid AllowDrop="True" DragOver="OnDeskImageDragOver" Drop="OnDeskImageDrop" Background="{ThemeResource VaultGlassSurface}" Padding="8,7,8,8" RowSpacing="0" ColumnSpacing="8">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <Grid.ColumnDefinitions><ColumnDefinition x:Name="RailColumn" Width="204" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-        <Border Grid.Column="1" Grid.RowSpan="4" CornerRadius="21" Background="{ThemeResource VaultGlassPanel}"
+        <Grid.ColumnDefinitions><ColumnDefinition x:Name="RailColumn" Width="156" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+        <Border Grid.Column="1" Grid.RowSpan="4" CornerRadius="12" Background="{ThemeResource VaultGlassPanel}"
                 BorderBrush="{ThemeResource VaultGlassPanelLine}" BorderThickness="1" IsHitTestVisible="False"/>
-        <Grid Grid.Column="1" ColumnSpacing="8" Margin="26,21,23,0">
+        <Grid x:Name="FinderToolbar" Grid.Column="1" ColumnSpacing="8" Margin="0,0,0,0" Padding="14,5" MinHeight="44" Background="{ThemeResource VaultGlassToolbar}" BorderBrush="{ThemeResource VaultGlassPanelLine}" BorderThickness="0,0,0,1" CornerRadius="12,12,0,0">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-            <StackPanel Spacing="3">
+            <StackPanel Spacing="3" VerticalAlignment="Center">
 
-                <TextBlock x:Name="Section" Text="Your projects" FontSize="26" FontWeight="Bold" AutomationProperties.HeadingLevel="Level1"
+                <TextBlock x:Name="Section" Text="Vault" FontSize="15" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level1"
                            TextTrimming="CharacterEllipsis" />
             </StackPanel>
             <Button x:Name="VaultActionsButton" Grid.Column="1" Style="{StaticResource VaultToolbarButton}"
-                    AutomationProperties.Name="Vault actions" VerticalAlignment="Top">
+                    AutomationProperties.Name="Vault actions" VerticalAlignment="Center" MinWidth="32">
                 <FontIcon Glyph="&#xE712;" FontSize="13" />
                 <Button.Flyout>
                     <MenuFlyout>
@@ -47,8 +47,8 @@
                 </Button.Flyout>
             </Button>
         </Grid>
-        <Grid x:Name="VaultRail" Grid.Row="0" Grid.RowSpan="4" Padding="9,12" RowSpacing="3" CornerRadius="16"
-              Background="{ThemeResource VaultGlassPanel}" BorderBrush="{ThemeResource VaultGlassPanelLine}" BorderThickness="1">
+        <Grid x:Name="VaultRail" Grid.Row="0" Grid.RowSpan="4" Padding="7,5,7,7" RowSpacing="3" CornerRadius="12"
+              Background="{ThemeResource VaultGlassSidebar}" BorderBrush="{ThemeResource VaultGlassPanelLine}" BorderThickness="1">
             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
             <Grid ColumnSpacing="5">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
@@ -70,46 +70,46 @@
                 <ListView x:Name="TypeRail" SelectionMode="Single" SelectedIndex="0" IsItemClickEnabled="True"
                           ItemClick="OnTypeClick" AutomationProperties.Name="Vault file types" Background="Transparent" ScrollViewer.VerticalScrollBarVisibility="Hidden">
                     <ListView.Resources>
-                        <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="#24428EFF" />
-                        <SolidColorBrush x:Key="ListViewItemSelectionIndicatorBrush" Color="#287FCE" />
-                        <SolidColorBrush x:Key="ListViewItemSelectionIndicatorPointerOverBrush" Color="#287FCE" />
-                        <SolidColorBrush x:Key="ListViewItemSelectionIndicatorPressedBrush" Color="#287FCE" />
-                        <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="#35428EFF" />
+                        <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="{ThemeResource VaultSidebarSelectionColor}" />
+                        <SolidColorBrush x:Key="ListViewItemSelectionIndicatorBrush" Color="{ThemeResource VaultSidebarSelectionMarkerColor}" />
+                        <SolidColorBrush x:Key="ListViewItemSelectionIndicatorPointerOverBrush" Color="{ThemeResource VaultSidebarSelectionMarkerColor}" />
+                        <SolidColorBrush x:Key="ListViewItemSelectionIndicatorPressedBrush" Color="{ThemeResource VaultSidebarSelectionMarkerColor}" />
+                        <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="{ThemeResource VaultSidebarSelectionHoverColor}" />
                     </ListView.Resources>
-                    <ListViewItem Tag="Desk" AutomationProperties.Name="Desk" Padding="9,3" MinHeight="32" CornerRadius="8">
+                    <ListViewItem Tag="Desk" AutomationProperties.Name="Desk" Padding="8,2" MinHeight="27" CornerRadius="8">
                         <StackPanel Orientation="Horizontal" Spacing="9">
                             <FontIcon Glyph="&#xE8A0;" FontSize="15" />
                             <TextBlock Text="Desk" VerticalAlignment="Center" FontSize="13" />
                         </StackPanel>
                     </ListViewItem>
                     <ListViewItem IsEnabled="False" IsTabStop="False" MinHeight="30" Padding="2,8,0,0">
-                        <TextBlock Text="File Types" FontWeight="SemiBold" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Text="File Types" FontWeight="SemiBold" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </ListViewItem>
-                    <ListViewItem Tag="Image" AutomationProperties.Name="Images" Padding="9,3" MinHeight="32" CornerRadius="8">
+                    <ListViewItem Tag="Image" AutomationProperties.Name="Images" Padding="8,2" MinHeight="27" CornerRadius="8">
                         <StackPanel Orientation="Horizontal" Spacing="9">
                             <FontIcon Glyph="&#xEB9F;" FontSize="15" />
                             <TextBlock Text="Images" VerticalAlignment="Center" FontSize="13" />
                         </StackPanel>
                     </ListViewItem>
-                    <ListViewItem Tag="Video" AutomationProperties.Name="Video" Padding="9,3" MinHeight="32" CornerRadius="8">
+                    <ListViewItem Tag="Video" AutomationProperties.Name="Video" Padding="8,2" MinHeight="27" CornerRadius="8">
                         <StackPanel Orientation="Horizontal" Spacing="9">
                             <FontIcon Glyph="&#xE714;" FontSize="15" />
                             <TextBlock Text="Video" VerticalAlignment="Center" FontSize="13" />
                         </StackPanel>
                     </ListViewItem>
-                    <ListViewItem Tag="Audio" AutomationProperties.Name="Audio" Padding="9,3" MinHeight="32" CornerRadius="8">
+                    <ListViewItem Tag="Audio" AutomationProperties.Name="Audio" Padding="8,2" MinHeight="27" CornerRadius="8">
                         <StackPanel Orientation="Horizontal" Spacing="9">
                             <FontIcon Glyph="&#xE189;" FontSize="15" />
                             <TextBlock Text="Audio" VerticalAlignment="Center" FontSize="13" />
                         </StackPanel>
                     </ListViewItem>
-                    <ListViewItem Tag="Font" AutomationProperties.Name="Fonts" Padding="9,3" MinHeight="32" CornerRadius="8">
+                    <ListViewItem Tag="Font" AutomationProperties.Name="Fonts" Padding="8,2" MinHeight="27" CornerRadius="8">
                         <StackPanel Orientation="Horizontal" Spacing="9">
                             <FontIcon Glyph="&#xE8D2;" FontSize="15" />
                             <TextBlock Text="Fonts" VerticalAlignment="Center" FontSize="13" />
                         </StackPanel>
                     </ListViewItem>
-                    <ListViewItem Tag="Code" AutomationProperties.Name="Code" Padding="9,3" MinHeight="32" CornerRadius="8">
+                    <ListViewItem Tag="Code" AutomationProperties.Name="Code" Padding="8,2" MinHeight="27" CornerRadius="8">
                         <StackPanel Orientation="Horizontal" Spacing="9">
                             <FontIcon Glyph="&#xE943;" FontSize="15" />
                             <TextBlock Text="Code" VerticalAlignment="Center" FontSize="13" />
@@ -136,39 +136,51 @@
                 Style="{StaticResource VaultToolbarButton}" AutomationProperties.Name="Show Vault sidebar">
             <FontIcon Glyph="&#xE8A0;" FontSize="13" />
         </Button>
-        <Grid Grid.Row="1" Grid.Column="1" Margin="26,4,24,19">
+        <Grid Grid.Row="1" Grid.Column="1" Margin="15,6,15,3" MinHeight="0">
             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
             <TextBlock x:Name="Status" TextWrapping="Wrap" FontSize="12" VerticalAlignment="Center"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.LiveSetting="Polite" />
 
         </Grid>
-        <Grid x:Name="DeskCardPanel" Grid.Row="2" Grid.Column="1" Margin="19,0,18,0">
+        <Grid x:Name="DeskCardPanel" Grid.Row="2" Grid.Column="1" Margin="12,5,12,0">
             <GridView x:Name="ProjectGrid" SelectionMode="None" IsItemClickEnabled="True" ItemClick="OnProjectClick"
-                      AutomationProperties.Name="Vault projects" ScrollViewer.HorizontalScrollMode="Disabled">
+                      AutomationProperties.Name="Vault projects" ScrollViewer.HorizontalScrollMode="Disabled"
+                      ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <GridView.ItemContainerStyle>
+                    <Style TargetType="GridViewItem" BasedOn="{StaticResource DefaultGridViewItemStyle}">
+                        <Setter Property="Padding" Value="0" />
+                        <Setter Property="Margin" Value="0" />
+                        <Setter Property="CornerRadius" Value="9" />
+                    </Style>
+                </GridView.ItemContainerStyle>
                 <GridView.ItemTemplate>
                     <DataTemplate>
-                        <Border Width="230" Height="152" Margin="6" CornerRadius="17"
-                                Background="{ThemeResource VaultGlassCard}"
-                                BorderBrush="{ThemeResource VaultGlassRim}" BorderThickness="1">
-                            <Grid x:Name="TabSpotTarget" RowSpacing="3">
-                                <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                                <Border Grid.RowSpan="2" local:SpotlightHook.Enabled="True" IsHitTestVisible="False" Opacity="0" />
-                                <Path x:Name="ProjectIcon" Visibility="{Binding FolderVisibility}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                      Width="46" Height="32" Stretch="Fill" Fill="{ThemeResource VaultFolderGlyph}"
-                                      Data="M 3,1 L 17,1 L 21,6 L 42,6 Q 45,6 45,9 L 45,28 Q 45,31 42,31 L 3,31 Q 0,31 0,28 L 0,4 Q 0,1 3,1 Z" />
-                                <Grid x:Name="ProjectCaption" Visibility="{Binding FolderVisibility}" Grid.Row="1" ColumnSpacing="9" Padding="13,3,13,12">
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                    <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{Binding Details}" Grid.Column="1" FontSize="12" VerticalAlignment="Center"
-                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                </Grid>
-                                <StackPanel x:Name="CreatePreview" Grid.RowSpan="2" Spacing="7" Visibility="{Binding CreateVisibility}"
-                                            VerticalAlignment="Center" HorizontalAlignment="Center">
-                                    <FontIcon Glyph="&#xE710;" FontSize="23" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    <TextBlock Text="{Binding Name}" FontSize="13" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                </StackPanel>
+                        <Grid Width="118" Height="104" Margin="1" RowSpacing="1" ToolTipService.ToolTip="{Binding Details}">
+                            <Grid.RowDefinitions><RowDefinition Height="66" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                            <Grid x:Name="TabSpotTarget" Grid.RowSpan="3" CornerRadius="9">
+                                <Border local:SpotlightHook.Enabled="True" IsHitTestVisible="False" Opacity="0" />
                             </Grid>
-                        </Border>
+                            <Grid x:Name="ProjectIcon" Visibility="{Binding FolderVisibility}" Width="54" Height="43"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Path Data="M 2,8 Q 2,4 6,4 L 22,4 Q 24,4 26,7 L 29,10 L 48,10 Q 52,10 52,14 L 52,35 Q 52,39 48,39 L 6,39 Q 2,39 2,35 Z"
+                                      Fill="{ThemeResource VaultFolderGlyph}" />
+                                <Path Data="M 2,16 Q 2,12 6,12 L 48,12 Q 52,12 52,16 L 52,36 Q 52,40 48,40 L 6,40 Q 2,40 2,36 Z"
+                                      Fill="{ThemeResource VaultFinderFolderFace}" />
+                                <Path Data="M 6,13 L 48,13" Stroke="{ThemeResource VaultFinderFolderHighlight}" StrokeThickness="1" />
+                            </Grid>
+                            <Grid x:Name="ProjectCaption" Visibility="{Binding FolderVisibility}" Grid.Row="1" Grid.RowSpan="2" Margin="5,0">
+                                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                                <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="Medium" HorizontalAlignment="Stretch"
+                                           TextAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding Details}" Grid.Row="1" FontSize="10" HorizontalAlignment="Center"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </Grid>
+                            <FontIcon x:Name="CreatePreview" Visibility="{Binding CreateVisibility}" Grid.Row="0"
+                                      Glyph="&#xE710;" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                      Foreground="{ThemeResource VaultFinderNewFolder}" />
+                            <TextBlock Visibility="{Binding CreateVisibility}" Grid.Row="1" Text="{Binding Name}" FontSize="12"
+                                       TextAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </Grid>
                     </DataTemplate>
                 </GridView.ItemTemplate>
             </GridView>

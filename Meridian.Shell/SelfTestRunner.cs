@@ -648,6 +648,7 @@ internal static class SelfTestRunner
             var videoEntry = deskCatalog.Record(fixtureVideo, null, DateTimeOffset.UtcNow, project.Name);
             var vaultDesk = await window.OpenVaultDeskForTestAsync();
             Record("VaultReferenceDeskFiltersAndNewFolderTile", await vaultDesk.VerifyVaultReferenceDeskForTestAsync());
+            Record("VaultDeskUsesFinderLayoutAndIconGrid", await VerifyFinderDeskLayoutAsync(vaultDesk));
             if (Environment.GetEnvironmentVariable("MERIDIAN_VAULT_DESIGN_SHOT") is { Length: > 0 } vaultDesignShot)
                 Record("VaultReferenceCapturesNativeDesk", await vaultDesk.CaptureReferenceDeskForTestAsync(vaultDesignShot));
             Record("VaultNativeSidebarCanCloseAndReopen", vaultDesk.VerifyNativeVaultSidebarForTest());
@@ -1418,6 +1419,45 @@ internal static class SelfTestRunner
     }
 
 
+    private static async Task<bool> VerifyFinderDeskLayoutAsync(VaultDeskView desk)
+    {
+        if (desk.FindName("FinderToolbar") is not Microsoft.UI.Xaml.FrameworkElement toolbar ||
+            desk.FindName("VaultRail") is not Microsoft.UI.Xaml.FrameworkElement rail ||
+            desk.FindName("ProjectGrid") is not Microsoft.UI.Xaml.Controls.GridView grid)
+            return false;
+
+        grid.ScrollIntoView(grid.Items[0]);
+        for (var retry = 0; retry < 15; retry++)
+        {
+            desk.UpdateLayout();
+            var icon = FindVisual(grid, "ProjectIcon");
+            var caption = FindVisual(grid, "ProjectCaption");
+            if (icon is { ActualWidth: > 0 } && caption is { ActualHeight: > 0 })
+            {
+                var iconOrigin = icon.TransformToVisual(desk).TransformPoint(new Windows.Foundation.Point());
+                var captionOrigin = caption.TransformToVisual(desk).TransformPoint(new Windows.Foundation.Point());
+                return rail.ActualWidth is >= 125 and <= 175 &&
+                    toolbar.ActualHeight is >= 28 and <= 62 &&
+                    icon.ActualWidth is >= 42 and <= 80 && icon.ActualHeight is >= 26 and <= 62 &&
+                    captionOrigin.Y >= iconOrigin.Y + icon.ActualHeight - 1 &&
+                    iconOrigin.X >= rail.ActualWidth;
+            }
+            await Task.Delay(40);
+        }
+        return false;
+
+        static Microsoft.UI.Xaml.FrameworkElement? FindVisual(Microsoft.UI.Xaml.DependencyObject root, string name)
+        {
+            if (root is Microsoft.UI.Xaml.FrameworkElement e && e.Name == name &&
+                e.Visibility == Microsoft.UI.Xaml.Visibility.Visible) return e;
+            for (var i = 0; i < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+            {
+                if (FindVisual(Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(root, i), name) is { } match)
+                    return match;
+            }
+            return null;
+        }
+    }
     private static async Task<string> RunStartPageEditAsync(BrowserTab tab, Uri uri, string script)
     {
         // Applying an edit persists it, then reloads the Start Page.

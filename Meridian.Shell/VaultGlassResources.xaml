@@ -3,14 +3,24 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Default">
-            <SolidColorBrush x:Key="VaultFolderGlyph" Color="#FF25517D" />
-            <SolidColorBrush x:Key="VaultGlassPanel" Color="#FE272A31" />
-            <SolidColorBrush x:Key="VaultGlassPanelLine" Color="#3C9AA6B8" />
+            <SolidColorBrush x:Key="VaultFolderGlyph" Color="#FF367BB7" />
+            <SolidColorBrush x:Key="VaultGlassSidebar" Color="#DF312833" />
+            <SolidColorBrush x:Key="VaultGlassToolbar" Color="#FF302831" />
+            <SolidColorBrush x:Key="VaultGlassPanelLine" Color="#33B4A3BB" />
+            <SolidColorBrush x:Key="VaultGlassPanel" Color="#FF221F25" />
             <LinearGradientBrush x:Key="VaultGlassSurface" StartPoint="0,0" EndPoint="0.9,1">
-                <GradientStop Offset="0" Color="#FC303034" />
-                <GradientStop Offset="0.55" Color="#F3252529" />
-                <GradientStop Offset="1" Color="#FA1C1C1E" />
+                <GradientStop Offset="0" Color="#FF302831" />
+                <GradientStop Offset="1" Color="#FF221F25" />
             </LinearGradientBrush>
+            <LinearGradientBrush x:Key="VaultFinderFolderFace" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Offset="0" Color="#FF57BEFA" />
+                <GradientStop Offset="1" Color="#FF3DA6EC" />
+            </LinearGradientBrush>
+            <SolidColorBrush x:Key="VaultFinderFolderHighlight" Color="#9BC3EDFF" />
+            <SolidColorBrush x:Key="VaultFinderNewFolder" Color="#FF7FCBFB" />
+            <Color x:Key="VaultSidebarSelectionColor">#3DD5C7DD</Color>
+            <Color x:Key="VaultSidebarSelectionHoverColor">#52DDD2E2</Color>
+            <Color x:Key="VaultSidebarSelectionMarkerColor">#FF62BEFF</Color>
             <LinearGradientBrush x:Key="VaultGlassRim" StartPoint="0,0" EndPoint="1,1">
                 <GradientStop Offset="0" Color="#5795A1B5" />
                 <GradientStop Offset="0.49" Color="#47556478" />
@@ -26,14 +36,24 @@
             <SolidColorBrush x:Key="VaultGlassIcon" Color="#AEB9C4D7" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Light">
-            <SolidColorBrush x:Key="VaultFolderGlyph" Color="#FF8AB4DF" />
-            <SolidColorBrush x:Key="VaultGlassPanel" Color="#DDFBFCFE" />
-            <SolidColorBrush x:Key="VaultGlassPanelLine" Color="#478391A5" />
+            <SolidColorBrush x:Key="VaultFolderGlyph" Color="#FF338AC7" />
+            <SolidColorBrush x:Key="VaultGlassSidebar" Color="#EAF4EFF1" />
+            <SolidColorBrush x:Key="VaultGlassToolbar" Color="#FFF5EFF5" />
+            <SolidColorBrush x:Key="VaultGlassPanelLine" Color="#279E8EA4" />
+            <SolidColorBrush x:Key="VaultGlassPanel" Color="#FFFDFBF9" />
             <LinearGradientBrush x:Key="VaultGlassSurface" StartPoint="0,0" EndPoint="0.9,1">
-                <GradientStop Offset="0" Color="#FCFAFBFD" />
-                <GradientStop Offset="0.55" Color="#F5F2F2F7" />
-                <GradientStop Offset="1" Color="#F8EAEBF0" />
+                <GradientStop Offset="0" Color="#FFF5EFF5" />
+                <GradientStop Offset="1" Color="#FFFDFBF9" />
             </LinearGradientBrush>
+            <LinearGradientBrush x:Key="VaultFinderFolderFace" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Offset="0" Color="#FF6ACDFC" />
+                <GradientStop Offset="1" Color="#FF39A8EA" />
+            </LinearGradientBrush>
+            <SolidColorBrush x:Key="VaultFinderFolderHighlight" Color="#E7E3F7FF" />
+            <SolidColorBrush x:Key="VaultFinderNewFolder" Color="#FF006FBF" />
+            <Color x:Key="VaultSidebarSelectionColor">#217F64AC</Color>
+            <Color x:Key="VaultSidebarSelectionHoverColor">#318A6BC3</Color>
+            <Color x:Key="VaultSidebarSelectionMarkerColor">#FF1877B7</Color>
             <LinearGradientBrush x:Key="VaultGlassRim" StartPoint="0,0" EndPoint="1,1">
                 <GradientStop Offset="0" Color="#FFFFFFFF" />
                 <GradientStop Offset="0.49" Color="#B4D8DEE7" />
@@ -50,6 +70,14 @@
         </ResourceDictionary>
         <ResourceDictionary x:Key="HighContrast">
             <SolidColorBrush x:Key="VaultFolderGlyph" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="VaultGlassSidebar" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="VaultGlassToolbar" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="VaultFinderFolderFace" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="VaultFinderFolderHighlight" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="VaultFinderNewFolder" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <Color x:Key="VaultSidebarSelectionColor">Transparent</Color>
+            <Color x:Key="VaultSidebarSelectionHoverColor">Transparent</Color>
+            <Color x:Key="VaultSidebarSelectionMarkerColor">Transparent</Color>
             <SolidColorBrush x:Key="VaultGlassPanel" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="VaultGlassPanelLine" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="VaultGlassSurface" Color="{ThemeResource SystemColorWindowColor}" />

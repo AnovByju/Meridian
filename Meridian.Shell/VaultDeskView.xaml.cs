@@ -67,7 +67,7 @@ public sealed partial class VaultDeskView : UserControl
         var open = VaultRail.Visibility != Visibility.Visible;
         VaultRail.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
         OpenRailButton.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
-        RailColumn.Width = new GridLength(open ? 204 : 32);
+        RailColumn.Width = new GridLength(open ? 156 : 32);
         var target = open ? CloseRailButton : OpenRailButton;
         target.Focus(FocusState.Programmatic);
         if (open && MotionAllowed?.Invoke() == true)
@@ -238,8 +238,8 @@ public sealed partial class VaultDeskView : UserControl
             FolderSidebar.MaxHeight = showingProjects ? 0 : double.PositiveInfinity;
             FolderSidebar.IsHitTestVisible = !showingProjects;
             FolderSidebar.IsTabStop = !showingProjects;
-            FooterHint.Visibility = showingProjects && type is null ? Visibility.Visible : Visibility.Collapsed;
-            Section.Text = project ?? "Your projects";
+            FooterHint.Visibility = Visibility.Collapsed;
+            Section.Text = project ?? "Vault";
             if (!append && next.Cards is { } cards)
             {
                 if (!_projects.SequenceEqual(cards))

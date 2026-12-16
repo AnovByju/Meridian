@@ -8,17 +8,17 @@
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </UserControl.Resources>
-    <Border Width="230" Height="178" Margin="6" CornerRadius="16"
+    <Border Width="174" Height="142" Margin="4" CornerRadius="10"
             Background="{ThemeResource VaultGlassCard}"
-            BorderBrush="{ThemeResource VaultGlassRim}" BorderThickness="1">
+            BorderBrush="{ThemeResource VaultGlassRim}" BorderThickness="0">
         <Grid x:Name="TabSpotTarget" RowSpacing="5">
             <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-            <Border CornerRadius="15,15,0,0" Background="{ThemeResource VaultGlassInset}"
+            <Border CornerRadius="10" Background="{ThemeResource VaultGlassInset}"
                     CanDrag="True" DragStarting="OnFileDragStarting" DropCompleted="OnFileDropCompleted"
                     PointerEntered="OnPreviewEnter" PointerExited="OnPreviewExit" PointerCanceled="OnPreviewExit">
                 <Grid>
                     <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="4">
-                        <local:MeridianFileIcon x:Name="FallbackIcon" Width="43" Height="50" HorizontalAlignment="Center" />
+                        <local:MeridianFileIcon x:Name="FallbackIcon" Width="37" Height="43" HorizontalAlignment="Center" />
                         <TextBlock x:Name="PreviewNote" FontSize="11" HorizontalAlignment="Center"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </StackPanel>
@@ -28,7 +28,7 @@
                                         AreTransportControlsEnabled="False" Stretch="UniformToFill" />
                 </Grid>
             </Border>
-            <Grid Grid.Row="1" ColumnSpacing="7" Margin="9,1,9,0">
+            <Grid Grid.Row="1" ColumnSpacing="7" Margin="2,1,2,0">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                 <Border Grid.RowSpan="3" local:SpotlightHook.Enabled="True" IsHitTestVisible="False" Opacity="0" />
             <TextBlock x:Name="FileName" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
@@ -36,7 +36,7 @@
                 <TextBlock x:Name="FileKind" Grid.Column="1" FontSize="11" VerticalAlignment="Center"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </Grid>
-            <Grid Grid.Row="2" ColumnSpacing="4" Margin="9,0,9,7">
+            <Grid Grid.Row="2" ColumnSpacing="4" Margin="2,0,2,3">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="3">
                     <Button x:Name="PreviewButton" Content="Play" FontSize="10" Padding="5,3" CornerRadius="8"
