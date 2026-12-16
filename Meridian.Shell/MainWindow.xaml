@@ -216,6 +216,11 @@
                     <TextBlock x:Name="AddressReadout" VerticalAlignment="Center" TextAlignment="Center"
                                FontSize="14" TextTrimming="CharacterEllipsis" IsHitTestVisible="False"
                                AutomationProperties.AccessibilityView="Raw" />
+                    <Button x:Name="AddressZoomResetButton" Content="100%" Click="OnAddressZoomResetClick"
+                            Width="47" Height="25" Padding="4,0" FontSize="11" CornerRadius="12"
+                            HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,36,0" Visibility="Collapsed"
+                            Background="{ThemeResource ControlFillColorSecondaryBrush}"
+                            BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" AutomationProperties.Name="Reset page zoom to 100%" />
                     <Button x:Name="AddressRefreshButton" Click="OnAddressRefreshClick" Width="30" Height="30"
                             HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,3,0" Padding="0"
                             Background="Transparent" BorderThickness="0" CornerRadius="15"
@@ -745,12 +750,21 @@
                                 <TextBlock Grid.Column="1" Text="Downloads" FontSize="14" />
                                 <StackPanel x:Name="SidebarDownloadingBadge" Grid.Column="2" Orientation="Horizontal"
                                             Spacing="4" Visibility="Collapsed" IsHitTestVisible="False">
-                                    <ProgressRing x:Name="SidebarDownloadingRing" Width="13" Height="13" MinWidth="13" MinHeight="13"
-                                                  VerticalAlignment="Center" IsActive="False" />
+
                                     <TextBlock x:Name="SidebarDownloadingCount" FontSize="12" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Grid>
                         </Button>
+                        <StackPanel x:Name="SidebarDownloadProgressPanel" Margin="8,1,8,4" Spacing="5" Visibility="Collapsed" IsHitTestVisible="False">
+                            <Grid ColumnSpacing="7">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <TextBlock x:Name="SidebarDownloadFileName" FontSize="11" TextTrimming="CharacterEllipsis"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                                <TextBlock x:Name="SidebarDownloadAmount" Grid.Column="1" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </Grid>
+                            <ProgressBar x:Name="SidebarDownloadProgressBar" Minimum="0" Maximum="100" Height="3"
+                                         IsIndeterminate="False" Visibility="Collapsed" AutomationProperties.Name="Download progress" />
+                        </StackPanel>
                         <TextBlock Text="Saved" FontWeight="SemiBold" FontSize="12" Margin="8,10,0,4" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         <StackPanel Orientation="Horizontal" Spacing="8" Margin="8,0,0,3">
                             <FontIcon Glyph="&#xE736;" FontSize="14" />

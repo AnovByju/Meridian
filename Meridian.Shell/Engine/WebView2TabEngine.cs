@@ -158,6 +158,7 @@ public sealed partial class WebView2TabEngine : IBrowserTabEngine
         await _webView.EnsureCoreWebView2Async(env);
         _core = _webView.CoreWebView2;
         InstallPageContextMenus(_core);
+        await InstallFullscreenVideoCursorAsync(_core);
         UpdatePagePinchZoom();
         _core.ContainsFullScreenElementChanged += (_, _) =>
             FullScreenChanged?.Invoke(this, _core.ContainsFullScreenElement);
@@ -250,20 +251,45 @@ public sealed partial class WebView2TabEngine : IBrowserTabEngine
                 e.ResultFilePath = args.ResultPath;
 
             if (args.OnCompleted is not { } completed) return;
+            if (args.OnProgress is not null)
+            {
+                download.BytesReceivedChanged += OnBytesReceivedChanged;
+                ReportProgress(download);
+            }
             download.StateChanged += OnDownloadStateChanged;
+
+            void OnBytesReceivedChanged(CoreWebView2DownloadOperation sender, object _)
+            {
+                if (sender.State == CoreWebView2DownloadState.InProgress) ReportProgress(sender);
+            }
+
+            void ReportProgress(CoreWebView2DownloadOperation sender)
+            {
+                var total = sender.TotalBytesToReceive;
+                args.OnProgress?.Invoke(sender.BytesReceived, total is > 0 ? total : null);
+            }
+
+            void StopObserving(CoreWebView2DownloadOperation sender)
+            {
+                sender.StateChanged -= OnDownloadStateChanged;
+                if (args.OnProgress is not null) sender.BytesReceivedChanged -= OnBytesReceivedChanged;
+            }
+
             void OnDownloadStateChanged(CoreWebView2DownloadOperation sender, object _)
             {
                 switch (sender.State)
                 {
                     case CoreWebView2DownloadState.Completed:
-                        sender.StateChanged -= OnDownloadStateChanged;
+                        StopObserving(sender);
                         completed();
                         break;
                     case CoreWebView2DownloadState.Interrupted:
                         args.OnInterrupted?.Invoke();
+                        if (!sender.CanResume) StopObserving(sender);
                         break;
-                    case CoreWebView2DownloadState.InProgress when args.OnResuming is { } resume && !resume():
-                        sender.Cancel();
+                    case CoreWebView2DownloadState.InProgress:
+                        if (args.OnResuming is { } resume && !resume()) sender.Cancel();
+                        else ReportProgress(sender);
                         break;
                 }
             }

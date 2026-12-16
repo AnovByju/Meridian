@@ -30,6 +30,8 @@ public sealed partial class VaultDeskView : UserControl
         ProjectGrid.ItemsSource = _projectTiles;
         FolderSidebar.ItemsSource = _projects;
         FileGrid.ItemsSource = _files;
+        ProjectGrid.ContainerContentChanging += OnDeskCardPrepared;
+        FileGrid.ContainerContentChanging += OnDeskCardPrepared;
     }
 
     internal event Action? CloseRequested;
@@ -58,14 +60,14 @@ public sealed partial class VaultDeskView : UserControl
     }
 
     internal void FocusDesk() =>
-        (VaultRail.Visibility == Visibility.Visible ? NewFolderButton : OpenRailButton).Focus(FocusState.Programmatic);
+        (VaultRail.Visibility == Visibility.Visible ? (Control)TypeRail : OpenRailButton).Focus(FocusState.Programmatic);
 
     private void OnRailToggleClick(object sender, RoutedEventArgs e)
     {
         var open = VaultRail.Visibility != Visibility.Visible;
         VaultRail.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
         OpenRailButton.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
-        RailColumn.Width = new GridLength(open ? 184 : 32);
+        RailColumn.Width = new GridLength(open ? 204 : 32);
         var target = open ? CloseRailButton : OpenRailButton;
         target.Focus(FocusState.Programmatic);
         if (open && MotionAllowed?.Invoke() == true)
@@ -118,6 +120,9 @@ public sealed partial class VaultDeskView : UserControl
 
     private void OnDoneClick(object sender, RoutedEventArgs e) => CloseRequested?.Invoke();
     private void OnListClick(object sender, RoutedEventArgs e) => ListRequested?.Invoke();
+
+    private void OnRecentMenuClick(object sender, RoutedEventArgs e) =>
+        DispatcherQueue.TryEnqueue(() => RecentRequested?.Invoke(VaultActionsButton));
 
     private void OnRecentClick(object sender, RoutedEventArgs e)
     {
@@ -186,6 +191,7 @@ public sealed partial class VaultDeskView : UserControl
             glide.InsertKeyFrame(0, new System.Numerics.Vector3(10 * motion, 0, 0));
             glide.InsertKeyFrame(1, System.Numerics.Vector3.Zero,
                 compositor.CreateCubicBezierEasingFunction(new(.22f, 1), new(.36f, 1)));
+            visual.Properties.StopAnimation("Translation");
             visual.Properties.StartAnimation("Translation", glide);
         }
         catch { }
@@ -197,76 +203,81 @@ public sealed partial class VaultDeskView : UserControl
         var tokenSource = new CancellationTokenSource();
         _pending = tokenSource;
         var project = _project;
-        var offset = append ? _offset : 0;
-        if (!append)
-        {
-            _media.Stop();
-            _files.Clear();
-            MoreButton.Visibility = Visibility.Collapsed;
-        }
-
         var type = _fileType;
+        var offset = append ? _offset : 0;
         var showingProjects = project is null;
-        ProjectGrid.Visibility = showingProjects ? Visibility.Visible : Visibility.Collapsed;
-        FileGrid.Visibility = showingProjects ? Visibility.Collapsed : Visibility.Visible;
-        ProjectsButton.IsEnabled = !showingProjects || type is not null;
-        FooterHint.Visibility = showingProjects && type is null ? Visibility.Visible : Visibility.Collapsed;
-        DeleteFolderButton.IsEnabled = false;
-        FolderSidebar.SelectedItem = _projects.FirstOrDefault(card => card.Name == project);
-        Section.Text = project ?? "Your projects";
+        if (!append) _media.Stop();
         MoreButton.IsEnabled = false;
-        Status.Text = showingProjects ? "Everything you download lands here, sorted for you." : "Loading files...";
+
         try
         {
-            if (!append)
+            // Keep the previous surface painted until the next one has its real data.
+            // A newer folder or filter cancels this load before it can change the Desk.
+            var next = await Task.Run(() =>
             {
-                var cards = await Task.Run(() => ReadProjectCards(catalog), tokenSource.Token);
-                if (!IsCurrent(tokenSource)) return;
+                var cards = append ? null : ReadProjectCards(catalog);
+                var counts = !append && showingProjects && type is { } fileType
+                    ? catalog.CountDeskFilesByProject(fileType) : null;
+                var files = project is not null
+                    ? catalog.ReadDeskProject(project, PageSize + 1, offset, type)
+                    : Array.Empty<VaultDownloadEntry>();
+                return (Cards: cards, Counts: counts, Files: files);
+            }, tokenSource.Token);
+            if (!IsCurrent(tokenSource)) return;
+            if (project is not null && next.Cards is { } available && !available.Any(card => card.Name == project))
+            {
+                await NavigateToFolderAsync(null);
+                return;
+            }
+
+            ProjectGrid.Visibility = showingProjects ? Visibility.Visible : Visibility.Collapsed;
+            FileGrid.Visibility = showingProjects ? Visibility.Collapsed : Visibility.Visible;
+            ProjectsButton.IsEnabled = !showingProjects || type is not null;
+            ProjectsButton.Visibility = showingProjects ? Visibility.Collapsed : Visibility.Visible;
+            NewFolderButton.Visibility = showingProjects ? Visibility.Collapsed : Visibility.Visible;
+            FolderSidebar.MaxHeight = showingProjects ? 0 : double.PositiveInfinity;
+            FolderSidebar.IsHitTestVisible = !showingProjects;
+            FolderSidebar.IsTabStop = !showingProjects;
+            FooterHint.Visibility = showingProjects && type is null ? Visibility.Visible : Visibility.Collapsed;
+            Section.Text = project ?? "Your projects";
+            if (!append && next.Cards is { } cards)
+            {
                 if (!_projects.SequenceEqual(cards))
                 {
                     _projects.Clear();
                     foreach (var card in cards) _projects.Add(card);
                 }
+                FolderSidebar.SelectedItem = _projects.FirstOrDefault(card => card.Name == project);
                 if (showingProjects)
                 {
-                    var counts = type is { } fileType
-                        ? await Task.Run(() => catalog.CountDeskFilesByProject(fileType), tokenSource.Token)
-                        : null;
-                    if (!IsCurrent(tokenSource)) return;
-                    _projectTiles.Clear();
-                    foreach (var card in cards)
-                        if (counts is null) _projectTiles.Add(card);
-                        else if (counts.TryGetValue(card.Name, out var count) && count > 0)
-                            _projectTiles.Add(card with { Count = count });
-                    if (counts is null) _projectTiles.Add(NewFolderCard);
-                    else if (_projectTiles.Count == 0) Status.Text = "No projects with matching files.";
-                    else Status.Text = $"{TypeLabel(type!.Value)} in your projects.";
+                    var desired = next.Counts is null
+                        ? cards.Append(NewFolderCard).ToArray()
+                        : cards.Where(card => next.Counts.TryGetValue(card.Name, out var count) && count > 0)
+                            .Select(card => card with { Count = next.Counts[card.Name] }).ToArray();
+                    if (!_projectTiles.SequenceEqual(desired))
+                    {
+                        _projectTiles.Clear();
+                        foreach (var card in desired) _projectTiles.Add(card);
+                    }
                 }
-                var selected = _projects.FirstOrDefault(card => card.Name == project);
-                FolderSidebar.SelectedItem = selected;
-                DeleteFolderButton.IsEnabled = selected?.ProjectId is not null;
-                if (project is not null && selected is null)
-                {
-                    await NavigateToFolderAsync(null);
-                    return;
-                }
+                _files.Clear();
+            }
+            DeleteFolderButton.IsEnabled = _projects.Any(card => card.Name == project && card.ProjectId is not null);
+
+            if (showingProjects)
+            {
+                MoreButton.Visibility = Visibility.Collapsed;
+                Status.Text = type is null ? "Everything you download lands here, sorted for you." :
+                    _projectTiles.Count == 0 ? "No projects with matching files." : $"{TypeLabel(type.Value)} in your projects.";
             }
             else
             {
-                DeleteFolderButton.IsEnabled = _projects.Any(card => card.Name == project && card.ProjectId is not null);
-            }
-
-            if (!showingProjects)
-            {
-                var results = await Task.Run(() => catalog.ReadDeskProject(project!, PageSize + 1, offset, type), tokenSource.Token);
-                if (!IsCurrent(tokenSource)) return;
                 var existing = new HashSet<string>(_files.Select(tile => tile.Item.FullPath), StringComparer.OrdinalIgnoreCase);
-                foreach (var item in results.Take(PageSize))
+                foreach (var item in next.Files.Take(PageSize))
                     if (existing.Add(item.FullPath)) _files.Add(new VaultDeskTileModel(item, _media, Reveal, OpenSource,
                         BeginFileDrag, EndFileDrag, ShowFileDragUnavailable, RunTileDeleteAsync));
-                _offset = offset + Math.Min(results.Count, PageSize);
-                var more = results.Count > PageSize;
-                MoreButton.Visibility = more ? Visibility.Visible : Visibility.Collapsed;
+                _offset = offset + Math.Min(next.Files.Count, PageSize);
+                MoreButton.Visibility = next.Files.Count > PageSize ? Visibility.Visible : Visibility.Collapsed;
                 Status.Text = _files.Count == 0 ? (type is null ? "No files in this project yet." : "No files match this type.") : "";
                 if (!append && _files.Count > 0) FileGrid.ScrollIntoView(_files[0]);
             }
@@ -289,6 +300,99 @@ public sealed partial class VaultDeskView : UserControl
             tokenSource.Dispose();
         }
     }
+
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<FrameworkElement, object> _cardFeedback = new();
+
+    private void OnDeskCardPrepared(ListViewBase sender, ContainerContentChangingEventArgs e)
+    {
+        var card = e.ItemContainer;
+        if (card is null) return;
+        if (_cardFeedback.TryGetValue(card, out _))
+        {
+            if (e.InRecycleQueue) ApplyCardMotion(card, 0, 1, animate: false);
+            return;
+        }
+        if (e.InRecycleQueue) return;
+        _cardFeedback.Add(card, new object());
+        card.PointerEntered += (_, args) =>
+        {
+            if (args.Pointer.PointerDeviceType.ToString() == "Mouse" && !_draggingFile)
+                ApplyCardMotion(card, -2, 1, animate: true);
+        };
+        card.AddHandler(UIElement.PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, args) =>
+        {
+            if (args.GetCurrentPoint(card).Properties.IsLeftButtonPressed && !_draggingFile)
+                ApplyCardMotion(card, 0, .985f, animate: true);
+        }), true);
+        card.AddHandler(UIElement.PointerReleasedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) =>
+            ApplyCardMotion(card, 0, 1, animate: true)), true);
+        card.PointerCanceled += (_, _) => ApplyCardMotion(card, 0, 1, animate: true);
+        card.PointerCaptureLost += (_, _) => ApplyCardMotion(card, 0, 1, animate: true);
+        card.PointerExited += (_, _) => ApplyCardMotion(card, 0, 1, animate: true);
+    }
+
+    private void ApplyCardMotion(FrameworkElement card, float y, float scale, bool animate)
+    {
+        try
+        {
+            Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetIsTranslationEnabled(card, true);
+            var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(card);
+            if (!animate || MotionAllowed?.Invoke() != true)
+            {
+                visual.Properties.StopAnimation("Translation");
+                visual.StopAnimation("Scale");
+                visual.Properties.InsertVector3("Translation", System.Numerics.Vector3.Zero);
+                visual.Scale = System.Numerics.Vector3.One;
+                return;
+            }
+            visual.CenterPoint = new((float)card.ActualWidth / 2, (float)card.ActualHeight / 2, 0);
+            var compositor = visual.Compositor;
+            var move = compositor.CreateVector3KeyFrameAnimation();
+            var shrink = compositor.CreateVector3KeyFrameAnimation();
+            var ease = compositor.CreateCubicBezierEasingFunction(new(.22f, 1), new(.36f, 1));
+            foreach (var effect in new[] { move, shrink })
+            {
+                effect.Duration = TimeSpan.FromMilliseconds(145);
+                effect.InsertExpressionKeyFrame(0, "this.StartingValue");
+            }
+            move.InsertKeyFrame(1, new(0, y, 0), ease);
+            shrink.InsertKeyFrame(1, new(scale, scale, 1), ease);
+            visual.Properties.StartAnimation("Translation", move);
+            visual.StartAnimation("Scale", shrink);
+        }
+        catch { /* The Desk remains usable without composition feedback. */ }
+    }
+
+    internal async Task<bool> CaptureReferenceDeskForTestAsync(string path)
+    {
+        await NavigateToFolderAsync(null, clearFilter: true);
+        await Task.Delay(350);
+        UpdateLayout();
+        if (ActualWidth < 1 || ActualHeight < 1) return false;
+        var bitmap = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+        var width = (int)Math.Min(1044, ActualWidth);
+        var height = Math.Max(1, (int)Math.Round(ActualHeight * width / ActualWidth));
+        await bitmap.RenderAsync(this, width, height);
+        var data = await bitmap.GetPixelsAsync();
+        var pixels = new byte[(int)data.Length];
+        using (var pixelsReader = Windows.Storage.Streams.DataReader.FromBuffer(data))
+            pixelsReader.ReadBytes(pixels);
+        using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
+        var encoder = await Windows.Graphics.Imaging.BitmapEncoder.CreateAsync(
+            Windows.Graphics.Imaging.BitmapEncoder.PngEncoderId, stream);
+        encoder.SetPixelData(Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8,
+            Windows.Graphics.Imaging.BitmapAlphaMode.Premultiplied,
+            (uint)bitmap.PixelWidth, (uint)bitmap.PixelHeight, 96, 96, pixels);
+        await encoder.FlushAsync();
+        stream.Seek(0);
+        using var reader = new Windows.Storage.Streams.DataReader(stream.GetInputStreamAt(0));
+        await reader.LoadAsync((uint)stream.Size);
+        var png = new byte[(int)stream.Size];
+        reader.ReadBytes(png);
+        await File.WriteAllBytesAsync(path, png);
+        return png.Length > 1000;
+    }
+
 
     internal async Task<bool> VerifyVaultReferenceDeskForTestAsync()
     {
@@ -379,6 +483,8 @@ public sealed partial class VaultDeskView : UserControl
 
 public sealed record VaultDeskProjectCard(string Name, int Count, bool IsActive, string? ProjectId = null, bool IsCreate = false)
 {
+    public Visibility FolderVisibility => IsCreate ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility CreateVisibility => IsCreate ? Visibility.Visible : Visibility.Collapsed;
     public string Glyph => IsCreate ? "\uE710" : "\uE8B7";
     public string Details => IsCreate ? "" : $"{Count} {(Count == 1 ? "file" : "files")}{(IsActive ? "  ·  Active" : "")}";
 }

@@ -3,26 +3,32 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Default">
+            <SolidColorBrush x:Key="VaultFolderGlyph" Color="#FF25517D" />
+            <SolidColorBrush x:Key="VaultGlassPanel" Color="#FE272A31" />
+            <SolidColorBrush x:Key="VaultGlassPanelLine" Color="#3C9AA6B8" />
             <LinearGradientBrush x:Key="VaultGlassSurface" StartPoint="0,0" EndPoint="0.9,1">
                 <GradientStop Offset="0" Color="#FC303034" />
                 <GradientStop Offset="0.55" Color="#F3252529" />
                 <GradientStop Offset="1" Color="#FA1C1C1E" />
             </LinearGradientBrush>
             <LinearGradientBrush x:Key="VaultGlassRim" StartPoint="0,0" EndPoint="1,1">
-                <GradientStop Offset="0" Color="#7DCAD1DC" />
-                <GradientStop Offset="0.49" Color="#423E4C60" />
-                <GradientStop Offset="1" Color="#5A5D6B7C" />
+                <GradientStop Offset="0" Color="#5795A1B5" />
+                <GradientStop Offset="0.49" Color="#47556478" />
+                <GradientStop Offset="1" Color="#3258667A" />
             </LinearGradientBrush>
             <LinearGradientBrush x:Key="VaultGlassCard" StartPoint="0,0" EndPoint="0.75,1">
-                <GradientStop Offset="0" Color="#287B8796" />
-                <GradientStop Offset="1" Color="#18495666" />
+                <GradientStop Offset="0" Color="#60444B58" />
+                <GradientStop Offset="1" Color="#442F3642" />
             </LinearGradientBrush>
             <SolidColorBrush x:Key="VaultGlassInnerRim" Color="#56A4ABB7" />
             <SolidColorBrush x:Key="VaultGlassAction" Color="#385D6878" />
             <SolidColorBrush x:Key="VaultGlassInset" Color="#78212630" />
-            <SolidColorBrush x:Key="VaultGlassIcon" Color="#FFE3E7EF" />
+            <SolidColorBrush x:Key="VaultGlassIcon" Color="#AEB9C4D7" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Light">
+            <SolidColorBrush x:Key="VaultFolderGlyph" Color="#FF8AB4DF" />
+            <SolidColorBrush x:Key="VaultGlassPanel" Color="#DDFBFCFE" />
+            <SolidColorBrush x:Key="VaultGlassPanelLine" Color="#478391A5" />
             <LinearGradientBrush x:Key="VaultGlassSurface" StartPoint="0,0" EndPoint="0.9,1">
                 <GradientStop Offset="0" Color="#FCFAFBFD" />
                 <GradientStop Offset="0.55" Color="#F5F2F2F7" />
@@ -40,9 +46,12 @@
             <SolidColorBrush x:Key="VaultGlassInnerRim" Color="#65798595" />
             <SolidColorBrush x:Key="VaultGlassAction" Color="#C8FCFDFF" />
             <SolidColorBrush x:Key="VaultGlassInset" Color="#65D5DCE7" />
-            <SolidColorBrush x:Key="VaultGlassIcon" Color="#FF39475B" />
+            <SolidColorBrush x:Key="VaultGlassIcon" Color="#A44D6483" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="HighContrast">
+            <SolidColorBrush x:Key="VaultFolderGlyph" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="VaultGlassPanel" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="VaultGlassPanelLine" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="VaultGlassSurface" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="VaultGlassRim" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="VaultGlassCard" Color="{ThemeResource SystemColorWindowColor}" />

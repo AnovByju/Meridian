@@ -228,6 +228,7 @@ public sealed partial class MainWindow : Window
         GlassSurface.ApplyLiquidGlass(NavPill, useSoftRim: true);
         GlassSurface.ApplyLiquidGlass(RightActionsPill);
         GlassSurface.ApplyLiquidGlass(AddressFieldBorder);
+        AddressBar.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(OnIntentionalAddressPress), true);
         AddressFieldBorder.ActualThemeChanged += (_, _) =>
         {
             if (_isAddressEditing) ApplyAddressFocusRing();
@@ -240,9 +241,10 @@ public sealed partial class MainWindow : Window
         InitializeChromeMenuAppearance();
         InitializeTabRecovery();
         InitializeBrowserMotion();
+        InitializeAddressZoomChip();
         foreach (var button in new Button[]
         {
-            SidebarButton, BackButton, ForwardButton, AddressRefreshButton, DownloadsButton,
+            SidebarButton, BackButton, ForwardButton, AddressRefreshButton, AddressZoomResetButton, DownloadsButton,
             ShareButton, NewTabButton, TabOverviewButton, ProfileButton, SidebarCloseButton,
             SidebarStartPageButton, SidebarHistoryButton, SidebarDownloadsButton, SidebarVerticalTabsButton,
             PictureInPictureButton, ExtensionsButton, SettingsButton
@@ -1730,6 +1732,7 @@ public sealed partial class MainWindow : Window
 
     private void SyncToolbarToTab(BrowserTab tab)
     {
+        SyncAddressZoomTab(tab);
         var s = tab.Engine.State;
         UpdateChromeForActiveTab(tab);
         BackButton.IsEnabled = s.CanGoBack;
@@ -1881,12 +1884,25 @@ public sealed partial class MainWindow : Window
         var theme = !_isHighContrast && pageColor is { } color ? PickChromeTheme(color) : ElementTheme.Default;
         UpdateTabOverviewPalette(pageColor);
         var tint = theme == ElementTheme.Default ? null : pageColor;
+        UpdateSidebarBackingTint(tint);
         if (_chromeTheme == theme && _chromePageTint == tint) return;
         _chromeTheme = theme;
         _chromePageTint = tint;
         TitleBarGrid.RequestedTheme = theme;
         RefreshTabPalette();
     }
+
+    private void UpdateSidebarBackingTint(Color? pageTint)
+    {
+        var color = _isHighContrast
+            ? new Windows.UI.ViewManagement.UISettings().GetColorValue(Windows.UI.ViewManagement.UIColorType.Background)
+            : pageTint ?? (ToolbarPageBackdrop.Background as SolidColorBrush)?.Color ??
+                GlassSurface.PanelTone(CurrentTheme == ElementTheme.Dark);
+        if (SidebarDockBacking.Background is not SolidColorBrush old || old.Color != color)
+            SidebarDockBacking.Background = new SolidColorBrush(color);
+    }
+
+    internal Color? SidebarBackingColorForTest => (SidebarDockBacking.Background as SolidColorBrush)?.Color;
 
     private void RefreshTabPalette()
     {
@@ -1970,10 +1986,19 @@ public sealed partial class MainWindow : Window
             return values[count / 2];
         }
 
-        var center = width / 3;
-        var middleCount = Math.Max(1, width - center * 2);
-        var tint = Color.FromArgb(255, Median(center, middleCount, 2),
-            Median(center, middleCount, 1), Median(center, middleCount, 0));
+        // A site's central search field can fill the middle of the viewport.
+        // If both outer bands agree, use the page color surrounding that control.
+        var pad = width >= 24 ? 1 : 0;
+        var wing = Math.Max(1, width / 5);
+        var left = Color.FromArgb(255, Median(pad, wing, 2), Median(pad, wing, 1), Median(pad, wing, 0));
+        var rightAt = width - pad - wing;
+        var right = Color.FromArgb(255, Median(rightAt, wing, 2), Median(rightAt, wing, 1), Median(rightAt, wing, 0));
+        var spread = Math.Max(Math.Abs(left.R - right.R), Math.Max(Math.Abs(left.G - right.G), Math.Abs(left.B - right.B)));
+        var count = Math.Max(1, width - pad * 2);
+        static byte Average(byte a, byte b) => (byte)((a + b) / 2);
+        var tint = spread <= 14
+            ? Color.FromArgb(255, Average(left.R, right.R), Average(left.G, right.G), Average(left.B, right.B))
+            : Color.FromArgb(255, Median(pad, count, 2), Median(pad, count, 1), Median(pad, count, 0));
         var palette = PickChromeTheme(tint);
         var span = Math.Min(width, 13);
 
@@ -2011,7 +2036,7 @@ public sealed partial class MainWindow : Window
 
         // WinRT applies Bounds after scaling. Sample one low-resolution row so the
         // chrome shows ambient page color, never a sharp duplicate of page text.
-        var width = Math.Min(32u, decoder.PixelWidth);
+        var width = Math.Min(64u, decoder.PixelWidth);
         var height = Math.Max(1u, (uint)Math.Round(decoder.PixelHeight * (double)width / decoder.PixelWidth));
         var pixels = await decoder.GetPixelDataAsync(
             BitmapPixelFormat.Bgra8,
@@ -2305,7 +2330,7 @@ public sealed partial class MainWindow : Window
         var visibility = active ? Visibility.Visible : Visibility.Collapsed;
         DownloadsProgressRing.IsActive = active;
         DownloadsProgressRing.Visibility = visibility;
-        SidebarDownloadingRing.IsActive = active;
+        UpdateActiveVaultTransferPresentation();
         SidebarDownloadingBadge.Visibility = visibility;
         SidebarDownloadingCount.Text = count.ToString(System.Globalization.CultureInfo.CurrentCulture);
         DownloadsEmptyText.Text = active ? "Downloading to Vault…" : "No downloads yet.";
@@ -2348,7 +2373,7 @@ public sealed partial class MainWindow : Window
 
     private void UpdateAddressTextAlignment()
     {
-        const int trailing = 35;
+        var trailing = AddressZoomResetButton.Visibility == Visibility.Visible ? 86 : 35;
         AddressBar.Margin = new Thickness(0, 0, trailing, 0);
         AddressBar.Opacity = _isAddressEditing ? 1 : 0;
         AddressReadout.Visibility = _isAddressEditing ? Visibility.Collapsed : Visibility.Visible;
@@ -2360,6 +2385,14 @@ public sealed partial class MainWindow : Window
         editor.VerticalContentAlignment = VerticalAlignment.Center;
         editor.VerticalAlignment = VerticalAlignment.Center;
         editor.TextAlignment = TextAlignment.Left;
+        if (_isHighContrast) editor.ClearValue(TextBox.SelectionHighlightColorProperty);
+        else
+        {
+            var selection = AddressBar.ActualTheme == ElementTheme.Dark
+                ? Color.FromArgb(255, 0, 95, 200) : Color.FromArgb(255, 168, 205, 255);
+            if (editor.SelectionHighlightColor is not SolidColorBrush old || old.Color != selection)
+                editor.SelectionHighlightColor = new SolidColorBrush(selection);
+        }
     }
 
     internal void ExitAddressEditingForTest()
@@ -2373,7 +2406,7 @@ public sealed partial class MainWindow : Window
     internal string AddressTextAlignmentForTest =>
         $"visibility={AddressReadout.Visibility}, vertical={AddressReadout.VerticalAlignment}, textAlign={AddressReadout.TextAlignment}, margins={AddressReadout.Margin.Left:F0}/{AddressReadout.Margin.Right:F0}, length={AddressReadout.Text.Length}";
     internal bool AddressHasRefreshAndGlassForTest =>
-        AddressBrowsingContent.Children.OfType<Button>().SingleOrDefault() == AddressRefreshButton &&
+        AddressBrowsingContent.Children.OfType<Button>().Where(button => button.Visibility == Visibility.Visible).SingleOrDefault() == AddressRefreshButton &&
         AddressBar.Margin.Right >= AddressRefreshButton.Width &&
         (AddressFieldBorder.Background is LinearGradientBrush address && RightActionsPill.Background is LinearGradientBrush toolbar &&
             address.GradientStops.Count == 3 &&
@@ -2383,6 +2416,57 @@ public sealed partial class MainWindow : Window
         AddressReadout is { Visibility: Visibility.Visible, VerticalAlignment: VerticalAlignment.Center, TextAlignment: TextAlignment.Center } &&
         Math.Abs(AddressReadout.Margin.Left - AddressReadout.Margin.Right) < 0.5 &&
         !string.IsNullOrWhiteSpace(AddressReadout.Text);
+
+    private bool _holdSuggestionsForSidebar;
+
+    private void CloseAddressSuggestionsForSidebar()
+    {
+        _holdSuggestionsForSidebar = true;
+        AddressBar.IsSuggestionListOpen = false;
+        AddressBar.ItemsSource = null;
+        AddressBar.IsSuggestionListOpen = false;
+    }
+
+    private void OnIntentionalAddressPress(object sender, PointerRoutedEventArgs e)
+    {
+        if (!_holdSuggestionsForSidebar || !ReferenceEquals(sender, AddressBar)) return;
+        _holdSuggestionsForSidebar = false;
+        if (!_isAddressEditing || _suppressInitialAddressSuggestions) return;
+        RefreshSmartAddressSuggestions(AddressBar);
+        RootGrid.DispatcherQueue.TryEnqueue(ObserveOpticalPopup);
+    }
+
+    private void FocusAddressFromShortcut()
+    {
+        if (IsTabOverviewOpen) { TabOverviewSearchBox.Focus(FocusState.Keyboard); return; }
+        if (IsVaultListOpen) { VaultToolbarSearchBox.Focus(FocusState.Keyboard); return; }
+        _holdSuggestionsForSidebar = false;
+        AddressBar.Focus(FocusState.Keyboard);
+    }
+
+    internal async Task<bool> VerifySidebarDoesNotOpenAddressSuggestionsAsync()
+    {
+        var wasOpen = IsSidebarVisible;
+        var prior = _holdSuggestionsForSidebar;
+        try
+        {
+            SetSidebarOpenWithMotion(false, animate: false);
+            AddressBar.ItemsSource = GetAddressSuggestions("=2+2");
+            AddressBar.IsSuggestionListOpen = true;
+            var popupWasOpen = AddressBar.IsSuggestionListOpen;
+            SetSidebarOpenWithMotion(true, animate: false);
+            await Task.Delay(150);
+            return popupWasOpen && IsSidebarVisible && !AddressBar.IsSuggestionListOpen &&
+                AddressBar.ItemsSource is null && _holdSuggestionsForSidebar;
+        }
+        finally
+        {
+            SetSidebarOpenWithMotion(wasOpen, animate: false);
+            _holdSuggestionsForSidebar = prior;
+            AddressBar.IsSuggestionListOpen = false;
+        }
+    }
+
 
     private void OnAddressBarGotFocus(object sender, RoutedEventArgs e)
     {
@@ -2395,7 +2479,7 @@ public sealed partial class MainWindow : Window
         if (ActiveTab?.Engine.State.Uri is { } uri && uri.Scheme != "data" && !IsStartPageUri(uri))
             AddressBar.Text = uri.AbsoluteUri;
         FindAddressEditor(AddressBar)?.SelectAll();
-        if (_suppressInitialAddressSuggestions)
+        if (_suppressInitialAddressSuggestions || _holdSuggestionsForSidebar)
         {
             AddressBar.ItemsSource = null;
             AddressBar.IsSuggestionListOpen = false;
@@ -2442,6 +2526,7 @@ public sealed partial class MainWindow : Window
             var (text, caret) = InsertAddressPaste(original, start, length, pasted);
             editor.Text = text;
             editor.Select(caret, 0);
+            _holdSuggestionsForSidebar = false;
             _suppressInitialAddressSuggestions = false;
             RefreshSmartAddressSuggestions(AddressBar);
         }
@@ -2463,6 +2548,7 @@ public sealed partial class MainWindow : Window
     {
         if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput)
         {
+            _holdSuggestionsForSidebar = false;
             _suppressInitialAddressSuggestions = false;
             RefreshSmartAddressSuggestions(sender);
             RootGrid.DispatcherQueue.TryEnqueue(ObserveOpticalPopup);
@@ -2710,7 +2796,7 @@ public sealed partial class MainWindow : Window
         AddAccel(VirtualKey.Q, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, QuitAndSaveWindows);
         AddAccel(VirtualKey.T, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => _ = ReopenLastClosedTabAsync());
         AddAccel(VirtualKey.W, VirtualKeyModifiers.Control, () => { if (ActiveTab is not null) _ = CloseTabAsync(ActiveTab); });
-        AddAccel(VirtualKey.L, VirtualKeyModifiers.Control, () => (IsTabOverviewOpen ? (Control)TabOverviewSearchBox : IsVaultListOpen ? VaultToolbarSearchBox : AddressBar).Focus(FocusState.Keyboard));
+        AddAccel(VirtualKey.L, VirtualKeyModifiers.Control, FocusAddressFromShortcut);
         AddAccel(VirtualKey.R, VirtualKeyModifiers.Control, ReloadCurrentPage);
         AddAccel(VirtualKey.F, VirtualKeyModifiers.Control, () => { FindBar.Visibility = Visibility.Visible; FindBox.Focus(FocusState.Keyboard); });
         AddAccel(VirtualKey.H, VirtualKeyModifiers.Control, () => { HistoryList.ItemsSource = Store.SearchHistory(HistorySearchBox.Text).ToList(); HistoryFlyout.ShowAt(NavPill); });
@@ -2947,7 +3033,7 @@ internal sealed partial class BrowserTab : INotifyPropertyChanged
             : new SolidColorBrush(Windows.UI.Color.FromArgb(255, 29, 38, 53));
         SelectedOutlineBrush = new SolidColorBrush(highContrast
             ? new Windows.UI.ViewManagement.UISettings().GetColorValue(Windows.UI.ViewManagement.UIColorType.Foreground)
-            : dark ? Color.FromArgb(255, 77, 159, 255) : Color.FromArgb(255, 0, 90, 188));
+            : dark ? Color.FromArgb(255, 145, 155, 170) : Color.FromArgb(255, 111, 117, 126));
         Changed(nameof(SelectedOutlineBrush));
         Changed(nameof(SelectedBrush));
         Changed(nameof(UnselectedBrush));

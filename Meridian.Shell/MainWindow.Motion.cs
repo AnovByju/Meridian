@@ -111,6 +111,7 @@ public sealed partial class MainWindow
         var physicallyVisible = SidebarPanel.Visibility == Visibility.Visible;
         var useMotion = animate && SidebarPanel.XamlRoot is not null && (AllowsBrowserMotion() || (_isSelfTest && verifyAnimatedPath)) &&
             (open || physicallyVisible);
+        if (open) CloseAddressSuggestionsForSidebar();
         _sidebarTargetOpen = open;
         UpdateToolbarCustomizationVisibility();
         _sidebarExitKeepsLayout = useMotion && !open && (_appliedVerticalTabs || _sidebarDocked);

@@ -49,6 +49,7 @@ public sealed class DownloadRequestedEventArgs(Uri uri, string suggestedName) : 
     public Action? OnCompleted { get; set; }
     public Action? OnInterrupted { get; set; }
     public Func<bool>? OnResuming { get; set; }
+    public Action<long, long?>? OnProgress { get; set; }
 }
 public sealed class PermissionRequestedEventArgs(string origin, PermissionKind kind) : EventArgs
 { public string Origin { get; } = origin; public PermissionKind Kind { get; } = kind; public PermissionDecision Decision { get; set; } = PermissionDecision.Ask; }

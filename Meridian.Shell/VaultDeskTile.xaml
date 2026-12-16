@@ -8,12 +8,12 @@
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </UserControl.Resources>
-    <Border Width="220" Height="188" Margin="4" CornerRadius="15"
+    <Border Width="230" Height="178" Margin="6" CornerRadius="16"
             Background="{ThemeResource VaultGlassCard}"
             BorderBrush="{ThemeResource VaultGlassRim}" BorderThickness="1">
         <Grid x:Name="TabSpotTarget" RowSpacing="5">
             <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-            <Border CornerRadius="14,14,0,0" Background="{ThemeResource VaultGlassInset}"
+            <Border CornerRadius="15,15,0,0" Background="{ThemeResource VaultGlassInset}"
                     CanDrag="True" DragStarting="OnFileDragStarting" DropCompleted="OnFileDropCompleted"
                     PointerEntered="OnPreviewEnter" PointerExited="OnPreviewExit" PointerCanceled="OnPreviewExit">
                 <Grid>

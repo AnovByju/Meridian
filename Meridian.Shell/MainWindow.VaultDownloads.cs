@@ -9,7 +9,7 @@ public sealed partial class MainWindow
     private VaultDownloadCatalog? _vaultCatalog;
     private int _activeVaultTransfers;
     internal bool VaultTransferIndicatorsVisibleForTest =>
-        DownloadsProgressRing.IsActive && SidebarDownloadingRing.IsActive &&
+        DownloadsProgressRing.IsActive && SidebarDownloadProgressPanel.Visibility == Microsoft.UI.Xaml.Visibility.Visible &&
         SidebarDownloadingBadge.Visibility == Microsoft.UI.Xaml.Visibility.Visible;
     private VaultDownloadCatalog VaultCatalog =>
         _vaultCatalog ??= new(Path.Combine(Store.RootDir, "vault.sqlite3"));
@@ -63,6 +63,7 @@ public sealed partial class MainWindow
 
             var sourcePage = request.SourcePageUri;
             request.ResultPath = stagingPath;
+            var progressId = Interlocked.Increment(ref _vaultTransferProgressSequence);
             var visibleTransfer = 0;
             void UpdateTransfer(bool active)
             {
@@ -70,8 +71,10 @@ public sealed partial class MainWindow
                 var prior = Interlocked.Exchange(ref visibleTransfer, next);
                 if (prior == next) return;
                 Interlocked.Add(ref _activeVaultTransfers, next - prior);
+                SetVaultTransferProgressActive(progressId, fileName, active);
                 DispatcherQueue.TryEnqueue(UpdateDownloadsIndicator);
             }
+            request.OnProgress = (received, total) => SetVaultTransferProgressBytes(progressId, received, total);
             request.OnInterrupted = () =>
             {
                 Interlocked.Exchange(ref pending, null)?.Dispose();

@@ -322,6 +322,14 @@ internal static class SelfTestRunner
                 Enumerable.Range(0, 32).All(x => ambientRow[x * 4] == 30 &&
                     ambientRow[x * 4 + 1] == 27 && ambientRow[x * 4 + 2] == 24));
 
+            byte[] broadSearchHeader = Enumerable.Range(0, 32)
+                .SelectMany(x => x is >= 6 and <= 25
+                    ? new byte[] { 54, 48, 42, 255 }
+                    : new byte[] { 21, 19, 16, 255 }).ToArray();
+            var pageEdgeTint = MainWindow.PrepareAmbientChromeBand(broadSearchHeader);
+            Record("ToolbarTintUsesPageBesideWideSearchField",
+                pageEdgeTint == Microsoft.UI.ColorHelper.FromArgb(255, 16, 19, 21));
+
             await NavigateAndWaitAsync(tab1, server.Url("/theme-aware"));
             await window.SetThemeAsync(Microsoft.UI.Xaml.ElementTheme.Dark);
             await Task.Delay(200);
@@ -350,6 +358,7 @@ internal static class SelfTestRunner
             await WaitUntilAsync(() => window.ChromePaletteForTest.Toolbar == Microsoft.UI.Xaml.ElementTheme.Light &&
                 window.ToolbarTintColorForTest == Microsoft.UI.Colors.White, 5000);
             var brightChrome = window.ChromePaletteForTest;
+            Record("SidebarBackingMatchesPageTint", window.SidebarBackingColorForTest == Microsoft.UI.Colors.White);
             var activeOutline = Luminance(tab1.SelectedOutlineBrush);
             Record("ActiveTabOutlineOnWhitePage", Contrast(1, activeOutline) >= 3 &&
                 Contrast(Luminance(tab1.SelectedBrush), activeOutline) >= 3 &&
@@ -412,6 +421,7 @@ internal static class SelfTestRunner
             Record("ForwardHistorySelectsActualEntry", recovery.Forward);
             Record("PrecisionTouchpadHistorySwipeRecognition", PrecisionHistorySwipeRecognizer.VerifyFixture());
             Record("AddressFieldMatchesToolbarGlassWithRefreshOnly", window.AddressHasRefreshAndGlassForTest);
+            Record("AddressZoomResetAppearsOnlyWhenZoomed", window.VerifyAddressZoomChipForTest());
 
             var tab2 = await window.OpenTabAsync(pageA, activate: true);
             await WaitUntilAsync(() => tab2.Engine.State.Title == "Page A", 5000);
@@ -420,6 +430,7 @@ internal static class SelfTestRunner
             Record("NamedGroupsAndVerticalTabsPreserveSelection", window.VerifyTabOrganizationForTest());
             Record("SidebarButtonShowsAndHidesVerticalTabs", await window.VerifySidebarVerticalButtonForTestAsync());
             Record("SidebarReferenceLayoutKeepsTabsAndDownloads", await window.VerifyReferenceSidebarForTestAsync());
+            Record("SidebarOpeningKeepsAddressSuggestionsClosed", await window.VerifySidebarDoesNotOpenAddressSuggestionsAsync());
             Record("SidebarGlassIsContinuousWithoutFooterRule", await window.VerifyContinuousSidebarMaterialAsync());
             var smartAddress = await window.VerifySmartAddressBarAsync(tab1);
             Record("SmartAddressLocalCategories", smartAddress.Categories);
@@ -546,6 +557,8 @@ internal static class SelfTestRunner
                     window.Store.Downloads.Count == projectCountBefore;
                 await WaitUntilAsync(() => window.VaultTransferIndicatorsVisibleForTest, 1600);
                 Record("VaultShowsIndicatorsDuringDownloadBeforeFiling", window.VaultTransferIndicatorsVisibleForTest);
+                await WaitUntilAsync(() => window.VaultTransferProgressVisibleForTest("vault-project.txt", 50), 3500);
+                Record("VaultSidebarDisplaysRealHalfDownload", window.VaultTransferProgressVisibleForTest("vault-project.txt", 50));
                 window.SetVaultProjectForTest(null);
             }
             finally { server.ReleaseVaultProjectDownload(); }
@@ -632,6 +645,8 @@ internal static class SelfTestRunner
             var videoEntry = deskCatalog.Record(fixtureVideo, null, DateTimeOffset.UtcNow, project.Name);
             var vaultDesk = await window.OpenVaultDeskForTestAsync();
             Record("VaultReferenceDeskFiltersAndNewFolderTile", await vaultDesk.VerifyVaultReferenceDeskForTestAsync());
+            if (Environment.GetEnvironmentVariable("MERIDIAN_VAULT_DESIGN_SHOT") is { Length: > 0 } vaultDesignShot)
+                Record("VaultReferenceCapturesNativeDesk", await vaultDesk.CaptureReferenceDeskForTestAsync(vaultDesignShot));
             Record("VaultNativeSidebarCanCloseAndReopen", vaultDesk.VerifyNativeVaultSidebarForTest());
             Record("VaultDeskProjectsAndUnsortedAreVisualCards", vaultDesk.ProjectsForTest.Any(
                        card => card.Name == project.Name && card.Count >= 6) &&

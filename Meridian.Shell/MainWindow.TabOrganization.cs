@@ -142,6 +142,7 @@ public sealed partial class MainWindow
         SidebarPanel.Margin = dock ? new Thickness(9, 7, 0, 9) : new Thickness(12, 7, 0, 12);
         SidebarBody.Padding = dock ? new Thickness(10, 43, 10, 9) : new Thickness(10, 9, 10, 9);
         SidebarDockBacking.Width = SidebarDockInset;
+        if (dock) UpdateSidebarBackingTint(_chromePageTint);
         SidebarDockBacking.Visibility = dock ? Visibility.Visible : Visibility.Collapsed;
         TrafficLightsOverlay.Margin = new Thickness(dock ? SidebarPanel.Margin.Left + 12 : 12, 0, 0, 0);
         foreach (var button in new[] { SidebarNewTabButton, SidebarCloseButton })
