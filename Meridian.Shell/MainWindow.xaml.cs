@@ -46,7 +46,6 @@ public sealed partial class MainWindow : Window
     private FrameworkElement? _tooltipTarget;
     private DataTransferManager? _shareDataTransferManager;
     private readonly Stack<(Uri Uri, bool IsPinned, string Title)> _closedTabs = new();
-    private Brush? _defaultAddressBorderBrush;
     private bool _closingLastTab;
     private int _toolbarTintVersion;
     private ElementTheme _chromeTheme = ElementTheme.Default;
@@ -205,7 +204,6 @@ public sealed partial class MainWindow : Window
             _ => ElementTheme.Default
         };
         RootGrid.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(OnOverviewOutsidePointerPressed), handledEventsToo: true);
-        _defaultAddressBorderBrush = AddressFieldBorder.BorderBrush;
         PointerSpot.RegisterWindowSurface(RootGrid, WindowSpotlightSurface);
         PointerSpot.Attach(AddressFieldBorder, AddressHoverGlow);
         AppIcon.Apply(this);
@@ -229,6 +227,11 @@ public sealed partial class MainWindow : Window
         GlassSurface.ApplyLiquidGlass(SidebarPill);
         GlassSurface.ApplyLiquidGlass(NavPill, useSoftRim: true);
         GlassSurface.ApplyLiquidGlass(RightActionsPill);
+        GlassSurface.ApplyLiquidGlass(AddressFieldBorder);
+        AddressFieldBorder.ActualThemeChanged += (_, _) =>
+        {
+            if (_isAddressEditing) ApplyAddressFocusRing();
+        };
         // Keep the interactive sidebar in the window plane; 3D shadow elevation
         // can leave WinUI hit testing out of sync with the painted controls.
         GlassSurface.Apply(SidebarPanel, withShadow: false, isSidebar: true);
@@ -1112,7 +1115,7 @@ public sealed partial class MainWindow : Window
 
         if (UseSafariWindowButtons)
         {
-            LeftPaddingColumn.Width = GridLength.Auto;
+            LeftPaddingColumn.Width = _sidebarDocked ? new GridLength(SidebarDockInset) : GridLength.Auto;
             RightPaddingColumn.Width = new GridLength(0);
         }
         else
@@ -1172,7 +1175,7 @@ public sealed partial class MainWindow : Window
             return;
 
         var width = TitleBarGrid.ActualWidth;
-        var center = width / 2;
+        var center = (width + SidebarDockInset) / 2;
         var left = NavPill.TransformToVisual(TitleBarGrid).TransformPoint(new Windows.Foundation.Point(0, 0)).X
                    + NavPill.ActualWidth + 4;
         var right = RightActionsPill.TransformToVisual(TitleBarGrid).TransformPoint(new Windows.Foundation.Point(0, 0)).X - 4;
@@ -1181,16 +1184,15 @@ public sealed partial class MainWindow : Window
         // squeezing the URL and its actions between the two control groups.
         var compact = centeredWidth < 224;
         var row = compact ? 1 : 0;
-        if (Grid.GetRow(AddressFieldBorder) != row)
-        {
-            Grid.SetRow(AddressFieldBorder, row);
-            AddressFieldBorder.Margin = compact ? new Thickness(8, 0, 8, 6) : new Thickness(4, 7, 4, 7);
-        }
+        if (Grid.GetRow(AddressFieldBorder) != row) Grid.SetRow(AddressFieldBorder, row);
+        var fieldMargin = compact ? new Thickness(8 + SidebarDockInset, 0, 8, 6)
+            : new Thickness(4 + SidebarDockInset, 7, 4, 7);
+        if (AddressFieldBorder.Margin != fieldMargin) AddressFieldBorder.Margin = fieldMargin;
 
         var chromeHeight = compact ? 96 : 52;
         if (RootGrid.RowDefinitions[0].Height.Value != chromeHeight)
             RootGrid.RowDefinitions[0].Height = new GridLength(chromeHeight);
-        var addressWidth = Math.Min(680, Math.Max(0, compact ? width - 16 : centeredWidth));
+        var addressWidth = Math.Min(680, Math.Max(0, compact ? width - SidebarDockInset - 16 : centeredWidth));
         if (Math.Abs(AddressFieldBorder.Width - addressWidth) >= 0.25)
             AddressFieldBorder.Width = addressWidth;
     }
@@ -2355,8 +2357,9 @@ public sealed partial class MainWindow : Window
     internal bool AddressHasRefreshAndGlassForTest =>
         AddressFieldBorder.Child is Grid field && field.Children.OfType<Button>().SingleOrDefault() == AddressRefreshButton &&
         AddressBar.Margin.Right >= AddressRefreshButton.Width &&
-        (AddressFieldBorder.Background is LinearGradientBrush gradient && gradient.GradientStops.Count == 2 &&
-            gradient.GradientStops.All(stop => stop.Color.A >= 210) ||
+        (AddressFieldBorder.Background is LinearGradientBrush address && RightActionsPill.Background is LinearGradientBrush toolbar &&
+            address.GradientStops.Count == 3 &&
+            address.GradientStops.Select(stop => stop.Color).SequenceEqual(toolbar.GradientStops.Select(stop => stop.Color)) ||
          _isHighContrast && AddressFieldBorder.Background is SolidColorBrush);
     internal bool AddressTextIsCenteredForTest =>
         AddressReadout is { Visibility: Visibility.Visible, VerticalAlignment: VerticalAlignment.Center, TextAlignment: TextAlignment.Center } &&
@@ -2368,8 +2371,7 @@ public sealed partial class MainWindow : Window
         if (_isAddressEditing) return;
         _isAddressEditing = true;
         AddressFocusBackground.Visibility = Visibility.Visible;
-        AddressFieldBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 74, 144, 255));
-        AddressFieldBorder.BorderThickness = new Thickness(2);
+        ApplyAddressFocusRing();
         AddressSecurityIcon.Visibility = Visibility.Collapsed;
         UpdateAddressTextAlignment();
         if (ActiveTab?.Engine.State.Uri is { } uri && uri.Scheme != "data" && !IsStartPageUri(uri))
@@ -2387,13 +2389,18 @@ public sealed partial class MainWindow : Window
             AddressBar.IsSuggestionListOpen = true;
     }
 
+    private void ApplyAddressFocusRing()
+    {
+        AddressFieldBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 74, 144, 255));
+        AddressFieldBorder.BorderThickness = new Thickness(2);
+    }
+
     private void OnAddressBarLostFocus(object sender, RoutedEventArgs e)
     {
         _suppressInitialAddressSuggestions = false;
         _isAddressEditing = false;
         AddressFocusBackground.Visibility = Visibility.Collapsed;
-        AddressFieldBorder.BorderBrush = _defaultAddressBorderBrush;
-        AddressFieldBorder.BorderThickness = new Thickness(1);
+        GlassSurface.UpdateLiquidGlass(AddressFieldBorder, useSoftRim: false);
         UpdateAddressTextAlignment();
         if (ActiveTab is not null)
             SyncToolbarToTab(ActiveTab);

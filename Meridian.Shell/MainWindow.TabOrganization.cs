@@ -10,6 +10,8 @@ public sealed partial class MainWindow
     private const double VerticalTabRailWidth = 258;
     private const string VerticalTabSetting = "vertical_tabs";
     private bool _tabOrganizationInitialized;
+    private bool _sidebarDocked;
+    private double SidebarDockInset => _sidebarDocked ? SidebarPanel.Width + 19 : 0;
     private bool _appliedVerticalTabs;
     private int _horizontalTabChildIndex;
     private bool _tabOrganizationDialogOpen;
@@ -29,6 +31,9 @@ public sealed partial class MainWindow
         {
             _tabOrganizationInitialized = true;
             _horizontalTabChildIndex = RootGrid.Children.IndexOf(TabStripContainer);
+            SidebarTabQuickList.ItemsSource = Tabs;
+            Tabs.CollectionChanged += (_, _) => SyncSidebarTabCount();
+            SyncSidebarTabCount();
             RootGrid.SizeChanged += (_, _) => ApplyTabOrganization();
             SidebarPanel.SizeChanged += (_, _) => UpdateSidebarTabHeight();
             SidebarPanel.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => ApplyTabOrganization());
@@ -91,6 +96,7 @@ public sealed partial class MainWindow
     {
         if (!_tabOrganizationInitialized) return;
         SyncSidebarVerticalTabsButton();
+        ApplySidebarFrame();
 
         // The existing sidebar owns vertical tabs. Closing it exposes the horizontal fallback.
         var vertical = Store.GetBoolSetting(VerticalTabSetting, false) &&
@@ -111,7 +117,7 @@ public sealed partial class MainWindow
             RootGrid.Children.Insert(_horizontalTabChildIndex, TabStripContainer);
         }
         TabStripContainer.Height = vertical ? double.NaN : 38;
-        TabStripContainer.Margin = vertical ? new Thickness(0) : new Thickness(12, 2, 12, 4);
+        TabStripContainer.Margin = vertical ? new Thickness(0) : new Thickness(12 + SidebarDockInset, 2, 12, 4);
         TabStripContainer.Padding = vertical ? new Thickness(1, 2, 1, 2) : new Thickness(3, 2, 3, 2);
         TabStrip.Height = vertical ? double.NaN : 34;
         RefreshTabPalette();
@@ -126,17 +132,60 @@ public sealed partial class MainWindow
         UpdateTabWidths();
     }
 
+    private void ApplySidebarFrame()
+    {
+        var dock = SidebarLayoutOpen && RootGrid.ActualWidth >= 1000 && UseSafariWindowButtons && !_isFullScreen;
+        if (dock == _sidebarDocked) return;
+        _sidebarDocked = dock;
+        Grid.SetRow(SidebarPanel, dock ? 0 : 1);
+        Grid.SetRowSpan(SidebarPanel, dock ? 5 : 4);
+        SidebarPanel.Margin = dock ? new Thickness(9, 7, 0, 9) : new Thickness(12, 7, 0, 12);
+        SidebarBody.Padding = dock ? new Thickness(10, 47, 10, 9) : new Thickness(10, 9, 10, 9);
+        Canvas.SetZIndex(TitleBarGrid, dock ? 3 : 0); // Keep the lights and drag strip over the sidebar's glass.
+        if (!_appliedVerticalTabs) TabStripContainer.Margin = new Thickness(12 + SidebarDockInset, 2, 12, 4);
+        FindBar.Margin = new Thickness(SidebarDockInset, 0, 0, 0);
+        TabOverviewOverlay.Margin = new Thickness(SidebarDockInset, 0, 0, 0);
+        UpdateVerticalTabViewport(TabStripContainer.Visibility);
+        UpdateTitleBarInsets();
+    }
+
+    private void SyncSidebarTabCount() =>
+        SidebarTabsCaption.Text = $"{Tabs.Count} {(Tabs.Count == 1 ? "Tab" : "Tabs")}";
+
+    private void OnSidebarQuickTabClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is BrowserTab tab && Tabs.Contains(tab)) SelectTab(tab);
+    }
+
     private void UpdateSidebarTabHeight()
     {
         // Bound the list so the existing Library and Bookmarks retain their own scroll space.
-        SidebarTabsHost.MaxHeight = Math.Max(38, SidebarPanel.ActualHeight * 0.55);
+        SidebarTabsHost.MaxHeight = Math.Max(38, SidebarPanel.ActualHeight * 0.42);
+        SidebarTabQuickList.MaxHeight = SidebarTabsHost.MaxHeight;
     }
 
     private void UpdateVerticalTabViewport(Visibility tabsVisibility)
     {
         var inSidebar = _appliedVerticalTabs && tabsVisibility == Visibility.Visible;
         SidebarTabsSection.Visibility = inSidebar ? Visibility.Visible : Visibility.Collapsed;
-        WebViewHost.Margin = inSidebar ? new Thickness(SidebarPanel.Width + 24, 0, 0, 0) : new Thickness(0);
+        SidebarTabQuickList.Visibility = inSidebar ? Visibility.Collapsed : Visibility.Visible;
+        WebViewHost.Margin = new Thickness(_sidebarDocked ? SidebarDockInset : inSidebar ? SidebarPanel.Width + 24 : 0, 0, 0, 0);
+    }
+
+    internal async Task<bool> VerifyReferenceSidebarForTestAsync()
+    {
+        var wasVisible = IsSidebarVisible;
+        try
+        {
+            if (!wasVisible) SetSidebarOpenWithMotion(true, animate: false);
+            await Task.Delay(100);
+            var expectsDock = RootGrid.ActualWidth >= 1000 && UseSafariWindowButtons;
+            return SidebarTabsCaption.Text.StartsWith(Tabs.Count.ToString(), StringComparison.Ordinal) &&
+                ReferenceEquals(SidebarTabQuickList.ItemsSource, Tabs) &&
+                SidebarNewTabButton.IsEnabled && SidebarDownloadsButton.IsEnabled &&
+                (!expectsDock || Grid.GetRow(SidebarPanel) == 0 && WebViewHost.Margin.Left >= SidebarPanel.Width);
+        }
+        finally { if (!wasVisible) SetSidebarOpenWithMotion(false, animate: false); }
     }
 
     private async void OnEditTabGroupClick(object sender, RoutedEventArgs e)

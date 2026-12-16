@@ -122,7 +122,7 @@ internal static class GlassSurface
         }
     }
 
-    private static void UpdateLiquidGlass(Border surface, bool useSoftRim)
+    internal static void UpdateLiquidGlass(Border surface, bool useSoftRim)
     {
         bool highContrast = false;
         try { highContrast = Accessibility.HighContrast; } catch { }

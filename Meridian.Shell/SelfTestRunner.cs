@@ -93,12 +93,7 @@ internal static class SelfTestRunner
             Record("NavigationButtonsUseChevrons", window.NavigationButtonsUseChevrons);
             Record("ChromeUsesBundledInter", window.ChromeUsesBundledTypefaceForTest);
             Record("RoundedFrameAndTrafficLightGeometry", window.WindowChromeMatchesReferenceForTest);
-            Record("RoundedNativeWindowClipsAllFourCorners", window.VerifyOuterWindowCornersForTest(rounded: true));
-            Record("RoundedWindowRecognizesFlushVerticalSnap",
-                WindowCornerMask.MightBeSnapped(new Windows.Graphics.PointInt32(0, 0), new Windows.Graphics.SizeInt32(900, 1000),
-                    new Windows.Graphics.RectInt32(0, 0, 1800, 1000), 1) &&
-                !WindowCornerMask.MightBeSnapped(new Windows.Graphics.PointInt32(170, 100), new Windows.Graphics.SizeInt32(900, 720),
-                    new Windows.Graphics.RectInt32(0, 0, 1800, 1000), 1));
+            Record("WindowUsesNativeRoundingWithoutAnOutline", window.VerifyNativeWindowFrameForTest(custom: window.UseSafariWindowButtons));
             Record("StartPageAddressUsesPlaceholder", window.FocusStartPageAddressForTest());
             window.FocusAddressBarForTest();
             await Task.Delay(50);
@@ -416,7 +411,7 @@ internal static class SelfTestRunner
             Record("BackHistorySelectsActualEntry", recovery.Back);
             Record("ForwardHistorySelectsActualEntry", recovery.Forward);
             Record("PrecisionTouchpadHistorySwipeRecognition", PrecisionHistorySwipeRecognizer.VerifyFixture());
-            Record("AddressFieldShowsGlassWithRefreshOnly", window.AddressHasRefreshAndGlassForTest);
+            Record("AddressFieldMatchesToolbarGlassWithRefreshOnly", window.AddressHasRefreshAndGlassForTest);
 
             var tab2 = await window.OpenTabAsync(pageA, activate: true);
             await WaitUntilAsync(() => tab2.Engine.State.Title == "Page A", 5000);
@@ -424,6 +419,7 @@ internal static class SelfTestRunner
             Record("TabStripShownWithTwoTabs", window.IsTabStripVisible);
             Record("NamedGroupsAndVerticalTabsPreserveSelection", window.VerifyTabOrganizationForTest());
             Record("SidebarButtonShowsAndHidesVerticalTabs", await window.VerifySidebarVerticalButtonForTestAsync());
+            Record("SidebarReferenceLayoutKeepsTabsAndDownloads", await window.VerifyReferenceSidebarForTestAsync());
             var smartAddress = await window.VerifySmartAddressBarAsync(tab1);
             Record("SmartAddressLocalCategories", smartAddress.Categories);
             Record("SmartAddressSwitchesWithoutNavigation", smartAddress.SwitchTab);
@@ -1070,7 +1066,7 @@ internal static class SelfTestRunner
             Record("TrafficLightOrder", order.SequenceEqual(new[] { "CloseTrafficLight", "MinTrafficLight", "MaxTrafficLight" }), string.Join(",", order));
 
             window.EnterFullScreen();
-            Record("FullscreenDropsTheCustomWindowCornerMask", window.VerifyOuterWindowCornersForTest(rounded: false));
+            Record("FullscreenResetsNativeFramePreferences", window.VerifyNativeWindowFrameForTest(custom: false));
             await Task.Delay(250);
             var enteredFs = window.IsFullScreen;
             window.ExitFullScreen();

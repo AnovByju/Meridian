@@ -8,27 +8,6 @@
     Title="Meridian">
 
     <Grid x:Name="RootGrid" KeyboardAcceleratorPlacementMode="Hidden" PreviewKeyDown="OnRootGridPreviewKeyDown">
-        <Grid.Resources>
-            <ResourceDictionary>
-                <ResourceDictionary.ThemeDictionaries>
-                    <ResourceDictionary x:Key="Dark">
-                        <LinearGradientBrush x:Key="AddressGlassFill" StartPoint="0,0" EndPoint="0,1">
-                            <GradientStop Color="#E13D3F42" Offset="0" />
-                            <GradientStop Color="#D7343639" Offset="1" />
-                        </LinearGradientBrush>
-                    </ResourceDictionary>
-                    <ResourceDictionary x:Key="Light">
-                        <LinearGradientBrush x:Key="AddressGlassFill" StartPoint="0,0" EndPoint="0,1">
-                            <GradientStop Color="#F4F9FAFC" Offset="0" />
-                            <GradientStop Color="#E4EAECF0" Offset="1" />
-                        </LinearGradientBrush>
-                    </ResourceDictionary>
-                    <ResourceDictionary x:Key="HighContrast">
-                        <SolidColorBrush x:Key="AddressGlassFill" Color="{ThemeResource SystemColorWindowColor}" />
-                    </ResourceDictionary>
-                </ResourceDictionary.ThemeDictionaries>
-            </ResourceDictionary>
-        </Grid.Resources>
         <Grid.RowDefinitions>
             <RowDefinition Height="52" />
             <RowDefinition Height="Auto" />
@@ -101,7 +80,7 @@
 
             <Border x:Name="DragRegionLeft" Grid.Column="2" Background="Transparent" />
 
-            <Border x:Name="AddressFieldBorder" Grid.Column="0" Grid.ColumnSpan="7" Width="0" Height="38" HorizontalAlignment="Center" Margin="4,7,4,7" CornerRadius="19" Background="{ThemeResource AddressGlassFill}" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" BorderThickness="1">
+            <Border x:Name="AddressFieldBorder" Grid.Column="0" Grid.ColumnSpan="7" Width="0" Height="38" HorizontalAlignment="Center" Margin="4,7,4,7" CornerRadius="19" Background="Transparent" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" BorderThickness="1">
                 <Grid>
                     <Border x:Name="AddressHoverGlow" Margin="1" CornerRadius="17" Opacity="0"
                             IsHitTestVisible="False" />
@@ -612,7 +591,7 @@
         </Border>
         <Border x:Name="VaultHost" Grid.Row="4" Visibility="Collapsed" />
         <Border x:Name="SidebarPanel" Grid.Row="1" Grid.RowSpan="4" Width="270" HorizontalAlignment="Left" VerticalAlignment="Stretch" Margin="12,7,0,12" CornerRadius="19" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" Visibility="Collapsed" ActualThemeChanged="OnSidebarOpticalThemeChanged">
-            <Grid Padding="10,9">
+            <Grid x:Name="SidebarBody" Padding="10,9">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
@@ -626,8 +605,9 @@
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <Button x:Name="ProfileButton" Height="32" Padding="8,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Background="{ThemeResource ControlFillColorSecondaryBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="11" AutomationProperties.Name="Personal profile" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
+                    <Button x:Name="ProfileButton" Height="32" Padding="8,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" CornerRadius="9" AutomationProperties.Name="Personal profile" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
                         <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                             <FontIcon x:Name="ProfileSymbol" Glyph="&#xE77B;" FontSize="14" />
                             <TextBlock x:Name="ProfileCaption" Text="Personal" MaxWidth="140" TextTrimming="CharacterEllipsis" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
@@ -637,25 +617,56 @@
                             <MenuFlyout />
                         </Button.Flyout>
                     </Button>
-                    <Button x:Name="SidebarCloseButton" Grid.Column="1" Click="OnSidebarCloseClick" Width="32" Height="32" Padding="0" Background="Transparent" BorderThickness="0" CornerRadius="10" AutomationProperties.Name="Close sidebar" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
+                    <Button x:Name="SidebarNewTabButton" Grid.Column="1" Width="30" Height="32" Padding="0" CornerRadius="9"
+                            Click="OnNewTabClick" Background="Transparent" BorderThickness="0" AutomationProperties.Name="New tab"
+                            PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
+                        <FontIcon Glyph="&#xE710;" FontSize="14" />
+                    </Button>
+                    <Button x:Name="SidebarCloseButton" Grid.Column="2" Click="OnSidebarCloseClick" Width="32" Height="32" Padding="0" Background="Transparent" BorderThickness="0" CornerRadius="10" AutomationProperties.Name="Close sidebar" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
                         <FontIcon Glyph="&#xE711;" FontSize="13" />
                     </Button>
                 </Grid>
-                <StackPanel Grid.Row="1" Margin="0,8,0,0" Spacing="4">
+                <StackPanel Grid.Row="1" Margin="0,10,0,0" Spacing="4">
+                    <StackPanel Orientation="Horizontal" Spacing="8" Margin="8,0,0,4">
+                        <FontIcon Glyph="&#xE71D;" FontSize="14" />
+                        <TextBlock x:Name="SidebarTabsCaption" Text="Tabs" FontSize="14" FontWeight="SemiBold" />
+                    </StackPanel>
+                    <ListView x:Name="SidebarTabQuickList" SelectionMode="None" ItemClick="OnSidebarQuickTabClick"
+                              IsItemClickEnabled="True" AutomationProperties.Name="Sidebar tabs" MaxHeight="280"
+                              ScrollViewer.HorizontalScrollMode="Disabled">
+                        <ListView.ItemContainerStyle>
+                            <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                <Setter Property="MinHeight" Value="30" />
+                                <Setter Property="Padding" Value="0" />
+                            </Style>
+                        </ListView.ItemContainerStyle>
+                        <ListView.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Height="30" Padding="8,0" ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                    <Border Grid.ColumnSpan="2" Margin="-8,0" CornerRadius="8" Background="{Binding SelectedBrush}"
+                                            Visibility="{Binding SelectedVisibility}" Opacity="0.92" IsHitTestVisible="False" />
+                                    <Grid Width="15" Height="15">
+                                        <FontIcon Glyph="&#xE774;" FontSize="13" />
+                                        <Image Source="{Binding Favicon}" Visibility="{Binding FaviconVisibility}" Width="15" Height="15" />
+                                    </Grid>
+                                    <TextBlock Grid.Column="1" Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                    <StackPanel x:Name="SidebarTabsSection" Visibility="Collapsed">
+                        <Border x:Name="SidebarTabsHost" AutomationProperties.Name="Vertical tabs" />
+                    </StackPanel>
                     <Button x:Name="SidebarVerticalTabsButton" Click="OnToggleVerticalTabsClick" Height="32"
                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="8,0"
-                            CornerRadius="11" Background="{ThemeResource ControlFillColorSecondaryBrush}"
-                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" AutomationProperties.Name="Show Vertical Tabs">
+                            CornerRadius="9" Background="Transparent" BorderThickness="0" AutomationProperties.Name="Show Vertical Tabs">
                         <StackPanel Orientation="Horizontal" Spacing="10">
                             <FontIcon Glyph="&#xE71D;" FontSize="14" />
                             <TextBlock x:Name="SidebarVerticalTabsLabel" Text="Show Vertical Tabs" FontSize="14" />
                         </StackPanel>
                     </Button>
-                    <StackPanel x:Name="SidebarTabsSection" Visibility="Collapsed">
-                    <TextBlock Text="Tabs" FontWeight="SemiBold" FontSize="12" Margin="8,5,0,4"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    <Border x:Name="SidebarTabsHost" AutomationProperties.Name="Vertical tabs" />
-                    </StackPanel>
                 </StackPanel>
                 <ScrollViewer Grid.Row="2" Margin="0,8,0,0" IsTabStop="True" AutomationProperties.Name="Sidebar library and bookmarks" VerticalScrollMode="Enabled" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Spacing="2" Margin="0,0,6,4">
@@ -678,7 +689,11 @@
                                 <TextBlock Text="Downloads" FontSize="14" />
                             </StackPanel>
                         </Button>
-                        <TextBlock Text="Bookmarks" FontWeight="SemiBold" FontSize="12" Margin="8,10,0,4" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Text="Saved" FontWeight="SemiBold" FontSize="12" Margin="8,10,0,4" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="8,0,0,3">
+                            <FontIcon Glyph="&#xE736;" FontSize="14" />
+                            <TextBlock Text="Bookmarks" FontSize="13" />
+                        </StackPanel>
                         <ItemsControl x:Name="FavoritesBar">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
@@ -747,7 +762,6 @@
             </Grid>
         </Border>
         <Border x:Name="WindowSpotlightSurface" Grid.RowSpan="5" Opacity="0" IsHitTestVisible="False" />
-        <Border x:Name="RoundedWindowOutline" Grid.RowSpan="5" Margin="1" CornerRadius="20" BorderThickness="1" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" IsHitTestVisible="False" Visibility="Collapsed" />
         <primitives:Popup x:Name="ToolbarTooltipPopup" IsHitTestVisible="False">
             <Border Background="{ThemeResource AcrylicBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="6" Padding="8,4">
                 <TextBlock x:Name="ToolbarTooltipText" FontSize="11" />

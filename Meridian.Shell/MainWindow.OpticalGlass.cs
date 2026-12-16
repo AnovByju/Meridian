@@ -140,6 +140,8 @@ public sealed partial class MainWindow
                 if (!Current()) return;
             }
             var bounds = panel.TransformToVisual(WebViewHost).TransformPoint(new Point(0, 0));
+            if (_sidebarDocked && ReferenceEquals(panel, SidebarPanel))
+                bounds = new Point(0, 0); // Docked glass borrows nearby page colors, never sharp pixels.
             var pw = panel.ActualWidth;
             var ph = panel.ActualHeight;
             var vw = WebViewHost.ActualWidth;

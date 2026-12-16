@@ -20,7 +20,15 @@ public sealed partial class MainWindow
     private bool _isFullScreen;
     private bool _fullScreenToolbarVisible;
     private PointerSpot? _chromeSpot;
-    private readonly WindowCornerMask _windowCornerMask = new();
+    private int _cornerPreferenceResult = -1;
+    private int _borderColorResult = -1;
+    private (int Corners, int Border) _appliedFrame;
+    private const int DwmCornerPreference = 33;
+    private const int DwmBorderColor = 34;
+    private const int DwmRound = 2;
+    private const int DwmDefault = 0;
+    private const int DwmColorNone = unchecked((int)0xfffffffe);
+    private const int DwmColorDefault = unchecked((int)0xffffffff);
 
     private static readonly SolidColorBrush MinActiveBrush = new(Color.FromArgb(255, 254, 188, 46));
     private static readonly SolidColorBrush MaxActiveBrush = new(Color.FromArgb(255, 40, 200, 64));
@@ -43,8 +51,7 @@ public sealed partial class MainWindow
         ApplyWindowButtonStyle();
         AppWindow.Changed += (_, args) =>
         {
-            if (args.DidSizeChange || args.DidPositionChange || args.DidPresenterChange)
-                UpdateRoundedWindowOutline();
+            if (args.DidPresenterChange) ApplyRoundedWindowCorners();
         };
         Closed += (_, _) =>
         {
@@ -55,6 +62,7 @@ public sealed partial class MainWindow
         {
             _isWindowActive = args.WindowActivationState != WindowActivationState.Deactivated;
             UpdateTrafficLightColors();
+            ApplyRoundedWindowCorners();
             if (!_isWindowActive) PointerSpot.ClearPolled(ref _chromeSpot);
         };
 
@@ -68,43 +76,30 @@ public sealed partial class MainWindow
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
             return;
 
-        const int dwmwaWindowCornerPreference = 33;
-        const int dwmWindowCornerRound = 2;
-        var preference = dwmWindowCornerRound;
-        var result = DwmSetWindowAttribute(
-            WinRT.Interop.WindowNative.GetWindowHandle(this),
-            dwmwaWindowCornerPreference,
-            ref preference,
-            sizeof(int));
-        if (result < 0)
-            Diagnostics.Log("WARN", $"Could not set rounded window corners (HRESULT 0x{result:X8}).");
-    }
-
-    private void UpdateRoundedWindowOutline()
-    {
         var custom = UseSafariWindowButtons && !_isFullScreen &&
-            AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Restored };
-        if (custom)
-        {
-            try
-            {
-                var display = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest);
-                custom = !WindowCornerMask.MightBeSnapped(AppWindow.Position, AppWindow.Size, display.WorkArea,
-                    RootGrid.XamlRoot?.RasterizationScale ?? 1);
-            }
-            catch { custom = false; }
-        }
-        var clipped = _windowCornerMask.Apply(WinRT.Interop.WindowNative.GetWindowHandle(this), AppWindow.Size, custom);
-        RoundedWindowOutline.Visibility = clipped ? Visibility.Visible : Visibility.Collapsed;
+            AppWindow.Presenter is OverlappedPresenter;
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        var preference = custom ? DwmRound : DwmDefault;
+        var border = custom ? DwmColorNone : DwmColorDefault;
+        // One compositor-owned edge: no GDI window region and no painted XAML outline.
+        _cornerPreferenceResult = DwmSetWindowAttribute(hwnd, DwmCornerPreference, ref preference, sizeof(int));
+        _borderColorResult = DwmSetWindowAttribute(hwnd, DwmBorderColor, ref border, sizeof(int));
+        if (_cornerPreferenceResult >= 0 && _borderColorResult >= 0) _appliedFrame = (preference, border);
     }
 
-    internal bool VerifyOuterWindowCornersForTest(bool rounded) =>
-        _windowCornerMask.VerifyShape(WinRT.Interop.WindowNative.GetWindowHandle(this), rounded);
+    internal bool VerifyNativeWindowFrameForTest(bool custom)
+    {
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000)) return true;
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        var noAppOutline = RootGrid.FindName("RoundedWindowOutline") is null;
+        return noAppOutline && _cornerPreferenceResult >= 0 && _borderColorResult >= 0 &&
+            _appliedFrame == (custom ? DwmRound : DwmDefault, custom ? DwmColorNone : DwmColorDefault) &&
+            GetWindowRgnBox(hwnd, out _) == 0;
+    }
 
     internal bool WindowChromeMatchesReferenceForTest =>
         CloseTrafficLight.Width == 14 && MinTrafficLight.Width == 14 && MaxTrafficLight.Width == 14 &&
-        TrafficLightsOverlay.Spacing == 8 && RoundedWindowOutline.CornerRadius.TopLeft == 20 &&
-        !RoundedWindowOutline.IsHitTestVisible;
+        TrafficLightsOverlay.Spacing == 8;
 
     internal void SetWindowButtonsStyle(string style)
     {
@@ -162,7 +157,6 @@ public sealed partial class MainWindow
             tb.ButtonInactiveBackgroundColor = null;
         }
         ApplyRoundedWindowCorners();
-        UpdateRoundedWindowOutline();
         CloseCircle.StrokeThickness = MinCircle.StrokeThickness = MaxCircle.StrokeThickness = 0;
     }
 
@@ -234,9 +228,8 @@ public sealed partial class MainWindow
         if (_isFullScreen) return;
         _isFullScreen = true;
         _fullScreenToolbarVisible = false;
-        UpdateRoundedWindowOutline();
         AppWindow.SetPresenter(AppWindowPresenterKind.FullScreen);
-        UpdateRoundedWindowOutline();
+        ApplyRoundedWindowCorners();
         ApplyFullScreenChromeVisibility(showToolbar: false);
     }
 
@@ -334,4 +327,10 @@ public sealed partial class MainWindow
         int dwAttribute,
         ref int pvAttribute,
         int cbAttribute);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WindowRegionBox { public int Left, Top, Right, Bottom; }
+
+    [DllImport("user32.dll")]
+    private static extern int GetWindowRgnBox(nint hwnd, out WindowRegionBox box);
 }
