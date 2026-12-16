@@ -13,7 +13,6 @@ public sealed partial class SettingsWindow
 {
     private Grid? _settingsCaption;
     private Border? _settingsCaptionDrag;
-    private RowDefinition? _settingsCaptionRow;
     private TextBlock? _settingsCaptionTitle;
     private Button? _settingsMaxButton;
     private TextBlock? _settingsMaxGlyph;
@@ -24,14 +23,10 @@ public sealed partial class SettingsWindow
 
     private void InitializeSettingsTitleBar()
     {
-        _settingsCaptionRow = new RowDefinition { Height = new GridLength(0) };
-        SettingsRoot.RowDefinitions.Insert(0, _settingsCaptionRow);
-        foreach (var item in SettingsRoot.Children.OfType<FrameworkElement>().ToArray())
-            Grid.SetRow(item, Grid.GetRow(item) + 1);
-
         var caption = new Grid { Height = 37, Visibility = Visibility.Collapsed };
         caption.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         caption.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        Grid.SetRow(caption, 0);
         Grid.SetColumnSpan(caption, 2);
         SettingsRoot.Children.Add(caption);
         _settingsCaption = caption;
@@ -112,7 +107,7 @@ public sealed partial class SettingsWindow
 
     private void RefreshSettingsTitleBar()
     {
-        if (_settingsCaption is null || _settingsCaptionRow is null || _settingsCaptionDrag is null) return;
+        if (_settingsCaption is null || _settingsCaptionDrag is null) return;
         bool highContrast;
         try { highContrast = new AccessibilitySettings().HighContrast; }
         catch { highContrast = false; }
@@ -126,7 +121,7 @@ public sealed partial class SettingsWindow
                 if (use)
                 {
                     ExtendsContentIntoTitleBar = true;
-                    _settingsCaptionRow.Height = new GridLength(37);
+                    SettingsCaptionRow.Height = new GridLength(37);
                     _settingsCaption.Visibility = Visibility.Visible;
                     SetTitleBar(_settingsCaptionDrag);
                     presenter.SetBorderAndTitleBar(true, false);
@@ -136,7 +131,7 @@ public sealed partial class SettingsWindow
                     presenter.SetBorderAndTitleBar(true, true);
                     ExtendsContentIntoTitleBar = false;
                     _settingsCaption.Visibility = Visibility.Collapsed;
-                    _settingsCaptionRow.Height = new GridLength(0);
+                    SettingsCaptionRow.Height = new GridLength(0);
                 }
             }
         }

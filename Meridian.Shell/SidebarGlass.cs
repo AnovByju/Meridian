@@ -100,8 +100,20 @@ internal static class SidebarGlass
                     return;
                 }
 
-                ApplyStableFill(panel, dark, tint);
-                panel.BorderBrush = GlassSurface.CreatePanelRim(dark);
+                if (UseGaussian)
+                {
+                    var neutral = dark ? Color.FromArgb(255, 44, 45, 47) : Color.FromArgb(255, 244, 244, 245);
+                    // Match the address lens, while retaining a restrained same-window page tint.
+                    var tone = PageTint is { } page ? Mix(neutral, page, dark ? .06 : .045) : neutral;
+                    if (panel.Background is not PopupGaussianBrush existing || existing.FallbackColor != tone)
+                        panel.Background = new PopupGaussianBrush { FallbackColor = tone };
+                    panel.BorderBrush = CreateLensRim(dark, inset: false);
+                }
+                else
+                {
+                    ApplyStableFill(panel, dark, tint);
+                    panel.BorderBrush = GlassSurface.CreatePanelRim(dark);
+                }
                 if (withShadow)
                 {
                     panel.Shadow ??= new ThemeShadow();
@@ -118,6 +130,37 @@ internal static class SidebarGlass
                 Diagnostics.Log("WARN", $"Sidebar material fell back to a solid surface: {ex.GetType().Name}");
             }
         }
+    }
+
+    internal static bool UseGaussian
+    {
+        get
+        {
+            try { return !Accessibility.Value.HighContrast && SystemColors.Value.AdvancedEffectsEnabled; }
+            catch { return false; }
+        }
+    }
+
+    internal static LinearGradientBrush CreateLensRim(bool dark, bool inset)
+    {
+        var brush = new LinearGradientBrush { StartPoint = new Point(.10, 0), EndPoint = new Point(.89, 1) };
+        void Stop(double offset, byte alphaDark, byte alphaLight, byte r, byte g, byte b) =>
+            brush.GradientStops.Add(new GradientStop { Offset = offset, Color = Color.FromArgb(dark ? alphaDark : alphaLight, r, g, b) });
+        if (inset)
+        {
+            Stop(0, 103, 166, 255, 255, 255);
+            Stop(.29, 25, 59, 252, 252, 253);
+            Stop(.65, 35, 43, 48, 51, 55);
+            Stop(1, 62, 120, 255, 255, 255);
+        }
+        else
+        {
+            Stop(0, 166, 235, 255, 255, 255);
+            Stop(.28, 84, 144, 228, 231, 235);
+            Stop(.68, 108, 104, 77, 78, 82);
+            Stop(1, 125, 158, 232, 233, 235);
+        }
+        return brush;
     }
 
     // Never show the sharp live page behind the sidebar controls.
@@ -145,7 +188,7 @@ internal static class SidebarGlass
     internal static bool IsStableOpeningFill(Brush? brush) =>
         brush is LinearGradientBrush gradient && gradient.GradientStops.Count >= 3 &&
             gradient.GradientStops.All(stop => stop.Color.A == 255) ||
-        brush is SolidColorBrush { Color.A: 255 };
+        brush is SolidColorBrush { Color.A: 255 } or PopupGaussianBrush { FallbackColor.A: 255 };
 
     // Limit the page-color contribution. A saturated or very bright site must not dictate
     // foreground contrast, and the solid fallback must remain readable without transparency.

@@ -279,6 +279,7 @@ public sealed partial class WebView2TabEngine : IBrowserTabEngine
             bool cancelRequested = false;
             Microsoft.UI.Dispatching.DispatcherQueueTimer? finalStateCheck = null;
             int finalChecksRemaining = 120;
+            int stateReadFailures = 0;
 
             download.StateChanged += OnDownloadStateChanged;
             if (args.OnProgress is not null)
@@ -352,6 +353,7 @@ public sealed partial class WebView2TabEngine : IBrowserTabEngine
                 terminal = true;
                 StopObserving(sender);
                 NotifyInterrupted();
+                args.OnTerminated?.Invoke(cancelRequested);
             }
 
             void OnBytesReceivedChanged(CoreWebView2DownloadOperation sender, object _)
@@ -382,12 +384,16 @@ public sealed partial class WebView2TabEngine : IBrowserTabEngine
                 if (terminal || --finalChecksRemaining <= 0) { StopFinalStateCheck(); return; }
                 try
                 {
-                    if (download.State != CoreWebView2DownloadState.InProgress)
+                    var current = download.State;
+                    stateReadFailures = 0;
+                    if (current != CoreWebView2DownloadState.InProgress)
                         OnDownloadStateChanged(download, EventArgs.Empty);
                 }
                 catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
                 {
-                    StopFinalStateCheck();
+                    // If WebView2 has disposed the native operation, no future state event will
+                    // arrive. Allow a brief transient failure before settling the progress row.
+                    if (!terminal && ++stateReadFailures >= 3) FinishInterrupted(download);
                 }
             }
 
@@ -403,11 +409,11 @@ public sealed partial class WebView2TabEngine : IBrowserTabEngine
             {
                 StopFinalStateCheck();
                 try { sender.StateChanged -= OnDownloadStateChanged; }
-                catch (System.Runtime.InteropServices.COMException) { }
+                catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException) { }
                 if (args.OnProgress is not null)
                 {
                     try { sender.BytesReceivedChanged -= OnBytesReceivedChanged; }
-                    catch (System.Runtime.InteropServices.COMException) { }
+                    catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException) { }
                 }
             }
 

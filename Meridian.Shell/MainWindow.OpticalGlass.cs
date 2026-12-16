@@ -15,12 +15,9 @@ public sealed partial class MainWindow
 {
     private Popup? _opticalPopup;
     private readonly SemaphoreSlim _opticalCapture = new(1, 1);
-    private long _opticalSidebarRevision;
 
     private void DiscardOpticalBackdrop()
     {
-        ++_opticalSidebarRevision;
-        ClearSidebarOpticalFrame();
         if (_opticalPopup?.IsOpen == true) AddressBar.IsSuggestionListOpen = false;
     }
 
@@ -79,12 +76,7 @@ public sealed partial class MainWindow
         if (popup.IsOpen) Open();
     }
 
-    private void RefreshOpticalSidebar()
-    {
-        var ticket = ++_opticalSidebarRevision;
-        if (!IsSidebarVisible) return;
-        _ = SetOpticalGlassAsync(SidebarPanel, () => IsSidebarVisible && ticket == _opticalSidebarRevision);
-    }
+    private void RefreshOpticalSidebar() => RefreshSidebarLens();
 
     internal async Task<(bool Sidebar, bool Dropdown, bool Fallback)> CheckOpticalSurfacesAsync()
     {
@@ -141,8 +133,6 @@ public sealed partial class MainWindow
                 if (!Current()) return;
             }
             var bounds = panel.TransformToVisual(WebViewHost).TransformPoint(new Point(0, 0));
-            if (_sidebarDocked && ReferenceEquals(panel, SidebarPanel))
-                bounds = new Point(0, 0); // Docked glass borrows nearby page colors, never sharp pixels.
             var pw = panel.ActualWidth;
             var ph = panel.ActualHeight;
             var vw = WebViewHost.ActualWidth;
@@ -169,7 +159,7 @@ public sealed partial class MainWindow
             if (decoder.PixelWidth == 0 || decoder.PixelHeight == 0) return;
             // These full panels should carry page color, not a second readable page.
             var backdropLimit = downloadsTone.HasValue ? 46.0 :
-                ReferenceEquals(panel, SidebarPanel) || ReferenceEquals(panel, TabOverviewRefraction) ? 24.0 : 480.0;
+                ReferenceEquals(panel, TabOverviewRefraction) ? 24.0 : 480.0;
             var scale = Math.Min(1, backdropLimit / Math.Max(decoder.PixelWidth, decoder.PixelHeight));
             var sw = (uint)Math.Max(1, Math.Round(scale * decoder.PixelWidth));
             var sh = (uint)Math.Max(1, Math.Round(scale * decoder.PixelHeight));
@@ -184,10 +174,7 @@ public sealed partial class MainWindow
             var w = Math.Max(1, (int)Math.Round(pw * ratio));
             var h = Math.Max(1, (int)Math.Round(ph * ratio));
             var corner = panel.CornerRadius.TopLeft;
-            var isSidebarFrame = ReferenceEquals(panel, SidebarPanel);
-            var pixels = await Task.Run(() => isSidebarFrame
-                ? DrawSidebarOpticalTint(source, w, h, pw, ph, corner, dark)
-                : downloadsTone is { } tone
+            var pixels = await Task.Run(() => downloadsTone is { } tone
                     ? DrawDownloadsFrost(source, (int)sw, (int)sh, w, h, pw, ph, bounds.X, bounds.Y, vw, vh, tone, dark)
                     : DrawOpticalRim(source, (int)sw, (int)sh, w, h,
                         pw, ph, bounds.X, bounds.Y, vw, vh, corner, dark, addressMenu));
@@ -202,8 +189,8 @@ public sealed partial class MainWindow
             if (Current() && OpticalGlassAllowed() && dark == (panel.ActualTheme == ElementTheme.Dark) &&
                 Math.Abs(panel.ActualWidth - pw) < 2 && Math.Abs(panel.ActualHeight - ph) < 2)
             {
-                if (ReferenceEquals(panel, SidebarPanel)) PresentSidebarOpticalFrame(image);
-                else panel.Background = new ImageBrush
+
+                panel.Background = new ImageBrush
                 {
                     ImageSource = image,
                     Stretch = Stretch.Fill,

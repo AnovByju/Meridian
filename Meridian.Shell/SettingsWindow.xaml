@@ -7,6 +7,7 @@
     <Grid x:Name="SettingsRoot" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
           SizeChanged="OnSettingsRootSizeChanged">
         <Grid.RowDefinitions>
+            <RowDefinition x:Name="SettingsCaptionRow" Height="0" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
@@ -16,7 +17,7 @@
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
-        <Grid x:Name="SettingsHeader" Grid.Row="0" Grid.ColumnSpan="2" Margin="16,12,16,10" ColumnSpacing="12" RowSpacing="4">
+        <Grid x:Name="SettingsHeader" Grid.Row="1" Grid.ColumnSpan="2" Margin="16,12,16,10" ColumnSpacing="12" RowSpacing="4">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="*" MaxWidth="260" />
@@ -35,7 +36,7 @@
                        AutomationProperties.LiveSetting="Polite" />
         </Grid>
 
-        <Border x:Name="SettingsCategoriesSurface" Grid.Row="1" Grid.ColumnSpan="2" Margin="16,0"
+        <Border x:Name="SettingsCategoriesSurface" Grid.Row="2" Grid.ColumnSpan="2" Margin="16,0"
                 CornerRadius="21" BorderThickness="1">
             <Grid>
                 <Border x:Name="SettingsNavigationLens" Margin="1" CornerRadius="20" BorderThickness="1"
@@ -59,7 +60,7 @@
             </Grid>
         </Border>
 
-        <ScrollViewer x:Name="SettingsContentScroll" Grid.Row="2" Grid.ColumnSpan="2" Margin="16,8,16,12"
+        <ScrollViewer x:Name="SettingsContentScroll" Grid.Row="3" Grid.ColumnSpan="2" Margin="16,8,16,12"
                       HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto"
                       VerticalScrollMode="Enabled" VerticalScrollBarVisibility="Auto"
                       SizeChanged="OnSettingsContentSizeChanged">
@@ -68,6 +69,6 @@
                 <StackPanel x:Name="PaneContentHost" Spacing="9" MaxWidth="672" HorizontalAlignment="Left" />
             </Border>
         </ScrollViewer>
-        <Border x:Name="SettingsSpotlightSurface" Grid.RowSpan="3" Grid.ColumnSpan="2" Opacity="0" IsHitTestVisible="False" />
+        <Border x:Name="SettingsSpotlightSurface" Grid.RowSpan="4" Grid.ColumnSpan="2" Opacity="0" IsHitTestVisible="False" />
     </Grid>
 </Window>

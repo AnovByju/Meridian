@@ -87,7 +87,7 @@ public sealed partial class SettingsWindow
     {
         var heading = new TextBlock { Text = name, FontSize = 11,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            Margin = new Thickness(8, 7, 7, 1), Visibility = Visibility.Collapsed };
+            Margin = new Thickness(8, 4, 7, 1), Visibility = Visibility.Collapsed };
         AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level3);
         _settingsCategoryHeadings.Add(heading);
         PaneTabsPanel.Children.Insert(index, heading);
@@ -106,13 +106,12 @@ public sealed partial class SettingsWindow
         _settingsRailVisible = wide;
         SettingsRailColumn.Width = new GridLength(wide ? 180 : 0);
         Grid.SetColumnSpan(SettingsCategoriesSurface, wide ? 1 : 2);
-        Grid.SetRowSpan(SettingsCategoriesSurface, wide ? 2 : 1);
+        Grid.SetRow(SettingsCategoriesSurface, wide ? 3 : 2);
         SettingsCategoriesSurface.Margin = wide ? new Thickness(16, 0, 0, 12) : new Thickness(16, 0, 16, 0);
         Grid.SetColumn(SettingsContentScroll, wide ? 1 : 0);
         Grid.SetColumnSpan(SettingsContentScroll, wide ? 1 : 2);
-        Grid.SetRow(SettingsContentScroll, wide ? 1 : 2);
-        Grid.SetRowSpan(SettingsContentScroll, wide ? 2 : 1);
         SettingsContentScroll.Margin = wide ? new Thickness(12, 0, 16, 12) : new Thickness(16, 8, 16, 12);
+        PaneTabsPanel.Spacing = wide ? 2 : 4;
         PaneTabsPanel.Orientation = wide ? Orientation.Vertical : Orientation.Horizontal;
         SettingsCategoriesScroll.HorizontalScrollMode = wide ? ScrollMode.Disabled : ScrollMode.Enabled;
         SettingsCategoriesScroll.HorizontalScrollBarVisibility = wide ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
@@ -120,7 +119,14 @@ public sealed partial class SettingsWindow
         SettingsCategoriesScroll.VerticalScrollBarVisibility = wide ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
         UpdateSettingsNavigation();
         foreach (var entry in _settingsCategories)
+        {
+            var rowHeight = (wide ? 34d : 38d) + Math.Max(0d, _settingsUi.TextScaleFactor - 1d) * 15d;
+            entry.Button.MinHeight = 0;
+            entry.Button.Height = rowHeight;
+            entry.Button.VerticalContentAlignment = VerticalAlignment.Center;
+            entry.Label.VerticalAlignment = VerticalAlignment.Center;
             entry.Button.HorizontalAlignment = wide ? HorizontalAlignment.Stretch : HorizontalAlignment.Left;
+        }
     }
 
     private void OnSettingsAnimationPreferenceChanged(UISettings sender, UISettingsAnimationsEnabledChangedEventArgs args) =>

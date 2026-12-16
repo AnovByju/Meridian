@@ -33,7 +33,6 @@ public sealed partial class MainWindow
     {
         if (_downloadsPopupInitialized) return;
         _downloadsPopupInitialized = true;
-        DownloadsPopupSurface.SizeChanged += (_, _) => QueueDownloadsBackdrop();
         DownloadsStatusGlyph.ActualThemeChanged += (_, _) =>
         {
             if (DownloadsStatusGlyph.Glyph == "\uE73E") DownloadsStatusGlyph.Foreground = DownloadCompletionAccent();
@@ -56,7 +55,6 @@ public sealed partial class MainWindow
         if (RootGrid.ActualWidth > 0) DownloadsPopupContent.Width = Math.Clamp(RootGrid.ActualWidth - 42, 188, 352);
         UpdateDownloadsPopupPalette();
         ObserveDownloadsBackdropSettings();
-        QueueDownloadsBackdrop();
         CenterDownloadsSearchText();
         DispatcherQueue.TryEnqueue(CenterDownloadsSearchText);
         DownloadsSearchBox.Text = "";
@@ -79,11 +77,10 @@ public sealed partial class MainWindow
         // after selecting a new page or changing the browser's theme.
         var theme = RootGrid.ActualTheme;
         bool dark = theme == ElementTheme.Dark;
-        DownloadsPopupSurface.RequestedTheme = theme;
-        if (_isHighContrast || IsDownloadsBackdropHighContrast())
+        var highContrast = _isHighContrast || IsDownloadsBackdropHighContrast();
+        ApplyPopupRustGlass(DownloadsPopupSurface, theme, highContrast);
+        if (highContrast)
         {
-            DownloadsPopupSurface.Background = DownloadPopupBrush("ApplicationPageBackgroundThemeBrush");
-            DownloadsPopupSurface.BorderBrush = DownloadPopupBrush("SystemControlForegroundBaseHighBrush");
             _downloadsPageAccent = null;
             ClearDownloadsButton.Foreground = DownloadPopupBrush("SystemControlForegroundBaseHighBrush");
             DownloadsSearchChrome.Background = DownloadPopupBrush("ApplicationPageBackgroundThemeBrush");
@@ -103,19 +100,6 @@ public sealed partial class MainWindow
         var accent = Mix(ink, page ?? ink, dark ? .24 : .27);
         _downloadsPageAccent = new SolidColorBrush(accent);
         ClearDownloadsButton.Foreground = _downloadsPageAccent;
-        _downloadsBackdropTone = tint;
-        DownloadsPopupSurface.Background = OpticalGlassAllowed()
-            ? new AcrylicBrush { TintColor = tint, TintOpacity = .24, TintLuminosityOpacity = .66, FallbackColor = tint }
-            : new SolidColorBrush(tint);
-        var rimColor = Mix(ink, page ?? ink, .48);
-        rimColor.A = dark ? (byte)91 : (byte)79;
-        // A soft diagonal rim gives the acrylic a brighter upper edge without laying color over the text.
-        var glow = Mix(ink, page ?? ink, dark ? .34 : .24);
-        glow.A = dark ? (byte)132 : (byte)195;
-        var quiet = rimColor;
-        quiet.A = dark ? (byte)53 : (byte)94;
-        DownloadsPopupSurface.BorderBrush = Gradient(glow, quiet);
-
         var well = Mix(dark ? Color.FromArgb(255, 55, 58, 63) : Color.FromArgb(255, 224, 230, 236),
             page ?? neutral, dark ? .24 : .19);
         var lowerWell = Mix(well, tint, .37);
@@ -141,8 +125,6 @@ public sealed partial class MainWindow
             return Color.FromArgb(255, Blend(basis.R, page.R), Blend(basis.G, page.G), Blend(basis.B, page.B));
         }
     }
-    private long _downloadsBackdropRevision;
-    private Color _downloadsBackdropTone;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _downloadsBackdropWatch;
     private bool _downloadsBackdropEffectsAllowed, _downloadsBackdropHighContrast;
 
@@ -169,31 +151,13 @@ public sealed partial class MainWindow
                     return;
                 _downloadsBackdropEffectsAllowed = effects;
                 _downloadsBackdropHighContrast = highContrast;
-                ++_downloadsBackdropRevision;
                 UpdateDownloadsPopupPalette();
-                QueueDownloadsBackdrop();
             };
         }
         _downloadsBackdropWatch.Start();
     }
 
-    private void QueueDownloadsBackdrop()
-    {
-        var version = ++_downloadsBackdropRevision;
-        if (!_downloadsPopupOpen || _isHighContrast || !OpticalGlassAllowed()) return;
-        _ = SetOpticalGlassAsync(DownloadsPopupSurface,
-            () => _downloadsPopupOpen && _downloadsBackdropRevision == version,
-            downloadsTone: _downloadsBackdropTone);
-    }
-
-    private void StopDownloadsBackdrop()
-    {
-        ++_downloadsBackdropRevision;
-        _downloadsBackdropWatch?.Stop();
-        // Never retain the page-derived pixels while the popup is closed.
-        if (DownloadsPopupSurface.Background is ImageBrush)
-            DownloadsPopupSurface.Background = new SolidColorBrush(_downloadsBackdropTone);
-    }
+    private void StopDownloadsBackdrop() => _downloadsBackdropWatch?.Stop();
     private void OnDownloadsPopupClosed(object sender, object args)
     {
         _downloadsPopupOpen = false;
@@ -351,15 +315,10 @@ public sealed partial class MainWindow
     {
         var d = row.Item;
         var grid = new Grid { ColumnSpacing = 4, Padding = new Thickness(0, 1, 0, 1) };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-        var rowContents = new Grid { ColumnSpacing = 8 };
-        rowContents.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        rowContents.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var badge = BuildDownloadPopupBadge(d.FileName);
-        rowContents.Children.Add(badge);
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 1 };
         text.Children.Add(new TextBlock { Text = d.FileName, FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
         var fileExists = File.Exists(d.FilePath);
@@ -383,26 +342,19 @@ public sealed partial class MainWindow
         Grid.SetColumn(detail, 1);
         details.Children.Add(detail);
         text.Children.Add(details);
-        Grid.SetColumn(text, 1);
-        rowContents.Children.Add(text);
+        grid.Children.Add(BuildCompletedDownloadDragHandle(d, completed));
 
         var open = new Button
         {
-            Content = rowContents, Tag = d, CornerRadius = new CornerRadius(8), Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            Content = text, Tag = d, CornerRadius = new CornerRadius(8), Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
             BorderThickness = new Thickness(0), Padding = new Thickness(2, 0, 2, 0), HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch, MinWidth = 0, IsEnabled = fileExists, CanDrag = completed
+            HorizontalContentAlignment = HorizontalAlignment.Stretch, MinWidth = 0, IsEnabled = fileExists
         };
         AutomationProperties.SetName(open, completed ? $"Open {d.FileName}, completed" : $"Open {d.FileName}");
         ToolTipService.SetToolTip(open, new TextBlock { Text = d.FileName, MaxWidth = 260, TextWrapping = TextWrapping.Wrap });
         ToolTipService.SetPlacement(open, Microsoft.UI.Xaml.Controls.Primitives.PlacementMode.Bottom);
         open.Click += OnOpenDownloadClick;
-        if (completed)
-        {
-            AutomationProperties.SetHelpText(open, "Drag to copy the file.");
-            open.DragStarting += OnCompletedDownloadDragStarting;
-            open.DropCompleted += (_, _) => EndCompletedDownloadDrag(open);
-            open.Unloaded += (_, _) => EndCompletedDownloadDrag(open);
-        }
+        Grid.SetColumn(open, 1);
         grid.Children.Add(open);
 
         Button ActionButton(string glyph, string label, int column)
@@ -420,10 +372,10 @@ public sealed partial class MainWindow
             return button;
         }
 
-        var reveal = ActionButton("\uE721", "Show in folder", 1);
+        var reveal = ActionButton("\uE721", "Show in folder", 2);
         reveal.IsEnabled = open.IsEnabled;
         reveal.Click += OnShowDownloadFolderClick;
-        var remove = ActionButton("\uE711", "Remove from list", 2);
+        var remove = ActionButton("\uE711", "Remove from list", 3);
         remove.Click += (_, _) =>
         {
             _downloadPopupDismissed.Add(row.Key);
@@ -433,6 +385,68 @@ public sealed partial class MainWindow
         return grid;
     }
 
+    private UserControl BuildCompletedDownloadDragHandle(DownloadItem item, bool completed)
+    {
+        // A passive visual is the native drag source. Do not put it inside the Open
+        // Button: Button's click/pointer capture may consume the drag gesture.
+        var face = new Grid { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), ColumnSpacing = 1 };
+        face.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
+        face.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var handle = new UserControl
+        {
+            Content = face, Tag = item, MinWidth = 39, MinHeight = 34, VerticalAlignment = VerticalAlignment.Center,
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), IsTabStop = completed,
+            CanDrag = completed, UseSystemFocusVisuals = true
+        };
+        var badge = BuildDownloadPopupBadge(item.FileName);
+        badge.IsHitTestVisible = false;
+        Grid.SetColumn(badge, 1);
+        face.Children.Add(badge);
+        if (completed)
+        {
+            var grip = new FontIcon
+            {
+                Glyph = "\uE76F", FontSize = 9, Foreground = DownloadPopupBrush("TextFillColorSecondaryBrush"),
+                VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false
+            };
+            AutomationProperties.SetAccessibilityView(grip, AccessibilityView.Raw);
+            face.Children.Add(grip);
+            AutomationProperties.SetName(handle, $"Drag a copy of {item.FileName}");
+            AutomationProperties.SetHelpText(handle, "Drag this grip to another app, or press Ctrl+C to copy the file.");
+            ToolTipService.SetToolTip(handle, "Drag to copy the file");
+            handle.KeyDown += OnDownloadDragHandleKeyDown;
+            handle.DragStarting += OnCompletedDownloadDragStarting;
+            handle.DropCompleted += (_, _) => EndCompletedDownloadDrag(handle);
+            handle.Unloaded += (_, _) => EndCompletedDownloadDrag(handle);
+        }
+        return handle;
+    }
+
+    private async void OnDownloadDragHandleKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        if (sender is not UserControl { IsLoaded: true, Tag: DownloadItem item } ||
+            !IsFinishedDownloadsStatus(item.Status) || e.Key != Windows.System.VirtualKey.C ||
+            (Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Control) &
+             Windows.UI.Core.CoreVirtualKeyStates.Down) == 0)
+            return;
+
+        e.Handled = true;
+        if (e.KeyStatus.WasKeyDown) return;
+        try
+        {
+            var data = new DataPackage();
+            if (await DownloadsFileDrag.SetCopyFileAsync(data, item.FilePath)) Clipboard.SetContent(data);
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log("Downloads", $"Could not copy the download ({ex.GetType().Name})");
+        }
+    }
+
+    // Instrumented only by the disposable native-pointer probe; the event is
+    // reached after a real DragStarting deferral, not through a synthesized payload shortcut.
+    internal event Action<DataPackageView>? DownloadDragPreparedForTest;
+
     private async void OnCompletedDownloadDragStarting(UIElement sender, DragStartingEventArgs args)
     {
         var deferral = args.GetDeferral();
@@ -440,7 +454,7 @@ public sealed partial class MainWindow
         var ownsDrag = false;
         try
         {
-            if (_downloadDragSource is not null || sender is not Button { IsLoaded: true, Tag: DownloadItem item } button ||
+            if (_downloadDragSource is not null || sender is not UserControl { IsLoaded: true, Tag: DownloadItem item } handle ||
                 !IsFinishedDownloadsStatus(item.Status))
             {
                 args.Cancel = true;
@@ -451,12 +465,13 @@ public sealed partial class MainWindow
             // Native flyouts can light-dismiss during DragStarting. An unchanged
             // tag and verified copy payload remain valid even if the source unloads.
             if (!await DownloadsFileDrag.SetCopyFileAsync(args.Data, item.FilePath) ||
-                !ReferenceEquals(button.Tag, item) || !IsFinishedDownloadsStatus(item.Status))
+                !ReferenceEquals(handle.Tag, item) || !IsFinishedDownloadsStatus(item.Status))
             {
                 args.Cancel = true;
                 return;
             }
             args.AllowedOperations = DataPackageOperation.Copy;
+            DownloadDragPreparedForTest?.Invoke(args.Data.GetView());
             started = true;
         }
         catch (Exception ex)
@@ -483,18 +498,24 @@ public sealed partial class MainWindow
 
     internal async Task<bool> VerifyDownloadDragForTestAsync(string path)
     {
-        Button RowButton(string status, string file)
+        (UserControl Grip, Button Open) RowControls(string status, string file)
         {
             var entry = new DownloadItem(Path.GetFileName(file), file, "") { Status = status };
             var row = new DownloadPopupRow(entry, DateTimeOffset.UtcNow, DownloadPopupKey(file), "");
-            return (Button)((Grid)BuildDownloadPopupRow(row)).Children[0];
+            var children = ((Grid)BuildDownloadPopupRow(row)).Children;
+            return ((UserControl)children[0], (Button)children[1]);
         }
 
-        if (RowButton("Saved to Vault", path) is not { CanDrag: true, IsEnabled: true } ||
-            RowButton("Saved; download history unavailable", path).CanDrag == false ||
-            RowButton("Downloading", path).CanDrag ||
-            RowButton("Could not save to Downloads", path).CanDrag ||
-            RowButton("Saved to Vault", path + ".missing").CanDrag)
+        var completed = RowControls("Saved to Vault", path);
+        if (completed.Grip is not { CanDrag: true, IsTabStop: true, MinWidth: >= 36 } ||
+            Grid.GetColumn(completed.Grip) != 0 || Grid.GetColumn(completed.Open) != 1 ||
+            completed.Grip.Content is not Grid { IsHitTestVisible: true, Background: not null } hitFace ||
+            hitFace.Children.Any(child => child.IsHitTestVisible) ||
+            completed.Open is not { CanDrag: false, IsEnabled: true } ||
+            !RowControls("Saved; download history unavailable", path).Grip.CanDrag ||
+            RowControls("Downloading", path).Grip.CanDrag ||
+            RowControls("Could not save to Downloads", path).Grip.CanDrag ||
+            RowControls("Saved to Vault", path + ".missing").Grip.CanDrag)
             return false;
 
         var data = new DataPackage();
@@ -554,7 +575,7 @@ public sealed partial class MainWindow
                 themes &= openedThisTheme;
                 glassHeader &= _isHighContrast
                     ? DownloadsSearchChrome.Background is SolidColorBrush && ClearDownloadsButton.Background is SolidColorBrush
-                    : (OpticalGlassAllowed() ? DownloadsPopupSurface.Background is AcrylicBrush { TintOpacity: <= .34 } or ImageBrush : DownloadsPopupSurface.Background is SolidColorBrush) &&
+                    : (OpticalGlassAllowed() ? DownloadsPopupSurface.Background is PopupGaussianBrush : DownloadsPopupSurface.Background is SolidColorBrush) &&
                       DownloadsSearchChrome.Background is LinearGradientBrush { GradientStops.Count: 2 } &&
                       DownloadsSearchChrome.CornerRadius.TopLeft >= 9 &&
                       ClearDownloadsButton.Background is LinearGradientBrush { GradientStops.Count: 2 } &&

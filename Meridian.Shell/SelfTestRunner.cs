@@ -642,6 +642,8 @@ internal static class SelfTestRunner
                 string.Equals(window.DownloadsRootForTest, Path.Combine(MainWindow.AppDataRoot, "Downloads"),
                     StringComparison.OrdinalIgnoreCase));
 
+            if (dlOk) await WaitUntilAsync(() => window.ReadVaultForTest().Any(entry =>
+                entry.FullPath.Equals(firstDownload!.FilePath, StringComparison.OrdinalIgnoreCase)), 3000);
             var firstRecord = dlOk ? window.ReadVaultForTest().SingleOrDefault(entry =>
                 entry.FullPath.Equals(firstDownload!.FilePath, StringComparison.OrdinalIgnoreCase)) : null;
             Record("DownloadsRecordsSourceAndTimestamp",
@@ -666,6 +668,8 @@ internal static class SelfTestRunner
                 await File.ReadAllTextAsync(secondDownload.FilePath) == "meridian second download";
             Record("DownloadsSameNameDoesNotOverwrite", differentFiles &&
                 firstDownload!.FileName == "meridian-test.txt" && secondDownload!.FileName == "meridian-test (1).txt");
+            if (differentFiles) await WaitUntilAsync(() => window.ReadVaultForTest().Any(entry =>
+                entry.FullPath.Equals(secondDownload!.FilePath, StringComparison.OrdinalIgnoreCase)), 3000);
             Record("DownloadsPersistsDistinctSourceRecords", differentFiles && window.ReadVaultForTest().Any(entry =>
                 entry.FullPath.Equals(secondDownload!.FilePath, StringComparison.OrdinalIgnoreCase) && entry.SourcePageUri == secondSource));
             Record("DownloadsNormalizesUnsafeFileNames",
@@ -728,6 +732,8 @@ internal static class SelfTestRunner
                 var held = window.Store.Downloads.Count > heldBefore ? window.Store.Downloads[0] : null;
                 Record("CompletedDownloadDragsAsCopyOnlyStorageFile", held is not null &&
                     await window.VerifyDownloadDragForTestAsync(held.FilePath));
+                if (held is not null) await WaitUntilAsync(() => window.ReadVaultForTest().Any(entry =>
+                    entry.FullPath.Equals(held!.FilePath, StringComparison.OrdinalIgnoreCase)), 3000);
                 Record("DownloadsCompletesInOrdinaryFolder",
                     held is { Status: "Saved to Vault", FileName: "meridian-held.txt" } &&
                     Path.GetDirectoryName(held.FilePath) == window.DownloadsRootForTest && File.Exists(held.FilePath) &&
@@ -1319,6 +1325,12 @@ internal static class SelfTestRunner
                 var normalSettings = alignmentSettings.ReadSettingsAlignment();
                 Record("SettingsAlignmentSharedInsetAtNormalWidth",
                     normalSettings is (true, true, false), normalSettings.ToString());
+                alignmentSettings.AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(780 * settingsDpi), (int)(600 * settingsDpi)));
+                await Task.Delay(250);
+                var (visibleCategories, railDetail) = alignmentSettings.MeasureSettingsCategoryViewport();
+                Record("SettingsRailShowsCategoriesWithoutBlankLead",
+                    alignmentSettings.ReadSettingsAlignment() is (true, true, false) && visibleCategories >= 8,
+                    $"visible categories: {visibleCategories}/10; {railDetail}");
                 alignmentSettings.AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(450 * settingsDpi), settingsWindowSize.Height));
                 await Task.Delay(300);
                 var compactSettings = alignmentSettings.ReadSettingsAlignment();

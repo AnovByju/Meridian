@@ -4,6 +4,10 @@ using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
 using Windows.UI;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
+using Windows.Foundation;
+using Windows.UI.ViewManagement;
 
 namespace Meridian.Shell;
 
@@ -20,9 +24,45 @@ public sealed partial class MainWindow
         public bool? Dark { get; set; }
     }
 
-    private void SetAddressLensDepth(Border panel, bool enabled, bool dark)
+    private void ApplyPopupRustGlass(Border panel, ElementTheme theme, bool highContrast = false, bool bevel = true)
     {
-        if (!ReferenceEquals(panel, _opticalPopup?.Child)) return;
+        panel.RequestedTheme = theme;
+        var dark = theme == ElementTheme.Dark;
+        try { highContrast |= new AccessibilitySettings().HighContrast; } catch { }
+        var neutral = dark ? Color.FromArgb(255, 44, 45, 47) : Color.FromArgb(255, 244, 244, 245);
+        if (highContrast || !OpticalGlassAllowed())
+        {
+            SetPopupLensDepth(panel, enabled: false, dark);
+            var ui = highContrast ? new UISettings() : null;
+            panel.Background = new SolidColorBrush(ui?.GetColorValue(UIColorType.Background) ?? neutral);
+            panel.BorderBrush = new SolidColorBrush(ui?.GetColorValue(UIColorType.Foreground) ??
+                (dark ? Color.FromArgb(255, 105, 106, 109) : Color.FromArgb(255, 157, 158, 160)));
+            return;
+        }
+
+        if (panel.Background is not PopupGaussianBrush glass || !glass.FallbackColor.Equals(neutral))
+            panel.Background = new PopupGaussianBrush { FallbackColor = neutral };
+        var rim = new LinearGradientBrush { StartPoint = new Point(.08, 0), EndPoint = new Point(.91, 1) };
+        rim.GradientStops.Add(new GradientStop { Offset = 0, Color = Color.FromArgb(dark ? (byte)176 : (byte)247, 255, 255, 255) });
+        rim.GradientStops.Add(new GradientStop { Offset = .28, Color = Color.FromArgb(dark ? (byte)91 : (byte)155, 228, 231, 235) });
+        rim.GradientStops.Add(new GradientStop { Offset = .68, Color = Color.FromArgb(dark ? (byte)120 : (byte)112, 77, 78, 82) });
+        rim.GradientStops.Add(new GradientStop { Offset = 1, Color = Color.FromArgb(dark ? (byte)133 : (byte)173, 232, 233, 235) });
+        panel.BorderBrush = rim;
+        SetPopupLensDepth(panel, bevel, dark);
+
+        // Native Flyouts may not expose a child-visual host until Opening completes.
+        if (bevel && panel.XamlRoot is null)
+            _ = panel.DispatcherQueue.TryEnqueue(() =>
+            {
+                if (panel.XamlRoot is not null && panel.Background is PopupGaussianBrush current &&
+                    current.FallbackColor.Equals(neutral))
+                    SetPopupLensDepth(panel, enabled: true, dark);
+            });
+    }
+
+
+    private void SetPopupLensDepth(Border panel, bool enabled, bool dark)
+    {
         try
         {
             if (!enabled)

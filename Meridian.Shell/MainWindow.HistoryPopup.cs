@@ -90,14 +90,15 @@ public sealed partial class MainWindow
     {
         var theme = RootGrid.ActualTheme;
         bool dark = theme == ElementTheme.Dark;
-        HistoryPopupSurface.RequestedTheme = theme;
+        var highContrast = _isHighContrast || IsDownloadsBackdropHighContrast();
+        ApplyPopupRustGlass(HistoryPopupSurface, theme, highContrast);
         static Brush Resource(string key) => (Brush)Application.Current.Resources[key];
-        if (_isHighContrast)
+        if (highContrast)
         {
             var surface = Resource("ApplicationPageBackgroundThemeBrush");
             var ink = Resource("SystemControlForegroundBaseHighBrush");
-            HistoryPopupSurface.Background = HistorySearchChrome.Background = HistoryClearButton.Background = surface;
-            HistoryPopupSurface.BorderBrush = HistoryClearButton.BorderBrush = HistoryClearButton.Foreground = ink;
+            HistorySearchChrome.Background = HistoryClearButton.Background = surface;
+            HistoryClearButton.BorderBrush = HistoryClearButton.Foreground = ink;
             _historySearchIdle = ink;
             _historySearchFocus = Resource("SystemControlHighlightAccentBrush");
         }
@@ -107,14 +108,6 @@ public sealed partial class MainWindow
             var neutral = dark ? Color.FromArgb(255,35,38,42) : Color.FromArgb(255,245,247,249);
             var ink = dark ? Color.FromArgb(255,243,246,252) : Color.FromArgb(255,28,34,43);
             var tint = Mix(neutral, page ?? neutral, .29);
-            HistoryPopupSurface.Background = OpticalGlassAllowed()
-                ? new AcrylicBrush { TintColor = tint, TintOpacity = .24, TintLuminosityOpacity = .66, FallbackColor = tint }
-                : new SolidColorBrush(tint);
-            var glow = Mix(ink, page ?? ink, dark ? .34 : .24);
-            var quiet = Mix(ink, page ?? ink, .48);
-            glow.A = dark ? (byte)132 : (byte)195;
-            quiet.A = dark ? (byte)53 : (byte)94;
-            HistoryPopupSurface.BorderBrush = Gradient(glow, quiet);
             var well = Mix(dark ? Color.FromArgb(255,55,58,63) : Color.FromArgb(255,224,230,236), page ?? neutral, dark ? .24 : .19);
             var lowerWell = Mix(well, tint, .37);
             HistorySearchChrome.Background = Gradient(well, lowerWell);

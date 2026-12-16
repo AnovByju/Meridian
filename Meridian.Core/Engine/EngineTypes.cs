@@ -49,6 +49,8 @@ public sealed class DownloadRequestedEventArgs(Uri uri, string suggestedName) : 
     public string? ResultPath { get; set; }
     public Action? OnCompleted { get; set; }
     public Action? OnInterrupted { get; set; }
+    // Final interruption only; the bool distinguishes a user cancellation from a failure.
+    public Action<bool>? OnTerminated { get; set; }
     public Func<bool>? OnResuming { get; set; }
     public Action<long, long?>? OnProgress { get; set; }
     public Action<DownloadTransferControls>? OnTransferControls { get; set; }

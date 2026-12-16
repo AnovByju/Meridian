@@ -228,15 +228,11 @@ public sealed partial class MainWindow
         layout.Children.Add(status);
         layout.Children.Add(footer);
 
-        var rim = _isHighContrast ? DownloadPopupBrush("SystemControlForegroundBaseHighBrush")
-            : GlassSurface.CreatePanelRim(anchor.ActualTheme == ElementTheme.Dark);
-        var dark = anchor.ActualTheme == ElementTheme.Dark;
-        var tint = GlassSurface.PanelTone(dark);
-        var paint = _isHighContrast ? DownloadPopupBrush("ApplicationPageBackgroundThemeBrush")
-            : OpticalGlassAllowed() ? GlassSurface.CreatePanelFill(dark, tint, tint) : new SolidColorBrush(tint);
         var surface = new Border { Width = Math.Clamp(rootWidth - 20, 220, 374), Padding = new Thickness(11),
-            CornerRadius = new CornerRadius(15), BorderThickness = new Thickness(1), BorderBrush = rim,
-            Background = paint, Child = layout, RequestedTheme = anchor.ActualTheme };
+            CornerRadius = new CornerRadius(15), BorderThickness = new Thickness(1),
+            Child = layout, RequestedTheme = anchor.ActualTheme };
+        ApplyPopupRustGlass(surface, anchor.ActualTheme, _isHighContrast);
+        surface.Loaded += (_, _) => ApplyPopupRustGlass(surface, anchor.ActualTheme, _isHighContrast);
         var flyout = new Flyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight,
             Content = surface, FlyoutPresenterStyle = DownloadsFlyout.FlyoutPresenterStyle };
         var closed = false;

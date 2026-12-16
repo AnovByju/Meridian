@@ -71,6 +71,8 @@ public sealed partial class MainWindow
             request.OnTransferControls = controls => SetVaultTransferControls(progressId, controls);
             request.OnPaused = paused => SetVaultTransferPaused(progressId, paused);
             request.OnInterrupted = () => UpdateTransfer(false);
+            request.OnTerminated = canceled => DispatcherQueue.TryEnqueue(() =>
+                ReportVaultDownload(fileName, "", canceled ? "Canceled" : "Download failed"));
             request.OnResuming = () =>
             {
                 if (!Directory.Exists(destination) || !IsDownloadStagingDirectory(stagingDirectory)) return false;
@@ -108,53 +110,71 @@ public sealed partial class MainWindow
         string stagingPath, string destination, string fileName, Action stopProgress)
     {
         var completedUtc = DateTimeOffset.UtcNow;
-        var outcome = await Task.Run(async () =>
+        string finalPath;
+        try
         {
-            string finalPath;
-            try
+            finalPath = await Task.Run(async () =>
             {
                 if (Path.GetDirectoryName(stagingPath) is not { } stagingDirectory || !IsDownloadStagingDirectory(stagingDirectory))
                     throw new IOException("The staging folder changed.");
-                finalPath = await MoveCompletedDownloadWithRetryAsync(stagingPath, destination, fileName);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+                return await MoveCompletedDownloadWithRetryAsync(stagingPath, destination, fileName);
+            });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or NotSupportedException)
+        {
+            Diagnostics.Log("Vault", $"Download could not be filed ({ex.GetType().Name})");
+            // Preserve any completed bytes if the destination was moved, locked, or removed.
+            var recoveryPath = File.Exists(stagingPath) ? stagingPath : "";
+            DispatcherQueue.TryEnqueue(() =>
             {
-                // Preserve the completed bytes if a user moves or locks the final folder.
-                Diagnostics.Log("Vault", $"Download could not be filed ({ex.GetType().Name})");
-                return (Path: File.Exists(stagingPath) ? stagingPath : "", Status: "Could not save to Downloads");
-            }
+                stopProgress();
+                ReportVaultDownload(fileName, recoveryPath, "Could not save to Downloads");
+            });
+            return;
+        }
 
-            try
-            {
-                catalog.Record(finalPath, sourcePage, completedUtc, "Downloads");
-                // Compatibility token consumed by the existing recent-downloads history.
-                return (Path: finalPath, Status: "Saved to Vault");
-            }
-            catch (Exception ex)
-            {
-                // A database error must not take away a downloaded file.
-                Diagnostics.Log("Vault", $"Download saved without an index record ({ex.GetType().Name})");
-                return (Path: finalPath, Status: "Saved; download history unavailable");
-            }
-        });
+        // The downloaded file is now usable. Do not delay the completion state or opening the
+        // file while SQLite waits for another window, a migration, or a temporarily locked index.
+        DownloadItem? item = null;
         DispatcherQueue.TryEnqueue(() =>
         {
             stopProgress();
-            ReportVaultDownload(outcome.Path.Length == 0 ? fileName : Path.GetFileName(outcome.Path), outcome.Path, outcome.Status);
+            item = ReportVaultDownload(Path.GetFileName(finalPath), finalPath, "Saved to Vault", reloadHistory: false);
         });
+        try
+        {
+            await Task.Run(() => catalog.Record(finalPath, sourcePage, completedUtc, "Downloads"));
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (_downloadsPopupOpen) _ = RefreshDownloadsPopupHistoryAsync();
+            });
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log("Vault", $"Download saved without an index record ({ex.GetType().Name})");
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (item is not null) item.Status = "Saved; download history unavailable";
+                if (_downloadsPopupOpen) RenderDownloadsPopup();
+            });
+        }
     }
-
     private static bool IsFinishedDownloadsStatus(string status) =>
         status is "Saved to Vault" or "Saved; download history unavailable";
 
-    private void ReportVaultDownload(string fileName, string filePath, string status)
+    private DownloadItem ReportVaultDownload(string fileName, string filePath, string status, bool reloadHistory = true)
     {
         if (IsFinishedDownloadsStatus(status) && !_downloadsPopupOpen)
             _downloadCompletionUnseen = true;
-        Store.Downloads.Insert(0, new DownloadItem(fileName, filePath, "") { Status = status });
+        var item = new DownloadItem(fileName, filePath, "") { Status = status };
+        Store.Downloads.Insert(0, item);
         UpdateDownloadsIndicator();
-        if (status == "Saved to Vault" && _downloadsPopupOpen)
-            _ = RefreshDownloadsPopupHistoryAsync();
+        if (_downloadsPopupOpen)
+        {
+            RenderDownloadsPopup();
+            if (reloadHistory && status == "Saved to Vault") _ = RefreshDownloadsPopupHistoryAsync();
+        }
+        return item;
     }
 
     internal static string SafeVaultFileName(string suggestedName)
