@@ -4,6 +4,21 @@ namespace Meridian.Shell.Engine;
 
 public sealed partial class WebView2TabEngine
 {
+    private sealed class MeridianCursorWebView : Microsoft.UI.Xaml.Controls.WebView2
+    {
+        internal Microsoft.UI.Input.InputCursor? CurrentCursor
+        {
+            get => ProtectedCursor;
+            set => ProtectedCursor = value;
+        }
+    }
+
+    internal Microsoft.UI.Input.InputCursor? FullscreenSurfaceCursor
+    {
+        get => _webView.CurrentCursor;
+        set => _webView.CurrentCursor = value;
+    }
+
     internal bool FullscreenVideoCursorIdle { get; private set; }
 
     private async Task InstallFullscreenVideoCursorAsync(CoreWebView2 core)

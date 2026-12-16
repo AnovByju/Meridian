@@ -100,7 +100,7 @@ public sealed class WebView2EngineFactory : IEngineFactory
 
 public sealed partial class WebView2TabEngine : IBrowserTabEngine
 {
-    private readonly WebView2 _webView = new();
+    private readonly MeridianCursorWebView _webView = new();
     private CoreWebView2? _core;
     private bool _pagePinchZoomEnabled = true;
 

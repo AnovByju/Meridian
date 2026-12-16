@@ -7,7 +7,7 @@ Meridian is a Windows browser built with WinUI 3, .NET 8, and WebView2.
 - **Downloads:** Click **Downloads** in the toolbar to see recent downloads grouped by date or use search to find an entry. In-progress downloads show a blue progress bar and toolbar ring, received bytes, and pause, resume, and cancel controls. Downloads and Vault use the bundled Meridian file icons. Clearing the list or removing an entry does not delete the downloaded file. To open Vault, click **Downloads** in the sidebar. While Vault is open, the address bar searches your local Vault files.
 - **Right-click menus:** Meridian uses light frosted glass in light mode and dark smoke in dark mode, with system colors in high-contrast mode.
 - **All Tabs:** Click a tab preview or press Enter on a selected preview to switch to that tab with the same smooth fade as the toolbar and pinch gesture. Ctrl-click toggles individual tabs, Shift-click selects a range, and right-click offers **Close Selected Tabs**.
-- **Full-screen video:** Meridian attempts to hide the pointer after a brief idle period during full-screen playback. Behavior can vary by player.
+- **Full-screen video:** In supported full-screen video players, Meridian hides the pointer after a brief idle period. Move the pointer, pause playback, or exit full screen to bring it back. This does not change Windows cursor settings.
 - **Page zoom:** When a page is zoomed, click **Reset to 100%** in the address bar to return to its default size.
 
 ## Build
