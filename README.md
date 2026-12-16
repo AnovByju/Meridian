@@ -1,19 +1,31 @@
 # Meridian
 
-Meridian is a Windows browser built with WinUI 3, .NET 8, and WebView2.
+**A Safari-inspired browser built for Windows.**
 
-## Everyday use
+Meridian recreates the parts of Safari you see and touch every day: a compact toolbar, a sidebar that keeps tabs within reach, a visual tab overview, and small pop-ups that let you stay on the page. The interface is built with **WinUI 3 and .NET 8**, and websites are rendered by **Microsoft Edge WebView2**. Meridian is an independent browser; it does not run Safari or use Apple's WebKit engine.
 
-- **Downloads:** Click **Downloads** in the toolbar or sidebar to see recent downloads grouped by date or search by name. Transfers show progress and pause, resume, and cancel controls. A checkmark signals a completed transfer until you open Downloads. **Clear** hides finished entries without deleting saved files; **Undo** restores them. New files go into the normal Windows Downloads folder. Files downloaded by older Meridian versions stay where they were saved. Drag a completed row into a compatible app to copy the file without moving the original.
-- **History and extensions:** History and Manage Extensions use compact pop-ups styled like Downloads. History can be searched, and extension controls remain in Manage Extensions.
-- **Right-click menus:** Meridian uses light frosted glass in light mode and dark smoke in dark mode, with system colors in high-contrast mode.
-- **All Tabs:** Click a tab preview or press Enter on a selected preview to switch to that tab with the same smooth fade as the toolbar and pinch gesture. Ctrl-click toggles individual tabs, Shift-click selects a range, and right-click offers **Close Selected Tabs**.
-- **Full-screen video:** In supported full-screen video players, Meridian hides the pointer after a brief idle period. Move the pointer, pause playback, or exit full screen to bring it back. This does not change Windows cursor settings.
-- **Page zoom:** When a page is zoomed, click **Reset to 100%** in the address bar to return to its default size.
+## How Meridian brings the Safari feel to Windows
 
-## Build
+| What inspired Meridian | How it works in Meridian |
+| --- | --- |
+| **A compact, page-first toolbar** | Rounded window controls, a combined address and search field, and compact tab styling leave more room for the page. The toolbar can pick up color from the current site. |
+| **Frosted menus and pop-ups** | Right-click menus use neutral frosted glass in light and dark modes, with system colors in high-contrast mode. Downloads, History, and Manage Extensions open as compact pop-ups. |
+| **A sidebar and visual tab overview** | Switch between tabs in the sidebar or open **All Tabs** to see a grid of previews. Click a preview or press Enter to switch to it. Ctrl-click and Shift-click let you select multiple tabs and close them together. |
+| **Trackpad navigation** | Supported Windows Precision Touchpads can use pinch gestures for the tab overview and a two-finger horizontal swipe for Back and Forward. After a swipe is recognized, the live page eases into place. |
+| **A personal Start Page** | Set a wallpaper and keep Favorites, Suggestions, and Recently Closed Tabs in view. Use **Edit** to set text shadow and background independently. Dismiss individual suggestions or recently closed entries from the Start Page without clearing browsing history. |
 
-Requires the .NET 8 SDK, Windows App SDK 1.6, and WebView2 Evergreen Runtime.
+## Built for everyday Windows browsing
+
+- **Smart address bar:** Search or enter a URL in the same field. Right-click a recent search and choose **Remove suggestion** to remove that entry. When a page is zoomed, **Reset to 100%** restores its default size.
+- **Downloads:** Search recent files grouped by date and pause, resume, or cancel active transfers. A checkmark signals a completed transfer until you open Downloads. Drag a finished file into a compatible Windows app to copy it without moving the original. **Clear** hides finished entries, **Undo** restores the list, and neither deletes files. New files go to the normal Windows Downloads folder; older files stay where they were saved.
+- **History and extensions:** Search browsing history in its own pop-up and manage installed extensions from **Manage Extensions**.
+- **Private browsing:** Open a separate private window that uses DuckDuckGo by default.
+- **Save Point:** Opt in under Privacy to recover supported form drafts. Password and payment fields are excluded, and Save Point is disabled in private windows.
+- **Full-screen video:** In supported players, the pointer hides after a brief idle period and comes back when you move it, pause, or leave full screen.
+
+## Build on Windows
+
+Requires the .NET 8 SDK, Windows App SDK 1.6, and WebView2 Evergreen Runtime. The desktop app targets Windows x64.
 
 ```powershell
 dotnet build Meridian.sln
@@ -29,4 +41,4 @@ node tools/reader_test.js
 
 The reader test requires `jsdom` (`npm i jsdom`).
 
-In the address bar, right-click a recent search and choose **Remove suggestion** to remove that one search from the local suggestion list.
+See [Architecture](docs/ARCHITECTURE.md), [Keyboard shortcuts](docs/KEYBOARD.md), and [Extensions](docs/EXTENSIONS.md) for more detail.
