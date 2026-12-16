@@ -145,6 +145,7 @@ public sealed partial class MainWindow
             RefreshOverviewTiles();
             TabOverviewOverlay.Visibility = Visibility.Visible;
             TabOverviewOverlay.IsHitTestVisible = true;
+            DispatcherQueue.TryEnqueue(UpdateOverviewCardLayout);
             TabOverviewGrid.SelectedItem = ActiveTab;
             if (ActiveTab is { } active) TabOverviewGrid.ScrollIntoView(active);
             // Pinch zoom messages follow the focused input HWND on some Windows
@@ -181,6 +182,19 @@ public sealed partial class MainWindow
         }
 
         AnimateTabOverview(open, wasCollapsed, revision, gestureMotion: useSurfaceMotion);
+    }
+
+    private void OnOverviewGridSizeChanged(object sender, SizeChangedEventArgs e) => UpdateOverviewCardLayout();
+
+    private void UpdateOverviewCardLayout()
+    {
+        if (!IsTabOverviewOpen || TabOverviewGrid.ItemsPanelRoot is not ItemsWrapGrid panel ||
+            TabOverviewGrid.ActualWidth < 40) return;
+        var width = Math.Max(40, TabOverviewGrid.ActualWidth - 16); // reserve the scroll gutter
+        var columns = Math.Clamp((int)Math.Floor(width / 245), 1, 6);
+        var itemWidth = Math.Floor(width / columns);
+        panel.ItemWidth = itemWidth;
+        panel.ItemHeight = Math.Clamp((itemWidth - 12) * .62 + 40, 150, 325);
     }
 
     private void OnOverviewOutsidePointerPressed(object sender, PointerRoutedEventArgs e)
@@ -776,12 +790,16 @@ public sealed partial class MainWindow
             SetTabOverviewOpen(true);
             var chrome = AddressFieldBorder.Child is Grid addressGrid && addressGrid.Children.Contains(TabOverviewSearchBox) &&
                 TabOverviewSearchBox.Visibility == Visibility.Visible && AddressBrowsingContent.Visibility == Visibility.Collapsed;
+            RootGrid.UpdateLayout();
+            UpdateOverviewCardLayout();
+            var adaptive = TabOverviewGrid.ItemsPanelRoot is ItemsWrapGrid panel &&
+                panel.ItemWidth >= 120 && panel.ItemHeight >= 150;
             var hidden = DownloadsButton.Visibility == Visibility.Collapsed && SidebarDownloadsButton.Visibility == Visibility.Collapsed;
             TabOverviewSearchBox.Text = "meridian-overview-no-tab-has-this-title-9ceaf";
             for (var i = 0; i < 30 && TabOverviewGrid.Items.Count != 0; i++) await Task.Delay(14);
             var empty = TabOverviewGrid.Items.Count == 0 && TabOverviewNoResults.Visibility == Visibility.Visible;
             SetTabOverviewOpen(false);
-            return before && chrome && empty && hidden && AddressBrowsingContent.Visibility == Visibility.Visible &&
+            return before && chrome && adaptive && empty && hidden && AddressBrowsingContent.Visibility == Visibility.Visible &&
                 TabOverviewSearchBox.Visibility == Visibility.Collapsed && DownloadsButton.Visibility == Visibility.Visible &&
                 SidebarDownloadsButton.Visibility == Visibility.Visible;
         }

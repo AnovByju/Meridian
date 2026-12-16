@@ -2260,7 +2260,6 @@ public sealed partial class MainWindow : Window
         return true;
     }
 
-    private void OnTabOverviewCloseClick(object sender, RoutedEventArgs e) => DismissOverviewByPointer();
 
     private void OnTabOverviewSearchChanged(object sender, TextChangedEventArgs e)
     {

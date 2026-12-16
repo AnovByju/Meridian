@@ -230,9 +230,16 @@
                              ToolTipService.ToolTip="While Vault is open, search files by name, type, project or source site."
                              TextChanged="OnVaultToolbarSearchChanged" KeyDown="OnVaultToolbarSearchKeyDown" />
                     <TextBox x:Name="TabOverviewSearchBox" Visibility="Collapsed" VerticalAlignment="Stretch" VerticalContentAlignment="Center"
-                             Background="Transparent" BorderThickness="0" Padding="14,0" FontSize="14" CornerRadius="18"
+                             Background="Transparent" Foreground="{ThemeResource TextFillColorPrimaryBrush}" BorderThickness="0" Padding="14,0" FontSize="14" CornerRadius="18"
                              PlaceholderText="Search tabs" AutomationProperties.Name="Search tabs"
-                             TextChanged="OnTabOverviewSearchChanged" KeyDown="OnTabOverviewKeyDown" />
+                             TextChanged="OnTabOverviewSearchChanged" KeyDown="OnTabOverviewKeyDown" >
+                        <TextBox.Resources>
+                            <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+                            <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+                            <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
+                            <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
+                        </TextBox.Resources>
+                    </TextBox>
     </Grid>
             </Border>
 
@@ -551,12 +558,24 @@
                     </Grid.RowDefinitions>
                     <Grid>
                         <TextBlock Text="All Tabs" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
-                        <Button Content="Done" Click="OnTabOverviewCloseClick" CornerRadius="15" Padding="14,4" HorizontalAlignment="Right" VerticalAlignment="Center" />
                     </Grid>
-                    <GridView x:Name="TabOverviewGrid" Grid.Row="1" SelectionMode="Single" IsItemClickEnabled="True" ItemClick="OnTabOverviewItemClick" KeyDown="OnTabOverviewKeyDown">
+                    <GridView x:Name="TabOverviewGrid" Grid.Row="1" SelectionMode="Single" IsItemClickEnabled="True" ItemClick="OnTabOverviewItemClick" KeyDown="OnTabOverviewKeyDown" SizeChanged="OnOverviewGridSizeChanged">
+                        <GridView.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <ItemsWrapGrid Orientation="Horizontal" ItemWidth="254" ItemHeight="191" />
+                            </ItemsPanelTemplate>
+                        </GridView.ItemsPanel>
+                        <GridView.ItemContainerStyle>
+                            <Style TargetType="GridViewItem" BasedOn="{StaticResource DefaultGridViewItemStyle}">
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                <Setter Property="VerticalContentAlignment" Value="Stretch" />
+                                <Setter Property="Padding" Value="0" />
+                                <Setter Property="Margin" Value="0" />
+                            </Style>
+                        </GridView.ItemContainerStyle>
                         <GridView.Resources>
                             <DataTemplate x:Key="OverviewPageTile">
-                                <Grid Width="242" Height="181" Margin="6,5">
+                                <Grid Margin="6,5">
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="30" />
                                         <RowDefinition Height="*" />
@@ -586,7 +605,7 @@
                                                 <FontIcon Glyph="&#xE774;" FontSize="20" Opacity=".62" />
                                                 <TextBlock Text="{Binding Title}" MaxWidth="176" TextTrimming="CharacterEllipsis" TextAlignment="Center" Opacity=".75" FontSize="12" />
                                             </StackPanel>
-                                            <Image x:Name="OverviewPreviewImage" Source="{Binding PreviewImage}" Stretch="Uniform" />
+                                            <Image x:Name="OverviewPreviewImage" Source="{Binding PreviewImage}" Stretch="UniformToFill" />
                                         </Grid>
                                     </Border>
                                     <Border Grid.Row="1" CornerRadius="10" BorderThickness="2" BorderBrush="{ThemeResource AccentFillColorDefaultBrush}" Visibility="{Binding SelectedVisibility}" IsHitTestVisible="False" />
@@ -596,7 +615,7 @@
                                 </Grid>
                             </DataTemplate>
                             <DataTemplate x:Key="OverviewNewTabTile">
-                                <Border Width="242" Height="151" Margin="6,35,6,5" CornerRadius="12" BorderThickness="1"
+                                <Border Margin="6,35,6,5" CornerRadius="12" BorderThickness="1"
                                         BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource ControlFillColorSecondaryBrush}"
                                         AutomationProperties.Name="New tab">
                                     <StackPanel Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Center">
