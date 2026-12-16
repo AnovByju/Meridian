@@ -420,6 +420,7 @@ internal static class SelfTestRunner
             Record("NamedGroupsAndVerticalTabsPreserveSelection", window.VerifyTabOrganizationForTest());
             Record("SidebarButtonShowsAndHidesVerticalTabs", await window.VerifySidebarVerticalButtonForTestAsync());
             Record("SidebarReferenceLayoutKeepsTabsAndDownloads", await window.VerifyReferenceSidebarForTestAsync());
+            Record("SidebarGlassIsContinuousWithoutFooterRule", await window.VerifyContinuousSidebarMaterialAsync());
             var smartAddress = await window.VerifySmartAddressBarAsync(tab1);
             Record("SmartAddressLocalCategories", smartAddress.Categories);
             Record("SmartAddressSwitchesWithoutNavigation", smartAddress.SwitchTab);
@@ -540,11 +541,14 @@ internal static class SelfTestRunner
                 await WaitUntilAsync(() => window.StartedVaultProjectForTest == project.Name, 6000);
                 projectStarted = window.StartedVaultProjectForTest == project.Name &&
                     window.Store.Downloads.Count == projectCountBefore;
+                await WaitUntilAsync(() => window.VaultTransferIndicatorsVisibleForTest, 1600);
+                Record("VaultShowsIndicatorsDuringDownloadBeforeFiling", window.VaultTransferIndicatorsVisibleForTest);
                 window.SetVaultProjectForTest(null);
             }
             finally { server.ReleaseVaultProjectDownload(); }
 
             await WaitUntilAsync(() => window.Store.Downloads.Count > projectCountBefore, 9000);
+            Record("VaultClearsDownloadIndicatorsAfterCompletion", !window.VaultTransferIndicatorsVisibleForTest);
             var projectDownload = window.Store.Downloads.Count > projectCountBefore ? window.Store.Downloads[0] : null;
             var projectRoute = projectDownload is { Status: "Saved to Vault" } &&
                 Path.GetDirectoryName(projectDownload.FilePath) == projectFolder &&

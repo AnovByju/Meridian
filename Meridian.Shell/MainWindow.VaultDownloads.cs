@@ -7,6 +7,10 @@ namespace Meridian.Shell;
 public sealed partial class MainWindow
 {
     private VaultDownloadCatalog? _vaultCatalog;
+    private int _activeVaultTransfers;
+    internal bool VaultTransferIndicatorsVisibleForTest =>
+        DownloadsProgressRing.IsActive && SidebarDownloadingRing.IsActive &&
+        SidebarDownloadingBadge.Visibility == Microsoft.UI.Xaml.Visibility.Visible;
     private VaultDownloadCatalog VaultCatalog =>
         _vaultCatalog ??= new(Path.Combine(Store.RootDir, "vault.sqlite3"));
 
@@ -59,7 +63,20 @@ public sealed partial class MainWindow
 
             var sourcePage = request.SourcePageUri;
             request.ResultPath = stagingPath;
-            request.OnInterrupted = () => Interlocked.Exchange(ref pending, null)?.Dispose();
+            var visibleTransfer = 0;
+            void UpdateTransfer(bool active)
+            {
+                var next = active ? 1 : 0;
+                var prior = Interlocked.Exchange(ref visibleTransfer, next);
+                if (prior == next) return;
+                Interlocked.Add(ref _activeVaultTransfers, next - prior);
+                DispatcherQueue.TryEnqueue(UpdateDownloadsIndicator);
+            }
+            request.OnInterrupted = () =>
+            {
+                Interlocked.Exchange(ref pending, null)?.Dispose();
+                UpdateTransfer(false);
+            };
             request.OnResuming = () =>
             {
                 if (pending is not null) return true;
@@ -68,12 +85,18 @@ public sealed partial class MainWindow
                     var lease = VaultFolderLease.StartWrite(destination);
                     if (!Directory.Exists(destination)) { lease.Dispose(); return false; }
                     if (Interlocked.CompareExchange(ref pending, lease, null) is not null) lease.Dispose();
+                    UpdateTransfer(true);
                     return true;
                 }
                 catch (IOException) { return false; }
             };
-            request.OnCompleted = () => _ = FinishVaultDownloadAsync(catalog, sourcePage, stagingPath, destination, fileName,
-                organization, Interlocked.Exchange(ref pending, null));
+            request.OnCompleted = () =>
+            {
+                UpdateTransfer(false);
+                _ = FinishVaultDownloadAsync(catalog, sourcePage, stagingPath, destination, fileName,
+                    organization, Interlocked.Exchange(ref pending, null));
+            };
+            UpdateTransfer(true);
             if (_isSelfTest) _lastStartedVaultProjectForTest = organization;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or Microsoft.Data.Sqlite.SqliteException)

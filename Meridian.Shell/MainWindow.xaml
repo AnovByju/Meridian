@@ -17,6 +17,8 @@
         </Grid.RowDefinitions>
 
         <Grid x:Name="WebViewHost" Grid.Row="4" />
+        <Border x:Name="SidebarDockBacking" Grid.RowSpan="5" HorizontalAlignment="Left" Width="0"
+                Visibility="Collapsed" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" IsHitTestVisible="False" />
         <Border x:Name="ToolbarPageBackdrop" Grid.Row="0" Grid.RowSpan="2" Visibility="Collapsed" IsHitTestVisible="False" />
         <Border x:Name="ToolbarGlassSurface" Grid.Row="0" Grid.RowSpan="2" Visibility="Collapsed" Opacity="0.08" />
         <Grid x:Name="TitleBarGrid" Grid.Row="0" ManipulationMode="Scale" ManipulationCompleted="OnChromePinchCompleted" Background="Transparent">
@@ -49,6 +51,8 @@
                         <TextBlock x:Name="MaxGlyph" Text="+" FontSize="9" FontWeight="Bold" Foreground="#004D00" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0" Visibility="Collapsed" />
                     </Grid>
                 </StackPanel>
+                <StackPanel x:Name="SidebarDockHeader" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right"
+                            VerticalAlignment="Center" Margin="0,0,10,0" Visibility="Collapsed" />
             </Grid>
 
             <StackPanel x:Name="LeftToolbarItems" Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="6,7,4,7" VerticalAlignment="Center">
@@ -591,17 +595,18 @@
         </Border>
         <Border x:Name="VaultHost" Grid.Row="4" Visibility="Collapsed" />
         <Border x:Name="SidebarPanel" Grid.Row="1" Grid.RowSpan="4" Width="270" HorizontalAlignment="Left" VerticalAlignment="Stretch" Margin="12,7,0,12" CornerRadius="19" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" Visibility="Collapsed" ActualThemeChanged="OnSidebarOpticalThemeChanged">
-            <Grid x:Name="SidebarBody" Padding="10,9">
+            <Grid x:Name="SidebarSurfaceRoot">
+                <Border CornerRadius="18" IsHitTestVisible="False">
+                    <Grid x:Name="SidebarOpticalHost" IsHitTestVisible="False" />
+                </Border>
+                <Grid x:Name="SidebarBody" Padding="10,9">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <Border Grid.RowSpan="4" Margin="-10,-9" CornerRadius="18" IsHitTestVisible="False">
-                    <Grid x:Name="SidebarOpticalHost" IsHitTestVisible="False" />
-                </Border>
-                <Grid ColumnSpacing="4">
+                <Grid x:Name="SidebarHeaderRow" ColumnSpacing="4">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
@@ -684,10 +689,19 @@
                             </StackPanel>
                         </Button>
                         <Button x:Name="SidebarDownloadsButton" Click="OnSidebarDownloadsClick" AllowDrop="True" DragOver="OnSidebarVaultImageDragOver" Drop="OnSidebarVaultImageDrop" Height="30" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="8,0" Background="Transparent" BorderThickness="0" CornerRadius="8" AutomationProperties.Name="Downloads" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
-                            <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Grid ColumnSpacing="10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
                                 <FontIcon Glyph="&#xE896;" FontSize="15" />
-                                <TextBlock Text="Downloads" FontSize="14" />
-                            </StackPanel>
+                                <TextBlock Grid.Column="1" Text="Downloads" FontSize="14" />
+                                <StackPanel x:Name="SidebarDownloadingBadge" Grid.Column="2" Orientation="Horizontal"
+                                            Spacing="4" Visibility="Collapsed" IsHitTestVisible="False">
+                                    <ProgressRing x:Name="SidebarDownloadingRing" Width="13" Height="13" MinWidth="13" MinHeight="13"
+                                                  VerticalAlignment="Center" IsActive="False" />
+                                    <TextBlock x:Name="SidebarDownloadingCount" FontSize="12" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Grid>
                         </Button>
                         <TextBlock Text="Saved" FontWeight="SemiBold" FontSize="12" Margin="8,10,0,4" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         <StackPanel Orientation="Horizontal" Spacing="8" Margin="8,0,0,3">
@@ -715,8 +729,7 @@
                         </ItemsControl>
                     </StackPanel>
                 </ScrollViewer>
-                <StackPanel Grid.Row="3" Spacing="2" Margin="0,7,0,0">
-                    <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" Margin="4,0,4,6" />
+                <StackPanel x:Name="SidebarFooterActions" Grid.Row="3" Spacing="2" Margin="0,14,0,0">
                     <Button x:Name="ExtensionsButton" Click="OnExtensionsButtonClick" Height="32" Padding="8,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" CornerRadius="8" Visibility="Collapsed" AutomationProperties.Name="Extensions" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
                         <StackPanel Orientation="Horizontal" Spacing="10">
                             <FontIcon Glyph="&#xEA86;" FontSize="15" />
@@ -759,6 +772,7 @@
                         </StackPanel>
                     </Button>
                 </StackPanel>
+                </Grid>
             </Grid>
         </Border>
         <Border x:Name="WindowSpotlightSurface" Grid.RowSpan="5" Opacity="0" IsHitTestVisible="False" />

@@ -263,6 +263,7 @@ public sealed partial class MainWindow : Window
         TitleBarGrid.Loaded += (_, _) => UpdateTitleBarInsets();
         TitleBarGrid.SizeChanged += (_, _) => UpdateTitleBarInsets();
         RightActionsPill.SizeChanged += (_, _) => UpdateTitleBarInsets();
+        SidebarDockHeader.SizeChanged += (_, _) => UpdateDragRegions(RootGrid.XamlRoot?.RasterizationScale ?? 1);
         AppWindow.Changed += (_, args) =>
         {
             if (args.DidSizeChange || args.DidPositionChange)
@@ -1143,7 +1144,9 @@ public sealed partial class MainWindow : Window
             nonClient.SetRegionRects(Microsoft.UI.Input.NonClientRegionKind.Caption,
                 address.Count == 0 ? rects.ToArray() :
                     rects.SelectMany(rect => KeepCaptionOutsideAddress(rect, address[0])).ToArray());
-            nonClient.SetRegionRects(Microsoft.UI.Input.NonClientRegionKind.Passthrough, address.ToArray());
+            var passthrough = new List<Windows.Graphics.RectInt32>(address);
+            AddElementRect(SidebarDockHeader, scale, passthrough);
+            nonClient.SetRegionRects(Microsoft.UI.Input.NonClientRegionKind.Passthrough, passthrough.ToArray());
         }
 
         catch
@@ -2287,12 +2290,19 @@ public sealed partial class MainWindow : Window
 
     private void UpdateDownloadsIndicator()
     {
+        var count = Volatile.Read(ref _activeVaultTransfers);
+        var active = count > 0;
         var hasDownloads = Store.Downloads.Count > 0;
         UpdateToolbarCustomizationVisibility();
-        var active = Store.Downloads.Any(d => d.Status.Contains("Downloading", StringComparison.OrdinalIgnoreCase));
+        var visibility = active ? Visibility.Visible : Visibility.Collapsed;
         DownloadsProgressRing.IsActive = active;
-        DownloadsProgressRing.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
-        DownloadsEmptyText.Visibility = hasDownloads ? Visibility.Collapsed : Visibility.Visible;
+        DownloadsProgressRing.Visibility = visibility;
+        SidebarDownloadingRing.IsActive = active;
+        SidebarDownloadingBadge.Visibility = visibility;
+        SidebarDownloadingCount.Text = count.ToString(System.Globalization.CultureInfo.CurrentCulture);
+        DownloadsEmptyText.Text = active ? "Downloading to Vault…" : "No downloads yet.";
+        DownloadsEmptyText.Visibility = !hasDownloads || active ? Visibility.Visible : Visibility.Collapsed;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(SidebarDownloadsButton, active ? $"Downloads, {count} active" : "Downloads");
     }
 
     private void OnNewTabClick(object sender, RoutedEventArgs e) => _ = OpenProfileNewTabWithMotionAsync();

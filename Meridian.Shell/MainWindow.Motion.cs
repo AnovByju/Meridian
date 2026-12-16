@@ -115,6 +115,7 @@ public sealed partial class MainWindow
         _sidebarExitKeepsLayout = useMotion && !open && (_appliedVerticalTabs || _sidebarDocked);
         SidebarPanel.IsHitTestVisible = open;
         if (!open) ReturnSidebarFocus();
+        UpdateDockHeaderInteractivity();
         ++_sidebarMotionRevision;
         _sidebarSettleTimer?.Stop();
 
@@ -186,7 +187,8 @@ public sealed partial class MainWindow
         bool HitsCloseButton(Windows.Foundation.Point point)
         {
             if (!SidebarPanel.IsHitTestVisible || SidebarPanel.Visibility != Visibility.Visible) return false;
-            foreach (var hit in VisualTreeHelper.FindElementsInHostCoordinates(point, SidebarPanel))
+            UIElement hitRoot = _sidebarDocked ? SidebarDockHeader : SidebarPanel;
+            foreach (var hit in VisualTreeHelper.FindElementsInHostCoordinates(point, hitRoot))
                 for (DependencyObject? node = hit; node is not null; node = VisualTreeHelper.GetParent(node))
                     if (ReferenceEquals(node, SidebarCloseButton)) return true;
             return false;
@@ -237,7 +239,7 @@ public sealed partial class MainWindow
         if (RootGrid.XamlRoot is not { } root || FocusManager.GetFocusedElement(root) is not DependencyObject focused) return;
         for (DependencyObject? parent = focused; parent is not null; parent = VisualTreeHelper.GetParent(parent))
         {
-            if (!ReferenceEquals(parent, SidebarPanel)) continue;
+            if (!ReferenceEquals(parent, SidebarPanel) && !ReferenceEquals(parent, SidebarDockHeader)) continue;
             SidebarButton.Focus(FocusState.Programmatic);
             break;
         }

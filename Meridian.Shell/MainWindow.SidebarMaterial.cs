@@ -17,6 +17,25 @@ public sealed partial class MainWindow
 
     private bool HasSidebarOpticalFrame => _sidebarVisibleOpticalFrame is not null;
 
+    internal async Task<bool> VerifyContinuousSidebarMaterialAsync()
+    {
+        var wasOpen = IsSidebarVisible;
+        try
+        {
+            SetSidebarOpenWithMotion(true, animate: false);
+            await Task.Delay(100);
+            RootGrid.UpdateLayout();
+            var position = SidebarOpticalHost.TransformToVisual(SidebarSurfaceRoot)
+                .TransformPoint(new Windows.Foundation.Point(0, 0));
+            return SidebarSurfaceRoot.ActualHeight > 50 && SidebarSurfaceRoot.ActualWidth > 50 &&
+                Math.Abs(position.X) < 1 && Math.Abs(position.Y) < 1 &&
+                Math.Abs(SidebarOpticalHost.ActualHeight - SidebarSurfaceRoot.ActualHeight) < 1 &&
+                Math.Abs(SidebarOpticalHost.ActualWidth - SidebarSurfaceRoot.ActualWidth) < 1 &&
+                !SidebarOpticalHost.IsHitTestVisible && SidebarFooterActions.Children.All(child => child is not Border);
+        }
+        finally { if (!wasOpen) SetSidebarOpenWithMotion(false, animate: false); }
+    }
+
     private void PresentSidebarOpticalFrame(BitmapImage bitmap)
     {
         if (SidebarOpticalHost is not { } host) return;

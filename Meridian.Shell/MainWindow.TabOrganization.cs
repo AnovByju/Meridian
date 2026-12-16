@@ -11,7 +11,7 @@ public sealed partial class MainWindow
     private const string VerticalTabSetting = "vertical_tabs";
     private bool _tabOrganizationInitialized;
     private bool _sidebarDocked;
-    private double SidebarDockInset => _sidebarDocked ? SidebarPanel.Width + 19 : 0;
+    private double SidebarDockInset => _sidebarDocked ? SidebarPanel.Width + 11 : 0;
     private bool _appliedVerticalTabs;
     private int _horizontalTabChildIndex;
     private bool _tabOrganizationDialogOpen;
@@ -140,13 +140,38 @@ public sealed partial class MainWindow
         Grid.SetRow(SidebarPanel, dock ? 0 : 1);
         Grid.SetRowSpan(SidebarPanel, dock ? 5 : 4);
         SidebarPanel.Margin = dock ? new Thickness(9, 7, 0, 9) : new Thickness(12, 7, 0, 12);
-        SidebarBody.Padding = dock ? new Thickness(10, 47, 10, 9) : new Thickness(10, 9, 10, 9);
+        SidebarBody.Padding = dock ? new Thickness(10, 43, 10, 9) : new Thickness(10, 9, 10, 9);
+        SidebarDockBacking.Width = SidebarDockInset;
+        SidebarDockBacking.Visibility = dock ? Visibility.Visible : Visibility.Collapsed;
+        TrafficLightsOverlay.Margin = new Thickness(dock ? SidebarPanel.Margin.Left + 12 : 12, 0, 0, 0);
+        foreach (var button in new[] { SidebarNewTabButton, SidebarCloseButton })
+        {
+            if (dock)
+            {
+                SidebarHeaderRow.Children.Remove(button);
+                SidebarDockHeader.Children.Add(button);
+            }
+            else
+            {
+                SidebarDockHeader.Children.Remove(button);
+                SidebarHeaderRow.Children.Add(button);
+            }
+        }
+        UpdateDockHeaderInteractivity();
         Canvas.SetZIndex(TitleBarGrid, dock ? 3 : 0); // Keep the lights and drag strip over the sidebar's glass.
         if (!_appliedVerticalTabs) TabStripContainer.Margin = new Thickness(12 + SidebarDockInset, 2, 12, 4);
         FindBar.Margin = new Thickness(SidebarDockInset, 0, 0, 0);
         TabOverviewOverlay.Margin = new Thickness(SidebarDockInset, 0, 0, 0);
         UpdateVerticalTabViewport(TabStripContainer.Visibility);
         UpdateTitleBarInsets();
+    }
+
+    private void UpdateDockHeaderInteractivity()
+    {
+        var visible = _sidebarDocked && _sidebarTargetOpen;
+        SidebarDockHeader.IsHitTestVisible = visible;
+        SidebarDockHeader.Visibility = _sidebarDocked ? Visibility.Visible : Visibility.Collapsed;
+        SidebarDockHeader.Opacity = visible ? 1 : 0;
     }
 
     private void SyncSidebarTabCount() =>
@@ -183,7 +208,11 @@ public sealed partial class MainWindow
             return SidebarTabsCaption.Text.StartsWith(Tabs.Count.ToString(), StringComparison.Ordinal) &&
                 ReferenceEquals(SidebarTabQuickList.ItemsSource, Tabs) &&
                 SidebarNewTabButton.IsEnabled && SidebarDownloadsButton.IsEnabled &&
-                (!expectsDock || Grid.GetRow(SidebarPanel) == 0 && WebViewHost.Margin.Left >= SidebarPanel.Width);
+                (!expectsDock || Grid.GetRow(SidebarPanel) == 0 && WebViewHost.Margin.Left >= SidebarPanel.Width &&
+                    SidebarDockBacking.Visibility == Visibility.Visible &&
+                    SidebarDockHeader.Children.Contains(SidebarNewTabButton) && SidebarDockHeader.Children.Contains(SidebarCloseButton) &&
+                    SidebarDockHeader.Visibility == Visibility.Visible && TrafficLightsOverlay.Margin.Left > 12 &&
+                    SidebarDockInset - SidebarPanel.Width - SidebarPanel.Margin.Left <= 2);
         }
         finally { if (!wasVisible) SetSidebarOpenWithMotion(false, animate: false); }
     }
