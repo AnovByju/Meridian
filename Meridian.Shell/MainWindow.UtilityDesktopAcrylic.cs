@@ -178,6 +178,7 @@ public sealed partial class MainWindow
     {
         _utilityPopupOwnerActive = active;
         RefreshUtilityPopupAcrylicTint(_utilityPopupAcrylicStrength);
+        RefreshChromePopupAcrylic();
     }
 
     private void RefreshUtilityPopupAcrylicTint(int strength)

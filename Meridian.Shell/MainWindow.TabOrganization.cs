@@ -143,9 +143,6 @@ public sealed partial class MainWindow
         Grid.SetRowSpan(SidebarPanel, dock ? 5 : 4);
         SidebarPanel.Margin = dock ? new Thickness(9, 7, 0, 9) : new Thickness(12, 7, 0, 12);
         SidebarBody.Padding = dock ? new Thickness(10, 43, 10, 17) : new Thickness(10, 9, 10, 17);
-        SidebarDockBacking.Width = SidebarDockInset;
-        if (dock) UpdateSidebarBackingTint(_chromePageTint);
-        if (!dock) SidebarDockBacking.Visibility = Visibility.Collapsed;
         TrafficLightsOverlay.Margin = new Thickness(dock ? SidebarPanel.Margin.Left + 12 : 12, 0, 0, 0);
         foreach (var button in new[] { SidebarNewTabButton, SidebarCloseButton })
         {
@@ -278,8 +275,8 @@ public sealed partial class MainWindow
                 SidebarNewTabButton.IsEnabled && SidebarDownloadsButton.IsEnabled &&
                 (!expectsDock || Grid.GetRow(SidebarPanel) == 0 &&
                     (StartPageWallpaperUsesFullViewport
-                        ? WebViewHost.Margin.Left == 0 && SidebarDockBacking.Visibility == Visibility.Collapsed
-                        : WebViewHost.Margin.Left >= SidebarPanel.Width && SidebarDockBacking.Visibility == Visibility.Visible) &&
+                        ? WebViewHost.Margin.Left == 0
+                        : WebViewHost.Margin.Left >= SidebarPanel.Width) &&
                     SidebarDockHeader.Children.Contains(SidebarNewTabButton) && SidebarDockHeader.Children.Contains(SidebarCloseButton) &&
                     SidebarDockHeader.Visibility == Visibility.Visible && TrafficLightsOverlay.Margin.Left > 12 &&
                     SidebarDockInset - SidebarPanel.Width - SidebarPanel.Margin.Left <= 2);

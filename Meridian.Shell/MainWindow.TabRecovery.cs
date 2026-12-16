@@ -39,6 +39,7 @@ public sealed partial class MainWindow
     {
         var menu = new MenuFlyout { MenuFlyoutPresenterStyle = (Style)Application.Current.Resources["MeridianContextMenuPresenterStyle"] };
         menu.Opening += (_, _) => PopulateRecentlyClosedMenu(menu);
+        InitializeContextMenuAcrylic(menu);
         NewTabButton.ContextFlyout = menu;
         var newPrivateTab = new KeyboardAccelerator
         {
@@ -74,6 +75,7 @@ public sealed partial class MainWindow
         var generation = 0;
         menu.Opening += (_, _) => _ = PopulateDirectionalHistoryAsync(menu, ++generation, () => generation, forward);
         menu.Closed += (_, _) => generation++;
+        InitializeContextMenuAcrylic(menu);
         button.ContextFlyout = menu;
         button.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, e) =>
         {

@@ -17,8 +17,6 @@
         </Grid.RowDefinitions>
 
         <Grid x:Name="WebViewHost" Grid.Row="4" />
-        <Border x:Name="SidebarDockBacking" Grid.RowSpan="5" HorizontalAlignment="Left" Width="0"
-                Visibility="Collapsed" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" IsHitTestVisible="False" />
         <Border x:Name="ToolbarPageBackdrop" Grid.Row="0" Grid.RowSpan="2" Visibility="Collapsed" IsHitTestVisible="False" />
         <Border x:Name="ToolbarGlassSurface" Grid.Row="0" Grid.RowSpan="2" Visibility="Collapsed" Opacity="0.08" />
         <Grid x:Name="TitleBarGrid" Grid.Row="0" ManipulationMode="Scale" ManipulationCompleted="OnChromePinchCompleted" Background="Transparent">
@@ -523,7 +521,7 @@
             </ListView.ItemContainerStyle>
             <ListView.ItemTemplate>
                 <DataTemplate>
-                    <Border x:Name="TabSpotTarget" CornerRadius="15" Padding="0" Height="30" Width="{Binding TabWidth}" Background="Transparent" PointerEntered="OnTabPillPointerEntered" PointerExited="OnTabPillPointerExited" PointerPressed="OnTabPillPointerPressed" Tag="{Binding}">
+                    <Border x:Name="TabSpotTarget" Loaded="OnStyledContextTargetLoaded" CornerRadius="15" Padding="0" Height="30" Width="{Binding TabWidth}" Background="Transparent" PointerEntered="OnTabPillPointerEntered" PointerExited="OnTabPillPointerExited" PointerPressed="OnTabPillPointerPressed" Tag="{Binding}">
                         <Border.ContextFlyout>
                             <MenuFlyout MenuFlyoutPresenterStyle="{StaticResource MeridianContextMenuPresenterStyle}">
                                 <MenuFlyoutItem Text="Duplicate" Click="OnTabDuplicateClick" Tag="{Binding}" />
@@ -747,7 +745,7 @@
                 </Grid>
             </Grid>
         </Border>
-        <Border x:Name="SidebarPanel" Grid.Row="1" Grid.RowSpan="4" Width="270" HorizontalAlignment="Left" VerticalAlignment="Stretch" Margin="12,7,0,12" CornerRadius="19" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" Visibility="Collapsed" ActualThemeChanged="OnSidebarOpticalThemeChanged">
+        <Border x:Name="SidebarPanel" Grid.Row="1" Grid.RowSpan="4" Width="270" HorizontalAlignment="Left" VerticalAlignment="Stretch" Margin="12,7,0,12" CornerRadius="19" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" Visibility="Collapsed">
             <Grid x:Name="SidebarSurfaceRoot">
                 <Grid.Resources>
                     <ResourceDictionary>
@@ -771,7 +769,6 @@
                     </ResourceDictionary>
                 </Grid.Resources>
                 <Border CornerRadius="18" IsHitTestVisible="False">
-                    <Grid x:Name="SidebarOpticalHost" IsHitTestVisible="False" />
                 </Border>
                 <Grid x:Name="SidebarBody" Padding="10,9,10,17">
                 <Grid.RowDefinitions>
@@ -901,7 +898,7 @@
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Button Content="{Binding Title}" Tag="{Binding}" Click="OnBookmarkClick" PointerPressed="OnBookmarkPointerPressed" FontSize="14" Padding="8,0" Height="30" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" CornerRadius="8" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
+                                    <Button Content="{Binding Title}" Tag="{Binding}" Click="OnBookmarkClick" Loaded="OnStyledContextTargetLoaded" PointerPressed="OnBookmarkPointerPressed" FontSize="14" Padding="8,0" Height="30" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" CornerRadius="8" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
                                         <Button.ContextFlyout>
                                             <MenuFlyout MenuFlyoutPresenterStyle="{StaticResource MeridianContextMenuPresenterStyle}">
                                                 <MenuFlyoutItem Text="Rename" Click="OnRenameBookmarkClick" Tag="{Binding}" />

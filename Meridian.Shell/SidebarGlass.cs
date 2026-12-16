@@ -9,7 +9,7 @@ using Windows.UI.ViewManagement;
 
 namespace Meridian.Shell;
 
-/// <summary>Permanent painted base under the optional optical layer in the floating sidebar.</summary>
+/// <summary>Single paint surface for the rounded sidebar pane.</summary>
 internal static class SidebarGlass
 {
     private static readonly ConditionalWeakTable<XamlRoot, Material> Windows = new();
@@ -34,14 +34,34 @@ internal static class SidebarGlass
         material.Refresh();
     }
 
+
+    internal static void Refresh(Border panel)
+    {
+        if (Panels.TryGetValue(panel, out var material)) material.Refresh();
+    }
+
+    internal static void SetPageTint(Border panel, Color? tint)
+    {
+        if (Panels.TryGetValue(panel, out var material))
+            SetMaterialPageTint(material, tint);
+    }
+
+    internal static Color? ReadPageTint(Border panel) =>
+        Panels.TryGetValue(panel, out var material) ? material.PageTint : null;
+
+    private static void SetMaterialPageTint(Material material, Color? tint)
+    {
+        if (material.PageTint == tint) return;
+        material.PageTint = tint;
+        material.Refresh();
+    }
+
     // Use the color already sampled for this window’s chrome. Never capture another page
     // preview for the sidebar or share a page color between different profile windows.
     internal static void UpdatePageTint(Border toolbar, Color? tint)
     {
-        if (toolbar.XamlRoot is not { } root || !Windows.TryGetValue(root, out var material) ||
-            material.PageTint == tint) return;
-        material.PageTint = tint;
-        material.Refresh();
+        if (toolbar.XamlRoot is { } root && Windows.TryGetValue(root, out var material))
+            SetMaterialPageTint(material, tint);
     }
 
     private sealed class Material(Border panel, bool withShadow)
@@ -50,6 +70,7 @@ internal static class SidebarGlass
         internal int TintStrength { get; set; } = 50;
         private XamlRoot? _root;
         private bool _observingColors;
+        private (bool Dark, int Strength, Color? Tint)? _paneRecipe;
 
         internal void Load()
         {
@@ -108,14 +129,15 @@ internal static class SidebarGlass
                     return;
                 }
 
-                if (UseGaussian)
+                if (UseTransparency)
                 {
-                    var neutral = dark ? Color.FromArgb(255, 44, 45, 47) : Color.FromArgb(255, 244, 244, 245);
-                    // Match the address lens, while retaining a restrained same-window page tint.
-                    var tone = PageTint is { } page ? Mix(neutral, page, dark ? .17 : .12) : neutral;
-                    if (panel.Background is not PopupGaussianBrush existing || existing.FallbackColor != tone || !existing.UseStrongerBackdrop || existing.TintStrength != TintStrength)
-                        panel.Background = new PopupGaussianBrush { FallbackColor = tone, UseStrongerBackdrop = true, TintStrength = TintStrength };
-                    panel.BorderBrush = CreateLensRim(dark, inset: false);
+                    var recipe = (dark, TintStrength, PageTint);
+                    if (_paneRecipe != recipe || !IsSingleTranslucentPane(panel.Background))
+                    {
+                        _paneRecipe = recipe;
+                        panel.Background = CreateSinglePaneFill(dark, TintStrength, PageTint);
+                        panel.BorderBrush = CreateLensRim(dark, inset: false);
+                    }
                 }
                 else
                 {
@@ -140,7 +162,7 @@ internal static class SidebarGlass
         }
     }
 
-    internal static bool UseGaussian
+    internal static bool UseTransparency
     {
         get
         {
@@ -148,6 +170,49 @@ internal static class SidebarGlass
             catch { return false; }
         }
     }
+
+
+    // One translucent XAML fill, rather than glazing an opaque blur with another
+    // gradient. The Start Page's own wallpaper can show through where its viewport
+    // extends under the dock. No page imagery is copied.
+    internal static LinearGradientBrush CreateSinglePaneFill(bool dark, int strength, Color? pageTint)
+    {
+        var level = Math.Clamp(strength, 0, 100) / 100d;
+        var darkestReadable = dark ? 188 : 176;
+        var alpha = (byte)Math.Round(darkestReadable + level * (232 - darkestReadable));
+        var fill = new LinearGradientBrush { StartPoint = new Point(.04, .03), EndPoint = new Point(.94, .97) };
+        void Stop(double offset, byte r, byte g, byte b, double pageWeight)
+        {
+            byte Tone(byte n, byte site)
+            {
+                var siteTone = dark ? Math.Clamp((int)site, 24, 67) : Math.Clamp((int)site, 211, 255);
+                return (byte)Math.Round(n + (siteTone - n) * pageWeight * (1 - .55 * level));
+            }
+            var site = pageTint ?? Color.FromArgb(255, r, g, b);
+            fill.GradientStops.Add(new GradientStop
+            {
+                Offset = offset, Color = Color.FromArgb(alpha, Tone(r, site.R), Tone(g, site.G), Tone(b, site.B))
+            });
+        }
+
+        if (dark)
+        {
+            Stop(0, 48, 51, 59, .28);
+            Stop(.43, 36, 40, 48, .22);
+            Stop(1, 31, 34, 42, .24);
+        }
+        else
+        {
+            Stop(0, 253, 253, 254, .35);
+            Stop(.49, 239, 241, 246, .24);
+            Stop(1, 226, 231, 237, .31);
+        }
+        return fill;
+    }
+
+    internal static bool IsSingleTranslucentPane(Brush? brush) =>
+        brush is LinearGradientBrush { GradientStops.Count: 3 } stops &&
+        stops.GradientStops.All(s => s.Color.A is >= 176 and <= 232);
 
     internal static LinearGradientBrush CreateLensRim(bool dark, bool inset)
     {
@@ -194,9 +259,9 @@ internal static class SidebarGlass
     }
 
     internal static bool IsStableOpeningFill(Brush? brush) =>
+        IsSingleTranslucentPane(brush) ||
         brush is LinearGradientBrush gradient && gradient.GradientStops.Count >= 3 &&
-            gradient.GradientStops.All(stop => stop.Color.A == 255) ||
-        brush is SolidColorBrush { Color.A: 255 } or PopupGaussianBrush { FallbackColor.A: 255 };
+            gradient.GradientStops.All(stop => stop.Color.A == 255) || brush is SolidColorBrush { Color.A: 255 };
 
     // Limit the page-color contribution. A saturated or very bright site must not dictate
     // foreground contrast, and the solid fallback must remain readable without transparency.

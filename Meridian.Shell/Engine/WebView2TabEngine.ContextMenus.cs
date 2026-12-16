@@ -77,6 +77,7 @@ public sealed partial class WebView2TabEngine
             _webView.Unloaded += OnUnloaded;
             sender.NavigationStarting += OnNavigation;
             menu.Closed += OnClosed;
+            MainWindow.PrepareContextMenuAcrylic(menu, _webView);
             menu.ShowAt(_webView, new FlyoutShowOptions
             {
                 Position = anchor,

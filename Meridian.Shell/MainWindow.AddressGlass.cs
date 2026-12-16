@@ -29,6 +29,7 @@ public sealed partial class MainWindow
     {
         PrepareNativeAddressPaint();
         RootGrid.ActualThemeChanged += (_, _) => PrepareNativeAddressPaint();
+        RootGrid.Loaded += (_, _) => RegisterAcrylicMenuOwner();
         AddressBar.Loaded += (_, _) => ObserveOpticalPopup();
         AddressBar.GotFocus += (_, _) => PrepareNativeAddressPaint();
         RootGrid.LayoutUpdated += (_, _) =>
@@ -39,23 +40,23 @@ public sealed partial class MainWindow
             try
             {
                 foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(root))
-                    if (popup.IsOpen && popup.Child is { } child) SetMenuPresenterAppearance(child, AddressMenuTheme, 0);
+                    if (popup.IsOpen && popup.Child is { } child) SetMenuPresenterAppearance(child, AddressMenuTheme, 0, popup);
             }
             catch (Exception) { /* A native popup may be closing during the layout pass. */ }
         };
     }
 
-    private void SetMenuPresenterAppearance(DependencyObject node, ElementTheme theme, int depth)
+    private void SetMenuPresenterAppearance(DependencyObject node, ElementTheme theme, int depth, Popup? popup = null)
     {
         if (depth > 4) return;
         if (node is MenuFlyoutPresenter presenter)
         {
             if (presenter.RequestedTheme != theme) presenter.RequestedTheme = theme;
-            ApplyContextGlassTint(presenter, theme);
+            if (!ApplyContextDesktopAcrylic(presenter, theme, popup)) ApplyContextGlassTint(presenter, theme);
             return;
         }
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
-            SetMenuPresenterAppearance(VisualTreeHelper.GetChild(node, i), theme, depth + 1);
+            SetMenuPresenterAppearance(VisualTreeHelper.GetChild(node, i), theme, depth + 1, popup);
     }
 
     private void ApplyAddressMenuMaterial(Border panel)
@@ -64,6 +65,7 @@ public sealed partial class MainWindow
         panel.Padding = new Thickness(8, 8, 8, 8);
         panel.BorderThickness = new Thickness(1);
         ApplyPopupRustGlass(panel, AddressMenuTheme, _isHighContrast, bevel: ReferenceEquals(panel, _opticalPopup?.Child));
+        ApplyAddressDesktopAcrylic(panel);
     }
 
     private void PrepareNativeAddressPaint()

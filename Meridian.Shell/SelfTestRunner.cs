@@ -486,7 +486,7 @@ internal static class SelfTestRunner
             await WaitUntilAsync(() => window.ChromePaletteForTest.Toolbar == Microsoft.UI.Xaml.ElementTheme.Light &&
                 window.ToolbarTintColorForTest == Microsoft.UI.Colors.White, 5000);
             var brightChrome = window.ChromePaletteForTest;
-            Record("SidebarBackingMatchesPageTint", window.SidebarBackingColorForTest == Microsoft.UI.Colors.White);
+            Record("SidebarSinglePaneMatchesPageTint", window.SidebarPaneTintForTest == Microsoft.UI.Colors.White);
             var activeOutline = Luminance(tab1.SelectedOutlineBrush);
             Record("ActiveTabOutlineOnWhitePage", Contrast(1, activeOutline) >= 3 &&
                 Contrast(Luminance(tab1.SelectedBrush), activeOutline) >= 3 &&

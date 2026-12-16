@@ -2172,7 +2172,7 @@ public sealed partial class MainWindow : Window
         var theme = !_isHighContrast && pageColor is { } color ? PickChromeTheme(color) : ElementTheme.Default;
         UpdateTabOverviewPalette(pageColor);
         var tint = theme == ElementTheme.Default ? null : pageColor;
-        UpdateSidebarBackingTint(tint);
+        SidebarGlass.SetPageTint(SidebarPanel, tint);
         if (_chromeTheme == theme && _chromePageTint == tint) return;
         _chromeTheme = theme;
         _chromePageTint = tint;
@@ -2180,18 +2180,7 @@ public sealed partial class MainWindow : Window
         RefreshTabPalette();
     }
 
-    private void UpdateSidebarBackingTint(Color? pageTint)
-    {
-        var color = _isHighContrast
-            ? new Windows.UI.ViewManagement.UISettings().GetColorValue(Windows.UI.ViewManagement.UIColorType.Background)
-            : pageTint ?? (ToolbarPageBackdrop.Background as SolidColorBrush)?.Color ??
-                GlassSurface.PanelTone(CurrentTheme == ElementTheme.Dark);
-        SetSidebarSceneColor(pageTint);
-        if (SidebarDockBacking.Background is not SolidColorBrush old || old.Color != color)
-            SidebarDockBacking.Background = new SolidColorBrush(color);
-    }
-
-    internal Color? SidebarBackingColorForTest => (SidebarDockBacking.Background as SolidColorBrush)?.Color;
+    internal Color? SidebarPaneTintForTest => SidebarGlass.ReadPageTint(SidebarPanel);
 
     private void RefreshTabPalette()
     {

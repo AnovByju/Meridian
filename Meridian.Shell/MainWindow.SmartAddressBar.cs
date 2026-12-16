@@ -158,6 +158,7 @@ public sealed partial class MainWindow
         var remove = new MenuFlyoutItem { Text = "Remove suggestion", Icon = new SymbolIcon(Symbol.Remove) };
         remove.Click += (_, _) => RemoveRecentAddressSuggestion(suggestion);
         menu.Items.Add(remove);
+        InitializeContextMenuAcrylic(menu);
         e.Handled = true;
         // Anchor to the address bar, which survives if the suggestion popup loses focus.
         if (e.TryGetPosition(AddressBar, out var point))

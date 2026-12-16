@@ -32,6 +32,7 @@ public sealed partial class MainWindow
         var item = new MenuFlyoutItem { Text = "Customize Toolbar…" };
         item.Click += OnCustomizeToolbarClick;
         menu.Items.Add(item);
+        InitializeContextMenuAcrylic(menu);
         return menu;
     }
 
