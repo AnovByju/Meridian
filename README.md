@@ -1,27 +1,21 @@
 # Meridian
 
-**A Safari-inspired browser built for Windows.**
+**The feel of Safari, built for Windows.**
 
-Meridian recreates the parts of Safari you see and touch every day: a compact toolbar, a sidebar that keeps tabs within reach, a visual tab overview, and small pop-ups that let you stay on the page. The interface is built with **WinUI 3 and .NET 8**, and websites are rendered by **Microsoft Edge WebView2**. Meridian is an independent browser; it does not run Safari or use Apple's WebKit engine.
+Meridian brings the things that make Safari feel at home on a Mac to a Windows browser: traffic-light window controls, a compact toolbar, frosted menus, and a page that stays center stage. The toolbar can pick up color from the site you are on, so the window feels like part of the page.
 
-## How Meridian brings the Safari feel to Windows
+## What makes it feel like Safari
 
-| What inspired Meridian | How it works in Meridian |
-| --- | --- |
-| **A compact, page-first toolbar** | Rounded window controls, a combined address and search field, and compact tab styling leave more room for the page. The toolbar can pick up color from the current site. |
-| **Frosted menus and pop-ups** | Right-click menus use neutral frosted glass in light and dark modes, with system colors in high-contrast mode. Downloads, History, and Manage Extensions open as compact pop-ups. |
-| **A sidebar and visual tab overview** | Switch between tabs in the sidebar or open **All Tabs** to see a grid of previews. Click a preview or press Enter to switch to it. Ctrl-click and Shift-click let you select multiple tabs and close them together. |
-| **Trackpad navigation** | Supported Windows Precision Touchpads can use pinch gestures for the tab overview and a two-finger horizontal swipe for Back and Forward. After a swipe is recognized, the live page eases into place. |
-| **A personal Start Page** | Set a wallpaper and keep Favorites, Suggestions, and Recently Closed Tabs in view. Use **Edit** to set text shadow and background independently. Dismiss individual suggestions or recently closed entries from the Start Page without clearing browsing history. |
+- **A toolbar that stays out of the way.** Rounded controls and a single field for search and addresses give the page more room.
+- **Glass where it counts.** Frosted right-click menus and compact pop-ups for Downloads, History, and Extensions keep you in the current tab, with distinct light and dark finishes.
+- **Tabs you can recognize at a glance.** Keep them in the sidebar or see the pages themselves in a grid of previews. On supported Windows Precision Touchpads, pinch for the overview or swipe with two fingers to go back or forward.
+- **A Start Page that feels like yours.** Put your wallpaper behind your Favorites, Suggestions, and Recently Closed Tabs, and choose how the labels sit over the image.
 
-## Built for everyday Windows browsing
+## Familiar feel, native Windows features
 
-- **Smart address bar:** Search or enter a URL in the same field. Right-click a recent search and choose **Remove suggestion** to remove that entry. When a page is zoomed, **Reset to 100%** restores its default size.
-- **Downloads:** Search recent files grouped by date and pause, resume, or cancel active transfers. A checkmark signals a completed transfer until you open Downloads. Drag a finished file into a compatible Windows app to copy it without moving the original. **Clear** hides finished entries, **Undo** restores the list, and neither deletes files. New files go to the normal Windows Downloads folder; older files stay where they were saved.
-- **History and extensions:** Search browsing history in its own pop-up and manage installed extensions from **Manage Extensions**.
-- **Private browsing:** Open a separate private window that uses DuckDuckGo by default.
-- **Save Point:** Opt in under Privacy to recover supported form drafts. Password and payment fields are excluded, and Save Point is disabled in private windows.
-- **Full-screen video:** In supported players, the pointer hides after a brief idle period and comes back when you move it, pause, or leave full screen.
+Downloads land in your Windows Downloads folder. A finished file can be dragged straight into a compatible editor or upload field without moving the original. Private windows default to DuckDuckGo, and optional Save Point can recover supported form drafts without saving password or payment fields.
+
+Meridian is an independent project. Its interface is built in **WinUI 3 and .NET 8**, and pages run on **Microsoft Edge WebView2**, not Apple's WebKit.
 
 ## Build on Windows
 
