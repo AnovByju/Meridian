@@ -149,7 +149,7 @@ body{background:radial-gradient(85vw 70vh at 12% 0%,var(--chip),transparent),var
       <p class="sub" id="psub"></p>
       <div class="grid" id="tgrid"></div>
     </div>
-    <div class="hint">Drag any tile onto a page or into Premiere</div>
+    <div class="hint" id="folder-hint">Select <strong>+ New folder</strong> to create a folder here.</div>
   </section>
 </main>
 <script>
@@ -327,7 +327,7 @@ function closeProject(){
   document.getElementById('projects').style.display='block';
   renderProjects();
 }
-function refresh(){stack.length?renderTiles():renderProjects()}
+function refresh(){document.getElementById('folder-hint').hidden=Boolean(query)||filter!=='all';stack.length?renderTiles():renderProjects()}
 renderProjects();
 </script>
 </body>
