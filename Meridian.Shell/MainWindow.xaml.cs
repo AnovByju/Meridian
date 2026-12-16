@@ -276,6 +276,7 @@ public sealed partial class MainWindow : Window
         TabStrip.Loaded += (_, _) => BindTabTrackScrolling();
         FavoritesBar.ItemsSource = Store.Bookmarks;
         InitializeDownloadsPopup();
+        InitializeFindingsShortcuts();
         HistoryList.ItemsSource = Store.SearchHistory("");
         UpdateDownloadsIndicator();
         RegisterShortcuts();
@@ -2289,7 +2290,10 @@ public sealed partial class MainWindow : Window
         HistoryFlyout.ShowAt(SidebarHistoryButton);
     }
 
-    private void OnSidebarDownloadsClick(object sender, RoutedEventArgs e) => OnOpenVaultClick(sender, e);
+    private void OnSidebarDownloadsClick(object sender, RoutedEventArgs e)
+    {
+        if (!ConsumeFindingsHoldClick(sender)) OnOpenVaultClick(sender, e);
+    }
 
     private void OnCopyUrlClick(object sender, RoutedEventArgs e)
     {

@@ -715,6 +715,7 @@ internal static class SelfTestRunner
             Record("VaultReferenceDeskFiltersAndNewFolderCommands", await vaultDesk.VerifyVaultReferenceDeskForTestAsync());
             Record("VaultDeskUsesFinderLayoutAndIconGrid", await VerifyFinderDeskLayoutAsync(vaultDesk));
             Record("VaultFinderGridAndListKeepFolderScope", await vaultDesk.VerifyVaultLayoutModesForTestAsync(project.Name));
+            Record("FindingsSortingUsesTheCurrentFolderAndFiles", await vaultDesk.VerifyFindingsSortingForTestAsync(project.Name));
             if (Environment.GetEnvironmentVariable("MERIDIAN_VAULT_DESIGN_SHOT") is { Length: > 0 } vaultDesignShot)
                 Record("VaultReferenceCapturesNativeDesk", await vaultDesk.CaptureReferenceDeskForTestAsync(vaultDesignShot));
             Record("VaultNativeSidebarCanCloseAndReopen", vaultDesk.VerifyNativeVaultSidebarForTest());
@@ -930,6 +931,7 @@ internal static class SelfTestRunner
                 ("Meridian-Setup.exe","exe"), ("photo.JPEG","jpg"), ("page.htm","html"), ("README","file"), ("data.xyz","file")
             }.All(item => MeridianFileIcon.ResolveStem(item.File) == item.Icon));
             Record("DownloadsPopupLeavesVaultInSidebar", downloadPopup.SidebarVault);
+            Record("DownloadsHoldAndContextOpenFindings", await window.VerifyFindingsDownloadShortcutsForTestAsync());
             Record("DownloadsPopupDismissLeavesFileAndVaultRecord", downloadPopup.KeepsFiles);
             var captionPieces = MainWindow.KeepCaptionOutsideAddress(
                 new Windows.Graphics.RectInt32(0, 0, 600, 52), new Windows.Graphics.RectInt32(100, 7, 410, 38)).ToArray();

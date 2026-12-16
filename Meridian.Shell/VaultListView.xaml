@@ -19,18 +19,23 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <Grid>
-            <TextBlock Text="Vault" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Center"
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+            <TextBlock Text="Findings" FontSize="22" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" VerticalAlignment="Center"
                        AutomationProperties.HeadingLevel="Level1" />
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6">
-                <Button Content="Desk" Click="OnDeskClick" CornerRadius="8" AutomationProperties.Name="Open visual Vault Desk" Padding="10,5" MinHeight="30" Background="{ThemeResource VaultGlassAction}" BorderBrush="{ThemeResource VaultGlassInnerRim}" />
-                <Button Content="Done" Click="OnDoneClick" CornerRadius="8" AutomationProperties.Name="Close Vault" Padding="10,5" MinHeight="30" Background="{ThemeResource VaultGlassAction}" BorderBrush="{ThemeResource VaultGlassInnerRim}" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6">
+                <TextBlock Text="Sort" FontSize="12" VerticalAlignment="Center"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                <ComboBox x:Name="FindingsCatalogSort" MinWidth="110" MaxWidth="145" MinHeight="30" FontSize="11"
+                          VerticalAlignment="Center" AutomationProperties.Name="Sort Findings results"/>
+                <Button Content="Desk" Click="OnDeskClick" CornerRadius="8" AutomationProperties.Name="Open visual Findings Desk" Padding="10,5" MinHeight="30" Background="{ThemeResource VaultGlassAction}" BorderBrush="{ThemeResource VaultGlassInnerRim}" />
+                <Button Content="Done" Click="OnDoneClick" CornerRadius="8" AutomationProperties.Name="Close Findings" Padding="10,5" MinHeight="30" Background="{ThemeResource VaultGlassAction}" BorderBrush="{ThemeResource VaultGlassInnerRim}" />
             </StackPanel>
         </Grid>
         <TextBlock x:Name="StatusLine" Grid.Row="2" TextWrapping="Wrap"
                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.LiveSetting="Polite" />
         <ListView x:Name="FilesList" Grid.Row="3" SelectionMode="None" Padding="0" Background="Transparent"
                   ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                  AutomationProperties.Name="Vault results">
+                  AutomationProperties.Name="Findings results">
             <ListView.ItemContainerStyle>
                 <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
                     <Setter Property="HorizontalContentAlignment" Value="Stretch" />

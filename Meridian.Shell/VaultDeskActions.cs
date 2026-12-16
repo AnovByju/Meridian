@@ -45,7 +45,7 @@ public sealed partial class VaultDeskView
     {
         if (_draggingFile || !MainWindow.CanAcceptVaultImage(e.DataView)) return;
         e.AcceptedOperation = DataPackageOperation.Copy;
-        e.DragUIOverride.Caption = "Save image to Vault";
+        e.DragUIOverride.Caption = "Save image to Findings";
         e.Handled = true;
     }
 

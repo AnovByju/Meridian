@@ -18,11 +18,21 @@ public sealed partial class VaultListView : UserControl
     private bool _hasMore;
     private int _nextOffset;
     private string? _displayedQuery;
+    private VaultFileSort _sort = VaultFileSort.Newest;
 
     public VaultListView()
     {
         InitializeComponent();
         FilesList.ItemsSource = _rows;
+        foreach (var order in new[] { VaultFileSort.NameAscending, VaultFileSort.NameDescending, VaultFileSort.Newest, VaultFileSort.Oldest })
+            FindingsCatalogSort.Items.Add(VaultDeskView.SortChoice(order));
+        FindingsCatalogSort.SelectedIndex = 2;
+        FindingsCatalogSort.SelectionChanged += (_, _) =>
+        {
+            if (FindingsCatalogSort.SelectedItem is not ComboBoxItem { Tag: VaultFileSort order } || _sort == order) return;
+            _sort = order;
+            _ = RefreshAsync();
+        };
     }
 
     internal event Action? CloseRequested;
@@ -68,18 +78,18 @@ public sealed partial class VaultListView : UserControl
         var query = _searchText;
         if (!append) LoadMoreButton.Visibility = Visibility.Collapsed;
         LoadMoreButton.IsEnabled = false;
-        _pending = ReadFilesAsync(catalog, query, debounce, append, current);
+        _pending = ReadFilesAsync(catalog, query, _sort, debounce, append, current);
         return _pending;
     }
 
-    private async Task ReadFilesAsync(VaultDownloadCatalog catalog, string query,
+    private async Task ReadFilesAsync(VaultDownloadCatalog catalog, string query, VaultFileSort sort,
         bool debounce, bool append, CancellationTokenSource current)
     {
         try
         {
             if (debounce) await Task.Delay(SearchDebounceMs, current.Token);
             var offset = append ? _nextOffset : 0;
-            var entries = await Task.Run(() => catalog.Search(query, PageSize + 1, offset), current.Token);
+            var entries = await Task.Run(() => catalog.Search(query, PageSize + 1, offset, sort), current.Token);
             if (!_isOpen || !ReferenceEquals(_queryCancellation, current) || current.IsCancellationRequested ||
                 !string.Equals(_searchText, query, StringComparison.Ordinal)) return;
 
@@ -91,7 +101,7 @@ public sealed partial class VaultListView : UserControl
             _hasMore = entries.Count > PageSize;
             LoadMoreButton.Visibility = _hasMore ? Visibility.Visible : Visibility.Collapsed;
             StatusLine.Text = _rows.Count == 0
-                ? query.Length == 0 ? "No files in the Vault yet." : "No matching files."
+                ? query.Length == 0 ? "No files in Findings yet." : "No matching files."
                 : $"{_rows.Count} {(_rows.Count == 1 ? "file" : "files")}{(_hasMore ? " shown" : "")}";
             if (!append && _rows.Count > 0) FilesList.ScrollIntoView(_rows[0]);
             _displayedQuery = query;
@@ -104,7 +114,7 @@ public sealed partial class VaultListView : UserControl
             if (!append) _rows.Clear();
             _hasMore = false;
             LoadMoreButton.Visibility = Visibility.Collapsed;
-            StatusLine.Text = "Could not read the Vault. Close it and try again.";
+            StatusLine.Text = "Could not read Findings. Close it and try again.";
             Diagnostics.Log("Vault", $"Search unavailable ({ex.GetType().Name})");
         }
         finally

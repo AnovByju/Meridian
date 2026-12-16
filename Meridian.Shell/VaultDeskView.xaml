@@ -28,10 +28,14 @@
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
             <StackPanel Spacing="3" VerticalAlignment="Center">
 
-                <TextBlock x:Name="Section" Text="Vault" FontSize="15" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level1"
+                <TextBlock x:Name="Section" Text="Findings" FontSize="15" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level1"
                            TextTrimming="CharacterEllipsis" />
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                <TextBlock Text="Sort" FontSize="11" VerticalAlignment="Center"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                <ComboBox x:Name="FindingsDeskSort" MinWidth="105" MaxWidth="138" MinHeight="28" FontSize="11"
+                          VerticalAlignment="Center" AutomationProperties.Name="Sort Findings"/>
                 <ToggleButton x:Name="VaultGridModeButton" Click="OnGridModeClick" IsChecked="True" MinWidth="28" Height="28" Padding="5,0"
                               CornerRadius="7" AutomationProperties.Name="Grid view" ToolTipService.ToolTip="Grid view">
                     <FontIcon Glyph="&#xE80A;" FontSize="13" />
@@ -41,10 +45,10 @@
                     <FontIcon Glyph="&#xE8FD;" FontSize="13" />
                 </ToggleButton>
             <Button x:Name="VaultActionsButton" Style="{StaticResource VaultToolbarButton}"
-                    AutomationProperties.Name="Vault actions" VerticalAlignment="Center" MinWidth="32">
+                    AutomationProperties.Name="Findings actions" VerticalAlignment="Center" MinWidth="32">
                 <FontIcon Glyph="&#xE712;" FontSize="13" />
                 <Button.Flyout>
-                    <MenuFlyout>
+                    <MenuFlyout MenuFlyoutPresenterStyle="{StaticResource MeridianContextMenuPresenterStyle}">
                         <MenuFlyoutItem x:Name="NewFolderButton" Text="New Folder" Click="OnNewFolderClick">
                             <MenuFlyoutItem.Icon><SymbolIcon Symbol="Add" /></MenuFlyoutItem.Icon>
                         </MenuFlyoutItem>
@@ -55,7 +59,7 @@
                         <MenuFlyoutItem Text="Paste image" Click="OnPasteImageClick" />
                         <MenuFlyoutItem x:Name="DeleteFolderButton" Text="Delete folder." IsEnabled="False" Click="OnDeleteProjectClick" />
                         <MenuFlyoutSeparator />
-                        <MenuFlyoutItem Text="Close Vault" Click="OnDoneClick" />
+                        <MenuFlyoutItem Text="Close Findings" Click="OnDoneClick" />
                     </MenuFlyout>
                 </Button.Flyout>
             </Button>
@@ -66,9 +70,9 @@
             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
             <Grid ColumnSpacing="5">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                <TextBlock Text="Vault" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Padding="8,0" VerticalAlignment="Center" FontSize="12" />
+                <TextBlock Text="Findings" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Padding="8,0" VerticalAlignment="Center" FontSize="12" />
                 <Button x:Name="CloseRailButton" Grid.Column="1" Click="OnRailToggleClick" Width="30" Padding="0"
-                        Style="{StaticResource VaultToolbarButton}" AutomationProperties.Name="Hide Vault sidebar">
+                        Style="{StaticResource VaultToolbarButton}" AutomationProperties.Name="Hide Findings sidebar">
                     <FontIcon Glyph="&#xE8A0;" FontSize="13" />
                 </Button>
             </Grid>
@@ -79,7 +83,7 @@
 
                         <StackPanel Grid.Row="2" Spacing="1">
                 <ListView x:Name="TypeRail" SelectionMode="Single" SelectedIndex="0" IsItemClickEnabled="True"
-                          ItemClick="OnTypeClick" AutomationProperties.Name="Vault file types" Background="Transparent" ScrollViewer.VerticalScrollBarVisibility="Hidden">
+                          ItemClick="OnTypeClick" AutomationProperties.Name="Findings file types" Background="Transparent" ScrollViewer.VerticalScrollBarVisibility="Hidden">
                     <ListView.Resources>
                         <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="{ThemeResource VaultSidebarSelectionColor}" />
                         <SolidColorBrush x:Key="ListViewItemSelectionIndicatorBrush" Color="{ThemeResource VaultSidebarSelectionMarkerColor}" />
@@ -129,7 +133,7 @@
                 </ListView>
             </StackPanel>
             <ListView x:Name="FolderSidebar" Grid.Row="3" SelectionMode="Single" IsItemClickEnabled="True" ItemClick="OnProjectClick"
-                      AutomationProperties.Name="Vault folders" Background="Transparent"
+                      AutomationProperties.Name="Findings folders" Background="Transparent"
                       ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                 <ListView.ItemTemplate>
                     <DataTemplate>
@@ -144,7 +148,7 @@
         </Grid>
         <Button x:Name="OpenRailButton" Grid.Row="0" Click="OnRailToggleClick"
                 Width="32" Padding="0" VerticalAlignment="Top" Visibility="Collapsed"
-                Style="{StaticResource VaultToolbarButton}" AutomationProperties.Name="Show Vault sidebar">
+                Style="{StaticResource VaultToolbarButton}" AutomationProperties.Name="Show Findings sidebar">
             <FontIcon Glyph="&#xE8A0;" FontSize="13" />
         </Button>
         <Grid Grid.Row="1" Grid.Column="1" Margin="15,6,15,3" MinHeight="0">
@@ -155,14 +159,14 @@
         </Grid>
         <Grid x:Name="DeskCardPanel" Grid.Row="2" Grid.Column="1" Margin="12,5,12,0" Background="Transparent" RightTapped="OnDeskBackgroundRightTapped">
             <Grid.Resources>
-                <MenuFlyout x:Key="DeskBackgroundMenu">
+                <MenuFlyout x:Key="DeskBackgroundMenu" MenuFlyoutPresenterStyle="{StaticResource MeridianContextMenuPresenterStyle}">
                     <MenuFlyoutItem x:Name="DeskNewFolderContextItem" Text="New Folder" Click="OnNewFolderClick">
                         <MenuFlyoutItem.Icon><SymbolIcon Symbol="Add" /></MenuFlyoutItem.Icon>
                     </MenuFlyoutItem>
                 </MenuFlyout>
             </Grid.Resources>
             <GridView x:Name="ProjectGrid" SelectionMode="None" IsItemClickEnabled="True" ItemClick="OnProjectClick"
-                      AutomationProperties.Name="Vault projects" ScrollViewer.HorizontalScrollMode="Disabled"
+                      AutomationProperties.Name="Findings projects" ScrollViewer.HorizontalScrollMode="Disabled"
                       ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                 <GridView.ItemContainerStyle>
                     <Style TargetType="GridViewItem" BasedOn="{StaticResource DefaultGridViewItemStyle}">
@@ -174,6 +178,12 @@
                 <GridView.ItemTemplate>
                     <DataTemplate>
                         <Grid Width="118" Height="104" Margin="1" RowSpacing="1" ToolTipService.ToolTip="{Binding Details}">
+                            <Grid.ContextFlyout>
+                                <MenuFlyout MenuFlyoutPresenterStyle="{StaticResource MeridianContextMenuPresenterStyle}"
+                                            Opening="OnFolderContextOpening">
+                                    <MenuFlyoutItem Text="Open Folder" Click="OnOpenFolderContextClick" />
+                                </MenuFlyout>
+                            </Grid.ContextFlyout>
                             <Grid.RowDefinitions><RowDefinition Height="66" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                             <Grid x:Name="TabSpotTarget" Grid.RowSpan="3" CornerRadius="9">
                                 <Border local:SpotlightHook.Enabled="True" IsHitTestVisible="False" Opacity="0" />
@@ -199,7 +209,7 @@
                 </GridView.ItemTemplate>
             </GridView>
             <GridView x:Name="FileGrid" Visibility="Collapsed" SelectionMode="None"
-                      AutomationProperties.Name="Vault project files" ScrollViewer.HorizontalScrollMode="Disabled">
+                      AutomationProperties.Name="Findings project files" ScrollViewer.HorizontalScrollMode="Disabled">
                 <GridView.ItemTemplate>
                     <DataTemplate>
                         <local:VaultDeskTile />
@@ -207,10 +217,16 @@
                 </GridView.ItemTemplate>
             </GridView>
             <ListView x:Name="ProjectList" Visibility="Collapsed" SelectionMode="None" IsItemClickEnabled="True" ItemClick="OnProjectClick"
-                      AutomationProperties.Name="Vault project list" ScrollViewer.HorizontalScrollMode="Disabled">
+                      AutomationProperties.Name="Findings project list" ScrollViewer.HorizontalScrollMode="Disabled">
                 <ListView.ItemTemplate>
                     <DataTemplate>
                         <Grid ColumnSpacing="8" MinHeight="34" Padding="3,0,8,0">
+                            <Grid.ContextFlyout>
+                                <MenuFlyout MenuFlyoutPresenterStyle="{StaticResource MeridianContextMenuPresenterStyle}"
+                                            Opening="OnFolderContextOpening">
+                                    <MenuFlyoutItem Text="Open Folder" Click="OnOpenFolderContextClick" />
+                                </MenuFlyout>
+                            </Grid.ContextFlyout>
                             <Grid.ColumnDefinitions><ColumnDefinition Width="19"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                             <Path Data="M1,4 H6 L8,6 H14 V13 H1 Z" Width="16" Height="14" Stretch="Uniform" VerticalAlignment="Center"
                                   Stroke="{ThemeResource VaultFinderSidebarIcon}" StrokeThickness="1.2" StrokeLineJoin="Round"/>
@@ -229,7 +245,7 @@
                 </ListView.ItemContainerStyle>
             </ListView>
             <ListView x:Name="FileList" Visibility="Collapsed" SelectionMode="None"
-                      AutomationProperties.Name="Vault file list" ScrollViewer.HorizontalScrollMode="Disabled">
+                      AutomationProperties.Name="Findings file list" ScrollViewer.HorizontalScrollMode="Disabled">
                 <ListView.ItemTemplate>
                     <DataTemplate><local:VaultDeskTile IsListLayout="True" /></DataTemplate>
                 </ListView.ItemTemplate>

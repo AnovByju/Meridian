@@ -8,6 +8,17 @@
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </UserControl.Resources>
+    <UserControl.ContextFlyout>
+        <MenuFlyout MenuFlyoutPresenterStyle="{StaticResource MeridianContextMenuPresenterStyle}" Opening="OnFileContextOpening">
+            <MenuFlyoutItem x:Name="ContextPreview" Text="Play Preview" Click="OnPreviewClick" />
+            <MenuFlyoutItem x:Name="ContextReveal" Text="Reveal in Folder" Click="OnRevealClick" />
+            <MenuFlyoutItem x:Name="ContextSource" Text="Open Source" Click="OnSourceClick" />
+            <MenuFlyoutSeparator />
+            <MenuFlyoutItem x:Name="ContextDelete" Text="Delete file..." Click="OnDeleteTileClick">
+                <MenuFlyoutItem.Icon><SymbolIcon Symbol="Delete" /></MenuFlyoutItem.Icon>
+            </MenuFlyoutItem>
+        </MenuFlyout>
+    </UserControl.ContextFlyout>
     <Border x:Name="FileTileSurface" Width="174" Height="142" Margin="4" CornerRadius="10"
             Background="{ThemeResource VaultGlassCard}"
             BorderBrush="{ThemeResource VaultGlassRim}" BorderThickness="0">
@@ -47,7 +58,7 @@
                             BorderBrush="{ThemeResource VaultGlassInnerRim}" AutomationProperties.Name="More file actions">
                         <FontIcon Glyph="&#xE712;" FontSize="11" />
                         <Button.Flyout>
-                            <MenuFlyout>
+                            <MenuFlyout MenuFlyoutPresenterStyle="{StaticResource MeridianContextMenuPresenterStyle}">
                                 <MenuFlyoutItem Text="Delete file..." Click="OnDeleteTileClick">
                                     <MenuFlyoutItem.Icon><SymbolIcon Symbol="Delete" /></MenuFlyoutItem.Icon>
                                 </MenuFlyoutItem>

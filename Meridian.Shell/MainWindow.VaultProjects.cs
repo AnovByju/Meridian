@@ -14,11 +14,11 @@ public sealed partial class MainWindow
     {
         try
         {
-            VaultProjectCaption.Text = $"Vault project: {VaultCatalog.GetActiveProject()?.Name ?? "Unsorted"}";
+            VaultProjectCaption.Text = $"Download project: {VaultCatalog.GetActiveProject()?.Name ?? "Unsorted"}";
         }
         catch (Exception ex)
         {
-            VaultProjectCaption.Text = "Vault project unavailable";
+            VaultProjectCaption.Text = "Download project unavailable";
             Diagnostics.Log("Vault", $"Could not read active project ({ex.GetType().Name})");
         }
     }
@@ -28,6 +28,8 @@ public sealed partial class MainWindow
     private void PopulateVaultProjectMenu()
     {
         VaultProjectMenu.Items.Clear();
+        VaultProjectMenu.Items.Add(CreateOpenFindingsMenuItem());
+        VaultProjectMenu.Items.Add(new MenuFlyoutSeparator());
         RefreshVaultProjectLabel();
         VaultProjectMenu.Items.Add(VaultProjectCaption);
         VaultProjectMenu.Items.Add(new MenuFlyoutSeparator());
@@ -79,7 +81,7 @@ public sealed partial class MainWindow
             content.Children.Add(error);
             var dialog = new ContentDialog
             {
-                Title = fromDesk ? "New Vault Folder" : "New Vault Project",
+                Title = fromDesk ? "New Findings Folder" : "New Findings Project",
                 XamlRoot = root,
                 RequestedTheme = RootGrid.ActualTheme,
                 Content = content,
@@ -156,7 +158,7 @@ public sealed partial class MainWindow
     {
         RefreshVaultProjectLabel();
         PopulateVaultProjectMenu();
-        return VaultProjectCaption.Text == $"Vault project: {projectName}" &&
+        return VaultProjectCaption.Text == $"Download project: {projectName}" &&
             VaultProjectMenu.Items.OfType<ToggleMenuFlyoutItem>().Any(i => i.Text == projectName && i.IsChecked) &&
             VaultProjectMenu.Items.OfType<ToggleMenuFlyoutItem>().Any(i => i.Text == "Unsorted" && !i.IsChecked) &&
             VaultProjectMenu.Items.OfType<MenuFlyoutItem>().Any(i => i.Text == "New Project...");

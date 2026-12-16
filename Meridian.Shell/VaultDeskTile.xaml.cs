@@ -121,6 +121,7 @@ public sealed partial class VaultDeskTile : UserControl
 
     private void Detach()
     {
+        ContextFlyout?.Hide();
         _model?.Media.Leave(Media);
         _model = null;
         _visualRequest?.Cancel();
@@ -175,6 +176,14 @@ public sealed partial class VaultDeskTile : UserControl
         model?.EndFileDrag(args.DropResult);
     }
 
+    private void OnFileContextOpening(object sender, object e)
+    {
+        var item = _model?.Item;
+        ContextPreview.IsEnabled = item is not null && VaultDeskMediaPreview.CanPreview(item);
+        ContextReveal.IsEnabled = item is not null;
+        ContextSource.IsEnabled = item?.SourcePageUri is not null;
+        ContextDelete.IsEnabled = item is not null;
+    }
     private void OnRevealClick(object sender, RoutedEventArgs e)
     {
         if (_model is { } model) model.Reveal(model.Item.FullPath);

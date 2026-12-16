@@ -81,7 +81,7 @@ public sealed partial class MainWindow
             catch (Exception ex)
             {
                 Diagnostics.Log("Vault", $"Folder recycled; catalog cleanup failed ({ex.GetType().Name})");
-                return new(true, "Folder recycled, but the Vault project record could not be removed.");
+                return new(true, "Folder recycled, but the Findings project record could not be removed.");
             }
         }
         catch (Exception ex)
@@ -181,7 +181,7 @@ public sealed partial class MainWindow
     {
         if (_vaultDragExposesPage || !CanAcceptVaultImage(e.DataView)) return;
         e.AcceptedOperation = DataPackageOperation.Copy;
-        e.DragUIOverride.Caption = "Save image to Vault";
+        e.DragUIOverride.Caption = "Save image to Findings";
         e.Handled = true;
     }
 

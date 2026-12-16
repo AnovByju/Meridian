@@ -17,6 +17,22 @@ public sealed partial class VaultDeskView : UserControl
     private VaultFileType? _fileType;
     private bool _useListLayout;
     private bool _presentedProjects = true;
+    private VaultFileSort _projectSort = VaultFileSort.NameAscending;
+    private VaultFileSort _fileSort = VaultFileSort.Newest;
+    private bool? _sortShowsProjects;
+    private bool _settingSortControl;
+
+    internal static ComboBoxItem SortChoice(VaultFileSort order) => new()
+    {
+        Tag = order,
+        Content = order switch
+        {
+            VaultFileSort.NameAscending => "Name A–Z",
+            VaultFileSort.NameDescending => "Name Z–A",
+            VaultFileSort.Oldest => "Date: oldest",
+            _ => "Date: newest"
+        }
+    };
     private readonly VaultDeskMediaPreview _media = new();
     private VaultDownloadCatalog? _catalog;
     private CancellationTokenSource? _pending;
@@ -36,6 +52,8 @@ public sealed partial class VaultDeskView : UserControl
         FileList.ItemsSource = _files;
         ProjectGrid.ContainerContentChanging += OnDeskCardPrepared;
         FileGrid.ContainerContentChanging += OnDeskCardPrepared;
+        SetSortChoices(showingProjects: true);
+        FindingsDeskSort.SelectionChanged += OnDeskSortChanged;
     }
 
     internal event Action? CloseRequested;
@@ -156,6 +174,50 @@ public sealed partial class VaultDeskView : UserControl
             surface.Visibility = ReferenceEquals(surface, active) ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    private void SetSortChoices(bool showingProjects)
+    {
+        _settingSortControl = true;
+        try
+        {
+            if (_sortShowsProjects != showingProjects)
+            {
+                FindingsDeskSort.Items.Clear();
+                FindingsDeskSort.Items.Add(SortChoice(VaultFileSort.NameAscending));
+                FindingsDeskSort.Items.Add(SortChoice(VaultFileSort.NameDescending));
+                if (!showingProjects)
+                {
+                    FindingsDeskSort.Items.Add(SortChoice(VaultFileSort.Newest));
+                    FindingsDeskSort.Items.Add(SortChoice(VaultFileSort.Oldest));
+                }
+                _sortShowsProjects = showingProjects;
+            }
+
+            var selected = showingProjects ? _projectSort : _fileSort;
+            FindingsDeskSort.SelectedItem = FindingsDeskSort.Items.OfType<ComboBoxItem>().First(item => Equals(item.Tag, selected));
+        }
+        finally { _settingSortControl = false; }
+    }
+
+    private void OnDeskSortChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_settingSortControl || FindingsDeskSort.SelectedItem is not ComboBoxItem { Tag: VaultFileSort sort }) return;
+        if (_draggingFile || _presentedProjects != (_project is null))
+        {
+            SetSortChoices(_presentedProjects);
+            return;
+        }
+
+        _sortLoad = ChangeDeskSortAsync(sort);
+    }
+
+    private Task _sortLoad = Task.CompletedTask;
+    private Task ChangeDeskSortAsync(VaultFileSort sort)
+    {
+        if (_presentedProjects) _projectSort = sort;
+        else _fileSort = sort;
+        return LoadAsync(append: false, motion: 2);
+    }
+
     private void OnRecentMenuClick(object sender, RoutedEventArgs e) =>
         DispatcherQueue.TryEnqueue(() => RecentRequested?.Invoke(VaultActionsButton));
 
@@ -236,6 +298,20 @@ public sealed partial class VaultDeskView : UserControl
             await NavigateToFolderAsync(project.Name);
     }
 
+    private void OnFolderContextOpening(object sender, object e)
+    {
+        if (sender is not MenuFlyout menu || menu.Items.FirstOrDefault() is not MenuFlyoutItem open) return;
+        var project = (menu.Target as FrameworkElement)?.DataContext as VaultDeskProjectCard;
+        open.Tag = project;
+        open.IsEnabled = _isOpen && !_draggingFile && project is not null;
+    }
+
+    private async void OnOpenFolderContextClick(object sender, RoutedEventArgs e)
+    {
+        if (_isOpen && !_draggingFile && sender is MenuFlyoutItem { Tag: VaultDeskProjectCard project } &&
+            _projectTiles.Contains(project))
+            await NavigateToFolderAsync(project.Name);
+    }
     private void OnTypeClick(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is ListViewItem { Tag: string tag })
@@ -285,6 +361,8 @@ public sealed partial class VaultDeskView : UserControl
         var type = _fileType;
         var offset = append ? _offset : 0;
         var showingProjects = project is null;
+        var folderOrder = _projectSort;
+        var fileOrder = _fileSort;
         if (!append) _media.Stop();
         MoreButton.IsEnabled = false;
 
@@ -294,11 +372,11 @@ public sealed partial class VaultDeskView : UserControl
             // A newer folder or filter cancels this load before it can change the Desk.
             var next = await Task.Run(() =>
             {
-                var cards = append ? null : ReadProjectCards(catalog);
+                var cards = append ? null : ReadProjectCards(catalog, folderOrder);
                 var counts = !append && showingProjects && type is { } fileType
                     ? catalog.CountDeskFilesByProject(fileType) : null;
                 var files = project is not null
-                    ? catalog.ReadDeskProject(project, PageSize + 1, offset, type)
+                    ? catalog.ReadDeskProject(project, PageSize + 1, offset, type, fileOrder)
                     : Array.Empty<VaultDownloadEntry>();
                 return (Cards: cards, Counts: counts, Files: files);
             }, tokenSource.Token);
@@ -310,6 +388,7 @@ public sealed partial class VaultDeskView : UserControl
             }
 
             _presentedProjects = showingProjects;
+            SetSortChoices(showingProjects);
             PresentDeskLayout();
             ProjectsButton.IsEnabled = !showingProjects || type is not null;
             ProjectsButton.Visibility = showingProjects ? Visibility.Collapsed : Visibility.Visible;
@@ -318,7 +397,7 @@ public sealed partial class VaultDeskView : UserControl
             FolderSidebar.IsHitTestVisible = !showingProjects;
             FolderSidebar.IsTabStop = !showingProjects;
 
-            Section.Text = project ?? "Vault";
+            Section.Text = project ?? "Findings";
             if (!append && next.Cards is { } cards)
             {
                 if (!_projects.SequenceEqual(cards))
@@ -538,6 +617,50 @@ public sealed partial class VaultDeskView : UserControl
         }
     }
 
+    internal async Task<bool> VerifyFindingsSortingForTestAsync(string projectName)
+    {
+        var original = _project;
+        var filter = _fileType;
+        var projectSort = _projectSort;
+        var fileSort = _fileSort;
+        var layout = _useListLayout;
+        var catalog = _catalog;
+        if (!_isOpen || catalog is null) return false;
+
+        async Task SelectAsync(VaultFileSort order)
+        {
+            FindingsDeskSort.SelectedItem = FindingsDeskSort.Items.OfType<ComboBoxItem>().First(item => Equals(item.Tag, order));
+            await _sortLoad;
+        }
+
+        try
+        {
+            await NavigateToFolderAsync(null);
+            await SelectAsync(VaultFileSort.NameDescending);
+            var allNames = _projects.Skip(1).Select(card => card.Name).ToArray();
+            var foldersSorted = _projects.FirstOrDefault()?.Name == "Unsorted" &&
+                allNames.SequenceEqual(allNames.OrderByDescending(name => name, StringComparer.OrdinalIgnoreCase)) &&
+                FindingsDeskSort.SelectedItem is ComboBoxItem { Content: "Name Z–A" };
+
+            await NavigateToFolderAsync(projectName);
+            if (_project != projectName) return false;
+            await SelectAsync(VaultFileSort.NameAscending);
+            var expected = catalog.ReadDeskProject(projectName, PageSize, 0, filter, VaultFileSort.NameAscending);
+            var byName = _files.Select(tile => tile.Item.FullPath).SequenceEqual(expected.Select(item => item.FullPath));
+            await SelectAsync(VaultFileSort.Oldest);
+            var byDate = _files.Select(tile => tile.Item.DownloadedUtc).ToArray();
+            return foldersSorted && byName && byDate.SequenceEqual(byDate.Order()) &&
+                _project == projectName && _fileType == filter && _useListLayout == layout &&
+                FindingsDeskSort.SelectedItem is ComboBoxItem { Content: "Date: oldest" };
+        }
+        finally
+        {
+            _projectSort = projectSort;
+            _fileSort = fileSort;
+            await NavigateToFolderAsync(original);
+        }
+    }
+
     private static string TypeLabel(VaultFileType type) => type switch
     {
         VaultFileType.Image => "Images",
@@ -548,7 +671,7 @@ public sealed partial class VaultDeskView : UserControl
     private bool IsCurrent(CancellationTokenSource source) =>
         _isOpen && ReferenceEquals(_pending, source) && !source.IsCancellationRequested;
 
-    private static IReadOnlyList<VaultDeskProjectCard> ReadProjectCards(VaultDownloadCatalog catalog)
+    private static IReadOnlyList<VaultDeskProjectCard> ReadProjectCards(VaultDownloadCatalog catalog, VaultFileSort sort)
     {
         var counts = catalog.CountDeskFilesByProject();
         var active = catalog.GetActiveProject();
@@ -564,7 +687,10 @@ public sealed partial class VaultDeskView : UserControl
         var known = new HashSet<string>(cards.Select(card => card.Name), StringComparer.OrdinalIgnoreCase);
         foreach (var entry in counts.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase))
             if (known.Add(entry.Key)) cards.Add(new VaultDeskProjectCard(entry.Key, entry.Value, false));
-        return cards;
+        var sorted = sort == VaultFileSort.NameDescending
+            ? cards.Skip(1).OrderByDescending(card => card.Name, StringComparer.OrdinalIgnoreCase)
+            : cards.Skip(1).OrderBy(card => card.Name, StringComparer.OrdinalIgnoreCase);
+        return sorted.Prepend(cards[0]).ToArray();
     }
 
     private void Reveal(string path)

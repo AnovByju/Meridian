@@ -230,9 +230,9 @@
                     </Grid>
                     <TextBox x:Name="VaultToolbarSearchBox" Visibility="Collapsed" VerticalAlignment="Stretch" VerticalContentAlignment="Center"
                              Background="Transparent" BorderThickness="0" Padding="14,0" FontSize="14" CornerRadius="18"
-                             PlaceholderText="Search Vault" AutomationProperties.Name="Search Vault" MaxLength="512"
-                             AutomationProperties.HelpText="While Vault is open, search files by name, type, project or source site."
-                             ToolTipService.ToolTip="While Vault is open, search files by name, type, project or source site."
+                             PlaceholderText="Search Findings" AutomationProperties.Name="Search Findings" MaxLength="512"
+                             AutomationProperties.HelpText="While Findings is open, search files by name, type, project or source site."
+                             ToolTipService.ToolTip="While Findings is open, search files by name, type, project or source site."
                              TextChanged="OnVaultToolbarSearchChanged" KeyDown="OnVaultToolbarSearchKeyDown" />
                     <TextBox x:Name="TabOverviewSearchBox" Visibility="Collapsed" VerticalAlignment="Stretch" VerticalContentAlignment="Center"
                              Background="Transparent" Foreground="{ThemeResource TextFillColorPrimaryBrush}" BorderThickness="0" Padding="14,0" FontSize="14" CornerRadius="18"
@@ -680,7 +680,7 @@
         <Button x:Name="VaultOutsideSurface" Grid.Row="4" Visibility="Collapsed" IsTabStop="False"
                 HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="#18000000"
                 Click="OnCloseVaultPanelClick" SizeChanged="OnVaultViewportSizeChanged"
-                AutomationProperties.Name="Dismiss Vault outside the panel">
+                AutomationProperties.Name="Dismiss Findings outside the panel">
             <Button.Template>
                 <ControlTemplate TargetType="Button">
                     <Border Background="{TemplateBinding Background}" />
@@ -691,16 +691,16 @@
                 HorizontalAlignment="Center" VerticalAlignment="Center" CornerRadius="16"
                 Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
-                AutomationProperties.Name="Vault window">
+                AutomationProperties.Name="Findings window">
             <Grid RowSpacing="0">
                 <Grid.RowDefinitions><RowDefinition Height="31" /><RowDefinition Height="*" /></Grid.RowDefinitions>
                 <Grid Background="{ThemeResource ControlFillColorSecondaryBrush}" Padding="9,0">
-                    <TextBlock Text="Vault" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"
+                    <TextBlock Text="Findings" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"
                                HorizontalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     <Button x:Name="CloseVaultPanelButton" Width="24" Height="24" MinWidth="0" MinHeight="0"
                             HorizontalAlignment="Left" VerticalAlignment="Center" Padding="0"
                             Click="OnCloseVaultPanelClick" Background="Transparent" BorderThickness="0"
-                            CornerRadius="12" AutomationProperties.Name="Close Vault" ToolTipService.ToolTip="Close Vault (Esc)">
+                            CornerRadius="12" AutomationProperties.Name="Close Findings" ToolTipService.ToolTip="Close Findings (Esc)">
                         <Grid Width="15" Height="15">
                             <Ellipse Fill="#EDF36E65" />
                             <FontIcon FontSize="7" Glyph="&#xE711;" Foreground="#FF451413"
@@ -713,6 +713,27 @@
         </Border>
         <Border x:Name="SidebarPanel" Grid.Row="1" Grid.RowSpan="4" Width="270" HorizontalAlignment="Left" VerticalAlignment="Stretch" Margin="12,7,0,12" CornerRadius="19" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" Visibility="Collapsed" ActualThemeChanged="OnSidebarOpticalThemeChanged">
             <Grid x:Name="SidebarSurfaceRoot">
+                <Grid.Resources>
+                    <ResourceDictionary>
+                        <ResourceDictionary.ThemeDictionaries>
+                            <ResourceDictionary x:Key="Default">
+                                <SolidColorBrush x:Key="MeridianSidebarGlyph" Color="#73B9FF" />
+                                <SolidColorBrush x:Key="MeridianSidebarRowGlow" Color="#293685E1" />
+                                <SolidColorBrush x:Key="MeridianSidebarRowEdge" Color="#5173B9FF" />
+                            </ResourceDictionary>
+                            <ResourceDictionary x:Key="Light">
+                                <SolidColorBrush x:Key="MeridianSidebarGlyph" Color="#005FC8" />
+                                <SolidColorBrush x:Key="MeridianSidebarRowGlow" Color="#1E0A84FF" />
+                                <SolidColorBrush x:Key="MeridianSidebarRowEdge" Color="#55005FC8" />
+                            </ResourceDictionary>
+                            <ResourceDictionary x:Key="HighContrast">
+                                <SolidColorBrush x:Key="MeridianSidebarGlyph" Color="{ThemeResource SystemColorWindowTextColor}" />
+                                <SolidColorBrush x:Key="MeridianSidebarRowGlow" Color="Transparent" />
+                                <SolidColorBrush x:Key="MeridianSidebarRowEdge" Color="{ThemeResource SystemColorHighlightColor}" />
+                            </ResourceDictionary>
+                        </ResourceDictionary.ThemeDictionaries>
+                    </ResourceDictionary>
+                </Grid.Resources>
                 <Border CornerRadius="18" IsHitTestVisible="False">
                     <Grid x:Name="SidebarOpticalHost" IsHitTestVisible="False" />
                 </Border>
@@ -742,15 +763,15 @@
                     <Button x:Name="SidebarNewTabButton" Grid.Column="1" Width="30" Height="32" Padding="0" CornerRadius="9"
                             Click="OnNewTabClick" Background="Transparent" BorderThickness="0" AutomationProperties.Name="New tab"
                             PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
-                        <FontIcon Glyph="&#xE710;" FontSize="14" />
+                        <FontIcon Glyph="&#xE710;" FontSize="14" Foreground="{ThemeResource MeridianSidebarGlyph}" />
                     </Button>
                     <Button x:Name="SidebarCloseButton" Grid.Column="2" Click="OnSidebarCloseClick" Width="32" Height="32" Padding="0" Background="Transparent" BorderThickness="0" CornerRadius="10" AutomationProperties.Name="Close sidebar" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
-                        <FontIcon Glyph="&#xE8A0;" FontSize="13" />
+                        <FontIcon Glyph="&#xE8A0;" FontSize="13" Foreground="{ThemeResource MeridianSidebarGlyph}" />
                     </Button>
                 </Grid>
                 <StackPanel Grid.Row="1" Margin="0,10,0,0" Spacing="4">
                     <StackPanel Orientation="Horizontal" Spacing="8" Margin="8,0,0,4">
-                        <FontIcon Glyph="&#xE71D;" FontSize="14" />
+                        <FontIcon Glyph="&#xE71D;" FontSize="14" Foreground="{ThemeResource MeridianSidebarGlyph}" />
                         <TextBlock x:Name="SidebarTabsCaption" Text="Tabs" FontSize="14" FontWeight="SemiBold" />
                     </StackPanel>
                     <ListView x:Name="SidebarTabQuickList" SelectionMode="None" ItemClick="OnSidebarQuickTabClick"
@@ -765,12 +786,18 @@
                         </ListView.ItemContainerStyle>
                         <ListView.ItemTemplate>
                             <DataTemplate>
-                                <Grid Height="30" Padding="8,0" ColumnSpacing="8">
+                                <Grid Height="30" Padding="8,0" ColumnSpacing="8"
+                                      PointerEntered="OnSidebarQuickRowEntered" PointerExited="OnSidebarQuickRowExited"
+                                      PointerCanceled="OnSidebarQuickRowExited" Unloaded="OnSidebarQuickRowUnloaded">
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                    <Border Grid.ColumnSpan="2" Margin="-8,0" CornerRadius="8" Background="{Binding SelectedBrush}"
-                                            Visibility="{Binding SelectedVisibility}" Opacity="0.92" IsHitTestVisible="False" />
+                                    <Border x:Name="SidebarQuickRowSelection" Grid.ColumnSpan="2" Margin="-8,0" CornerRadius="8" Background="{Binding SelectedBrush}"
+                                            Visibility="{Binding SelectedVisibility}" Opacity="0.92" IsHitTestVisible="False"
+                                            BorderThickness="1" BorderBrush="{ThemeResource MeridianSidebarRowEdge}" />
+                                    <Border x:Name="SidebarQuickRowGlow" Grid.ColumnSpan="2" Margin="-7,1" CornerRadius="8"
+                                            Background="{ThemeResource MeridianSidebarRowGlow}" BorderThickness="1"
+                                            BorderBrush="{ThemeResource MeridianSidebarRowEdge}" Opacity="0" IsHitTestVisible="False" />
                                     <Grid Width="15" Height="15">
-                                        <FontIcon Glyph="&#xE774;" FontSize="13" />
+                                        <FontIcon Glyph="&#xE774;" FontSize="13" Foreground="{ThemeResource MeridianSidebarGlyph}" />
                                         <Image Source="{Binding Favicon}" Visibility="{Binding FaviconVisibility}" Width="15" Height="15" />
                                     </Grid>
                                     <TextBlock Grid.Column="1" Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
@@ -785,7 +812,7 @@
                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="8,0"
                             CornerRadius="9" Background="Transparent" BorderThickness="0" AutomationProperties.Name="Show Vertical Tabs">
                         <StackPanel Orientation="Horizontal" Spacing="10">
-                            <FontIcon Glyph="&#xE71D;" FontSize="14" />
+                            <FontIcon Glyph="&#xE71D;" FontSize="14" Foreground="{ThemeResource MeridianSidebarGlyph}" />
                             <TextBlock x:Name="SidebarVerticalTabsLabel" Text="Show Vertical Tabs" FontSize="14" />
                         </StackPanel>
                     </Button>
@@ -795,28 +822,28 @@
                         <TextBlock Text="Library" FontWeight="SemiBold" FontSize="12" Margin="8,5,0,4" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         <Button x:Name="SidebarStartPageButton" Click="OnSidebarStartPageClick" Height="30" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="8,0" Background="Transparent" BorderThickness="0" CornerRadius="8" AutomationProperties.Name="Open Start Page" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
                             <StackPanel Orientation="Horizontal" Spacing="10">
-                                <FontIcon Glyph="&#xE80F;" FontSize="15" />
+                                <FontIcon Glyph="&#xE80F;" FontSize="15" Foreground="{ThemeResource MeridianSidebarGlyph}" />
                                 <TextBlock Text="Start Page" FontSize="14" />
                             </StackPanel>
                         </Button>
                         <Button x:Name="SidebarHistoryButton" Click="OnSidebarHistoryClick" Height="30" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="8,0" Background="Transparent" BorderThickness="0" CornerRadius="8" AutomationProperties.Name="History" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
                             <StackPanel Orientation="Horizontal" Spacing="10">
-                                <FontIcon Glyph="&#xE81C;" FontSize="15" />
+                                <FontIcon Glyph="&#xE81C;" FontSize="15" Foreground="{ThemeResource MeridianSidebarGlyph}" />
                                 <TextBlock Text="History" FontSize="14" />
                             </StackPanel>
                         </Button>
-                        <Button x:Name="SidebarDownloadsButton" Click="OnSidebarDownloadsClick" AllowDrop="True" DragOver="OnSidebarVaultImageDragOver" Drop="OnSidebarVaultImageDrop" Height="30" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="8,0" Background="Transparent" BorderThickness="0" CornerRadius="8" AutomationProperties.Name="Downloads" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit" AutomationProperties.HelpText="Opens Vault. Right-click to choose the download project.">
+                        <Button x:Name="SidebarDownloadsButton" Click="OnSidebarDownloadsClick" AllowDrop="True" DragOver="OnSidebarVaultImageDragOver" Drop="OnSidebarVaultImageDrop" Height="30" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="8,0" Background="Transparent" BorderThickness="0" CornerRadius="8" AutomationProperties.Name="Downloads" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit" AutomationProperties.HelpText="Opens Findings. Right-click for Findings and the download project.">
                             <Button.ContextFlyout>
                                 <MenuFlyout x:Name="VaultProjectMenu" Opening="OnVaultProjectMenuOpening"
                                             MenuFlyoutPresenterStyle="{StaticResource MeridianContextMenuPresenterStyle}">
-                                    <MenuFlyoutItem x:Name="VaultProjectCaption" IsEnabled="False" Text="Vault project: Unsorted" />
+                                    <MenuFlyoutItem x:Name="VaultProjectCaption" IsEnabled="False" Text="Download project: Unsorted" />
                                 </MenuFlyout>
                             </Button.ContextFlyout>
                             <Grid ColumnSpacing="10">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <FontIcon Glyph="&#xE896;" FontSize="15" />
+                                <FontIcon Glyph="&#xE896;" FontSize="15" Foreground="{ThemeResource MeridianSidebarGlyph}" />
                                 <TextBlock Grid.Column="1" Text="Downloads" FontSize="14" />
                                 <StackPanel x:Name="SidebarDownloadingBadge" Grid.Column="2" Orientation="Horizontal"
                                             Spacing="4" Visibility="Collapsed" IsHitTestVisible="False">
@@ -837,7 +864,7 @@
                         </StackPanel>
                         <TextBlock Text="Saved" FontWeight="SemiBold" FontSize="12" Margin="8,10,0,4" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         <StackPanel Orientation="Horizontal" Spacing="8" Margin="8,0,0,3">
-                            <FontIcon Glyph="&#xE736;" FontSize="14" />
+                            <FontIcon Glyph="&#xE736;" FontSize="14" Foreground="{ThemeResource MeridianSidebarGlyph}" />
                             <TextBlock Text="Bookmarks" FontSize="13" />
                         </StackPanel>
                         <ItemsControl x:Name="FavoritesBar">
@@ -864,7 +891,7 @@
                 <StackPanel x:Name="SidebarFooterActions" Grid.Row="3" Spacing="2" Margin="0,14,0,0">
                     <Button x:Name="ExtensionsButton" Click="OnExtensionsButtonClick" Height="32" Padding="8,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" CornerRadius="8" Visibility="Collapsed" AutomationProperties.Name="Extensions" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
                         <StackPanel Orientation="Horizontal" Spacing="10">
-                            <FontIcon Glyph="&#xEA86;" FontSize="15" />
+                            <FontIcon Glyph="&#xEA86;" FontSize="15" Foreground="{ThemeResource MeridianSidebarGlyph}" />
                             <TextBlock Text="Extensions" FontSize="13" />
                         </StackPanel>
                         <Button.Flyout>
@@ -899,8 +926,9 @@
                     </Button>
                     <Button x:Name="SettingsButton" Click="OnSettingsButtonClick" Height="32" Padding="8,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" CornerRadius="8" AutomationProperties.Name="Settings" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
                         <StackPanel Orientation="Horizontal" Spacing="10">
-                            <Image x:Name="TitleBarLogo" Width="20" Height="20" Stretch="Uniform" AutomationProperties.Name="Meridian" />
+                            <FontIcon Glyph="&#xE713;" FontSize="15" Foreground="{ThemeResource MeridianSidebarGlyph}" />
                             <TextBlock Text="Settings" FontSize="14" VerticalAlignment="Center" />
+                            <Image x:Name="TitleBarLogo" Width="16" Height="16" Stretch="Uniform" AutomationProperties.Name="Meridian" />
                         </StackPanel>
                     </Button>
                 </StackPanel>

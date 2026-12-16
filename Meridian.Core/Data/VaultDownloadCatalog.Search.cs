@@ -6,7 +6,7 @@ namespace Meridian.Core.Data;
 public sealed partial class VaultDownloadCatalog
 {
     /// <summary>Finds completed downloads in this profile by basename, type, organization or source host.</summary>
-    public IReadOnlyList<VaultDownloadEntry> Search(string? query, int limit = 100, int offset = 0)
+    public IReadOnlyList<VaultDownloadEntry> Search(string? query, int limit = 100, int offset = 0, VaultFileSort sort = VaultFileSort.Newest)
     {
         if (limit is < 1 or > 1000) throw new ArgumentOutOfRangeException(nameof(limit));
         if (offset < 0) throw new ArgumentOutOfRangeException(nameof(offset));
@@ -15,23 +15,24 @@ public sealed partial class VaultDownloadCatalog
         string? needle = query?.Trim();
         using var connection = OpenCatalog();
         using var command = connection.CreateCommand();
+        var order = GetFileSortClause(connection, sort);
         if (!string.IsNullOrEmpty(needle))
         {
             needle = NormalizeSearchText(needle);
             connection.CreateFunction<string, string, string, string?, string, bool>(
                 "vault_matches", MatchesVaultSearch, isDeterministic: true);
             command.Parameters.AddWithValue("$query", needle);
-            command.CommandText = """
+            command.CommandText = $"""
                 SELECT path, source_page_url, downloaded_utc_ticks, file_type, organization FROM vault_downloads
                 WHERE vault_matches(path, file_type, organization, source_page_url, $query)
-                ORDER BY downloaded_utc_ticks DESC, path ASC LIMIT $limit OFFSET $offset
+                ORDER BY {order} LIMIT $limit OFFSET $offset
                 """;
         }
         else
         {
-            command.CommandText = """
+            command.CommandText = $"""
                 SELECT path, source_page_url, downloaded_utc_ticks, file_type, organization FROM vault_downloads
-                ORDER BY downloaded_utc_ticks DESC, path ASC LIMIT $limit OFFSET $offset
+                ORDER BY {order} LIMIT $limit OFFSET $offset
                 """;
         }
 

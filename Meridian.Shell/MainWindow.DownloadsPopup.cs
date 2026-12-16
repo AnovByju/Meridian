@@ -253,7 +253,7 @@ public sealed partial class MainWindow
             try { return FormatReceivedBytes(new FileInfo(path).Length); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { }
         }
-        return status;
+        return status.Replace("Vault", "Findings", StringComparison.Ordinal);
     }
 
     private void LoadDownloadsClearState()
@@ -307,7 +307,7 @@ public sealed partial class MainWindow
         ToolTipService.SetToolTip(ClearDownloadsButton, undo
             ? "Restore the cleared entries" : "Clear this list without deleting files");
         var active = Volatile.Read(ref _activeVaultTransfers) > 0;
-        DownloadsEmptyText.Text = active ? "Downloading to Vault." : query.Length > 0 ? "No matching downloads." : "No recent downloads.";
+        DownloadsEmptyText.Text = active ? "Downloading to Findings." : query.Length > 0 ? "No matching downloads." : "No recent downloads.";
         RefreshPopupActiveDownloads();
         DownloadsEmptyText.Visibility = rows.Count == 0 && DownloadsActiveHeading.Visibility == Visibility.Collapsed
             ? Visibility.Visible : Visibility.Collapsed;

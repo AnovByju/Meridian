@@ -1,4 +1,8 @@
+using System.Numerics;
+using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Hosting;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
@@ -32,8 +36,6 @@ public sealed partial class MainWindow
             _tabOrganizationInitialized = true;
             _horizontalTabChildIndex = RootGrid.Children.IndexOf(TabStripContainer);
             SidebarTabQuickList.ItemsSource = Tabs;
-            Tabs.CollectionChanged += (_, _) => SyncSidebarTabCount();
-            SyncSidebarTabCount();
             RootGrid.SizeChanged += (_, _) => ApplyTabOrganization();
             SidebarPanel.SizeChanged += (_, _) => UpdateSidebarTabHeight();
             SidebarPanel.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => ApplyTabOrganization());
@@ -175,12 +177,76 @@ public sealed partial class MainWindow
         SidebarDockHeader.Opacity = visible ? 1 : 0;
     }
 
-    private void SyncSidebarTabCount() =>
-        SidebarTabsCaption.Text = $"{Tabs.Count} {(Tabs.Count == 1 ? "Tab" : "Tabs")}";
+    private void OnSidebarQuickRowEntered(object sender, PointerRoutedEventArgs e)
+    {
+        if (e.Pointer.PointerDeviceType.ToString() == "Mouse" && sender is FrameworkElement row)
+            SetSidebarQuickRowGlow(row, hovered: true);
+    }
+
+    private void OnSidebarQuickRowExited(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is FrameworkElement row) SetSidebarQuickRowGlow(row, hovered: false);
+    }
+
+    private void OnSidebarQuickRowUnloaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement row) SetSidebarQuickRowGlow(row, hovered: false, animate: false);
+    }
+
+    private void SetSidebarQuickRowGlow(FrameworkElement row, bool hovered, bool animate = true)
+    {
+        if (row.FindName("SidebarQuickRowGlow") is not FrameworkElement glow) return;
+        try
+        {
+            // Only the light behind the row moves. Text, favicon and hit target stay still.
+            var visual = ElementCompositionPreview.GetElementVisual(glow);
+            var opacity = hovered ? 1f : 0f;
+            if (!animate || !MotionTokens.ShouldAnimate(Store))
+            {
+                visual.StopAnimation("Opacity");
+                visual.StopAnimation("Scale");
+                visual.Opacity = opacity;
+                visual.Scale = Vector3.One;
+                return;
+            }
+
+            visual.CenterPoint = new Vector3((float)glow.ActualWidth / 2, (float)glow.ActualHeight / 2, 0);
+            var compositor = visual.Compositor;
+            var ease = MotionTokens.ChromeEase(compositor);
+            var fade = compositor.CreateScalarKeyFrameAnimation();
+            fade.Duration = MotionTokens.Fast;
+            fade.StopBehavior = AnimationStopBehavior.SetToFinalValue;
+            fade.InsertExpressionKeyFrame(0, "this.StartingValue");
+            fade.InsertKeyFrame(1, opacity, ease);
+            var grow = compositor.CreateVector3KeyFrameAnimation();
+            grow.Duration = MotionTokens.Fast;
+            grow.StopBehavior = AnimationStopBehavior.SetToFinalValue;
+            grow.InsertKeyFrame(0, hovered ? new Vector3(.975f, .91f, 1) : Vector3.One);
+            grow.InsertKeyFrame(1, hovered ? Vector3.One : new Vector3(.985f, .95f, 1), ease);
+            visual.StartAnimation("Scale", grow);
+            visual.StartAnimation("Opacity", fade);
+        }
+        catch { /* This is visual-only; native hover remains available. */ }
+    }
 
     private void OnSidebarQuickTabClick(object sender, ItemClickEventArgs e)
     {
-        if (e.ClickedItem is BrowserTab tab && Tabs.Contains(tab)) SelectTab(tab);
+        if (e.ClickedItem is not BrowserTab tab || !Tabs.Contains(tab)) return;
+        var changed = !ReferenceEquals(ActiveTab, tab);
+        SelectTab(tab);
+        if (changed && MotionTokens.ShouldAnimate(Store) &&
+            SidebarTabQuickList.ContainerFromItem(tab) is DependencyObject container &&
+            FindSidebarRowSelection(container) is { } wash)
+            MotionTokens.RevealChromeOpacity(wash, 0.55f, MotionTokens.Fast);
+    }
+
+    private static FrameworkElement? FindSidebarRowSelection(DependencyObject parent)
+    {
+        if (parent is FrameworkElement { Name: "SidebarQuickRowSelection" } found) return found;
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+            if (FindSidebarRowSelection(VisualTreeHelper.GetChild(parent, i)) is { } nested)
+                return nested;
+        return null;
     }
 
     private void UpdateSidebarTabHeight()
@@ -206,7 +272,7 @@ public sealed partial class MainWindow
             if (!wasVisible) SetSidebarOpenWithMotion(true, animate: false);
             await Task.Delay(100);
             var expectsDock = RootGrid.ActualWidth >= 1000 && UseSafariWindowButtons;
-            return SidebarTabsCaption.Text.StartsWith(Tabs.Count.ToString(), StringComparison.Ordinal) &&
+            return SidebarTabsCaption.Text == "Tabs" &&
                 ReferenceEquals(SidebarTabQuickList.ItemsSource, Tabs) &&
                 SidebarNewTabButton.IsEnabled && SidebarDownloadsButton.IsEnabled &&
                 (!expectsDock || Grid.GetRow(SidebarPanel) == 0 && WebViewHost.Margin.Left >= SidebarPanel.Width &&
