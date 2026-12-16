@@ -30,6 +30,7 @@ public sealed partial class MainWindow
         PrepareNativeAddressPaint();
         RootGrid.ActualThemeChanged += (_, _) => PrepareNativeAddressPaint();
         AddressBar.Loaded += (_, _) => ObserveOpticalPopup();
+        AddressBar.GotFocus += (_, _) => PrepareNativeAddressPaint();
         RootGrid.LayoutUpdated += (_, _) =>
         {
             var now = Environment.TickCount64;
@@ -72,10 +73,9 @@ public sealed partial class MainWindow
             panel.BorderBrush = new SolidColorBrush(ui.GetColorValue(UIColorType.Foreground));
             return;
         }
-        // Opaque tinted frost with a permanent light edge. Native acrylic
-        // can briefly draw its uninitialized backdrop as black; a delayed
-        // preview-image swap can expose the same GPU upload gap.
-        panel.Background = CreateAddressFirstPaint(dark);
+        // Synchronous translucent tint over the live backdrop. No backdrop
+        // initialization or image swap can expose a black frame during reveal.
+        panel.Background = CreateAddressFirstPaint(dark, OpticalGlassAllowed());
         panel.BorderBrush = GlassSurface.CreatePanelRim(dark);
     }
 
@@ -85,7 +85,7 @@ public sealed partial class MainWindow
         // Opened. Update the template's brush in place before it can draw.
         // Both normal dictionaries follow Appearance even when the address
         // editor itself temporarily follows the active site's color scheme.
-        var wanted = CreateAddressFirstPaint(AddressMenuTheme == ElementTheme.Dark);
+        var wanted = CreateAddressFirstPaint(AddressMenuTheme == ElementTheme.Dark, OpticalGlassAllowed());
         foreach (var key in new[] { "Default", "Light" })
         {
             if (!AddressBar.Resources.ThemeDictionaries.TryGetValue(key, out var item) ||
@@ -97,15 +97,27 @@ public sealed partial class MainWindow
         }
     }
 
-    private static LinearGradientBrush CreateAddressFirstPaint(bool dark)
+    internal static bool VerifyAddressFrostAlphaForTest() => new[] { false, true }.All(dark =>
     {
+        var translucent = CreateAddressFirstPaint(dark, translucency: true).GradientStops;
+        var fallback = CreateAddressFirstPaint(dark, translucency: false).GradientStops;
+        return translucent.Count == 3 && translucent.All(stop => stop.Color.A is >= 220 and < 255) &&
+            translucent[1].Color.A < translucent[0].Color.A &&
+            fallback.All(stop => stop.Color.A == 255);
+    });
+
+    private static LinearGradientBrush CreateAddressFirstPaint(bool dark, bool translucency)
+    {
+        byte Alpha(byte value) => translucency ? value : (byte)255;
         var brush = new LinearGradientBrush { StartPoint = new Point(0.0, 0.0), EndPoint = new Point(.69, 1) };
+        // Keep enough tint for stable text contrast even over bright or dark
+        // pages, with a lighter edge and a softer translucent center.
         brush.GradientStops.Add(new GradientStop { Offset = 0, Color = dark
-            ? Color.FromArgb(255, 49, 58, 71) : Color.FromArgb(255, 250, 252, 255) });
+            ? Color.FromArgb(Alpha(240), 55, 67, 84) : Color.FromArgb(Alpha(240), 250, 253, 255) });
         brush.GradientStops.Add(new GradientStop { Offset = .43, Color = dark
-            ? Color.FromArgb(255, 39, 47, 59) : Color.FromArgb(255, 241, 246, 252) });
+            ? Color.FromArgb(Alpha(224), 40, 54, 70) : Color.FromArgb(Alpha(224), 242, 249, 255) });
         brush.GradientStops.Add(new GradientStop { Offset = 1, Color = dark
-            ? Color.FromArgb(255, 33, 41, 52) : Color.FromArgb(255, 230, 238, 248) });
+            ? Color.FromArgb(Alpha(232), 32, 45, 60) : Color.FromArgb(Alpha(232), 229, 239, 250) });
         return brush;
     }
 

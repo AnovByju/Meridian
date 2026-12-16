@@ -36,6 +36,45 @@ public sealed partial class MainWindow
         finally { if (!wasOpen) SetSidebarOpenWithMotion(false, animate: false); }
     }
 
+    internal async Task<bool> VerifySidebarFooterFitsForTestAsync()
+    {
+        var wasOpen = IsSidebarVisible;
+        try
+        {
+            SetSidebarOpenWithMotion(true, animate: false);
+            await Task.Delay(100);
+            RootGrid.UpdateLayout();
+            var footerBottom = SidebarFooterActions.TransformToVisual(SidebarSurfaceRoot)
+                .TransformPoint(new Windows.Foundation.Point(0, SidebarFooterActions.ActualHeight)).Y;
+            return SettingsButton.Content is StackPanel panel && panel.Children.Count == 2 &&
+                ReferenceEquals(panel.Children[0], TitleBarLogo) && TitleBarLogo.ActualWidth >= 15 &&
+                panel.Children[1] is TextBlock { Text: "Settings" } &&
+                SidebarSurfaceRoot.ActualHeight - footerBottom >= 14 &&
+                SidebarFooterActions.Children.All(child => child is not Border) &&
+                FooterOpticalAlpha(0, 700) == 255 && FooterOpticalAlpha(700, 700) == 0 &&
+                FooterOpticalAlpha(655, 700) is > 0 and < 255;
+        }
+        finally { if (!wasOpen) SetSidebarOpenWithMotion(false, animate: false); }
+    }
+
+    private static byte FooterOpticalAlpha(double y, double height)
+    {
+        var fade = Math.Min(96, height * .30);
+        if (fade <= 0) return 0;
+        var t = Math.Clamp((height - y) / fade, 0, 1);
+        return (byte)Math.Round(255 * t * t * (3 - 2 * t));
+    }
+
+    private static void FadeSidebarOpticalFooter(byte[] pixels, int width, int height, double panelHeight)
+    {
+        for (var row = 0; row < height; row++)
+        {
+            var alpha = FooterOpticalAlpha((row + 0.5) * panelHeight / height, panelHeight);
+            if (alpha == 255) continue;
+            for (var col = 0; col < width; col++) pixels[(row * width + col) * 4 + 3] = alpha;
+        }
+    }
+
     private void PresentSidebarOpticalFrame(BitmapImage bitmap)
     {
         if (SidebarOpticalHost is not { } host) return;

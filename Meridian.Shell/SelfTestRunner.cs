@@ -269,6 +269,8 @@ internal static class SelfTestRunner
             var wallpaperContrast = await tab1.Engine.ExecuteScriptAsync("""
                 (() => {
                     const hadWallpaper = document.body.classList.contains('has-wallpaper');
+                    const hadLightWallpaper = document.body.classList.contains('has-light-wallpaper');
+                    document.body.classList.remove('has-light-wallpaper');
                     document.body.classList.add('has-wallpaper');
                     try {
                         const title = document.querySelector('.content h2');
@@ -288,10 +290,44 @@ internal static class SelfTestRunner
                                 return (Math.max(textL,surfaceL)+.05)/(Math.min(textL,surfaceL)+.05) >= 4.5;
                             });
                         });
-                    } finally { if (!hadWallpaper) document.body.classList.remove('has-wallpaper'); }
+                    } finally { if (!hadWallpaper) document.body.classList.remove('has-wallpaper');
+                        if (hadLightWallpaper) document.body.classList.add('has-light-wallpaper'); }
                 })()
                 """);
             Record("StartPageWallpaperTextHasLocalContrast", wallpaperContrast == "true");
+            var lightLabels = await tab1.Engine.ExecuteScriptAsync("""
+                (() => {
+                    const before = document.body.className;
+                    document.body.classList.add('has-wallpaper', 'has-light-wallpaper');
+                    try {
+                        return ['.content h2','.content .label'].every(selector => {
+                            const node = document.querySelector(selector);
+                            if (!node) return false;
+                            const style = getComputedStyle(node);
+                            const ink = style.color.match(/\d+/g)?.map(Number) ?? [];
+                            return ink.length >= 3 && ink.slice(0,3).every(c => c < 60) &&
+                                (style.backgroundColor === 'transparent' || style.backgroundColor === 'rgba(0, 0, 0, 0)');
+                        });
+                    } finally { document.body.className = before; }
+                })()
+                """);
+            Record("StartPageBrightWallpaperUsesDarkUnboxedLabels", lightLabels == "true");
+
+            static double TabContrast(Windows.UI.Color a, Windows.UI.Color b)
+            {
+                var aL = Luminance(new Microsoft.UI.Xaml.Media.SolidColorBrush(a));
+                var bL = Luminance(new Microsoft.UI.Xaml.Media.SolidColorBrush(b));
+                return (Math.Max(aL, bL) + .05) / (Math.Min(aL, bL) + .05);
+            }
+            var white = Windows.UI.Color.FromArgb(255, 255, 255, 255);
+            var pale = Windows.UI.Color.FromArgb(255, 234, 250, 244);
+            var selected = Windows.UI.Color.FromArgb(255, 174, 199, 212);
+            Record("SelectedRegularTabsHaveWhiteBackgroundContrast",
+                new[] { white, pale }.All(tone => new[] { Microsoft.UI.Xaml.ElementTheme.Light, Microsoft.UI.Xaml.ElementTheme.Dark }.All(theme =>
+                    MainWindow.CreateBrightSelectedTabPalette(selected, tone, theme, highContrast: false, brightHorizontal: true) is { } colors &&
+                    TabContrast(colors.Fill, colors.Text) >= 4.5 &&
+                    TabContrast(colors.Outline, colors.Fill) >= 3 &&
+                    TabContrast(colors.Outline, tone) >= 3)));
             var originalWikipedia = window.Store.Bookmarks.FirstOrDefault(b =>
                 b.Url == "https://www.wikipedia.org") ??
                 window.Store.AddBookmark("Wikipedia", "https://www.wikipedia.org");
@@ -388,6 +424,11 @@ internal static class SelfTestRunner
                 window.Store.GetBoolSetting("startpage_bg_enabled", false),
                 "host persisted background preset");
             Record("WallpaperToolbarDoesNotBlur", window.StartPageChromeOverlaysPage);
+            var centeredWallpaper = await tab1.Engine.ExecuteScriptAsync("""
+                (() => getComputedStyle(document.getElementById('bgLayer')).backgroundPosition
+                    .split(',').every(layer => layer.trim() === '50% 50%'))()
+                """);
+            Record("StartPageWallpaperRemainsCenteredAfterPresetChange", centeredWallpaper == "true");
 
             await NavigateAndWaitAsync(tab1, server.Url("/chrome-color"));
             await WaitUntilAsync(
@@ -518,6 +559,7 @@ internal static class SelfTestRunner
             Record("SidebarReferenceLayoutKeepsTabsAndDownloads", await window.VerifyReferenceSidebarForTestAsync());
             Record("SidebarOpeningKeepsAddressSuggestionsClosed", await window.VerifySidebarDoesNotOpenAddressSuggestionsAsync());
             Record("SidebarGlassIsContinuousWithoutFooterRule", await window.VerifyContinuousSidebarMaterialAsync());
+            Record("SidebarFooterFitsWithOneSettingsLogo", await window.VerifySidebarFooterFitsForTestAsync());
             var smartAddress = await window.VerifySmartAddressBarAsync(tab1);
             Record("SmartAddressLocalCategories", smartAddress.Categories);
             Record("SmartAddressSwitchesWithoutNavigation", smartAddress.SwitchTab);
@@ -739,8 +781,10 @@ internal static class SelfTestRunner
             var vaultDesk = await window.OpenVaultDeskForTestAsync();
             Record("VaultReferenceDeskFiltersAndNewFolderCommands", await vaultDesk.VerifyVaultReferenceDeskForTestAsync());
             Record("VaultDeskUsesFinderLayoutAndIconGrid", await VerifyFinderDeskLayoutAsync(vaultDesk));
+            Record("FindingsUsesOneToolbarAndSearch", vaultDesk.VerifyFindingsToolbarForTest());
             Record("VaultFinderGridAndListKeepFolderScope", await vaultDesk.VerifyVaultLayoutModesForTestAsync(project.Name));
             Record("FindingsSortingUsesTheCurrentFolderAndFiles", await vaultDesk.VerifyFindingsSortingForTestAsync(project.Name));
+            Record("FindingsContextTargetsFolderAndSupportsSorting", await vaultDesk.VerifyFindingsFolderContextForTestAsync(project.Name));
             if (Environment.GetEnvironmentVariable("MERIDIAN_VAULT_DESIGN_SHOT") is { Length: > 0 } vaultDesignShot)
                 Record("VaultReferenceCapturesNativeDesk", await vaultDesk.CaptureReferenceDeskForTestAsync(vaultDesignShot));
             Record("VaultNativeSidebarCanCloseAndReopen", vaultDesk.VerifyNativeVaultSidebarForTest());
@@ -1446,6 +1490,7 @@ internal static class SelfTestRunner
             Record("AddressDropdownFollowsDarkAppearance", addressGlass.Dark);
             Record("AddressDropdownGlassStaysBelowAddressField", addressGlass.Position);
             Record("AddressDropdownStaysAnchoredWhileTyping", addressGlass.RowsStable);
+            Record("AddressDropdownFrostAndOpaqueFallback", MainWindow.VerifyAddressFrostAlphaForTest());
             Record("AddressDropdownExpandsSymmetricallyWithoutOverflowing", MainWindow.AddressMenuWidth(430, 1200) == 462 &&
                 MainWindow.AddressMenuWidth(760, 1200) == 792 && MainWindow.AddressMenuWidth(420, 430) == 414 && MainWindow.AddressMenuWidth(300, 430, 160) == 304);
 

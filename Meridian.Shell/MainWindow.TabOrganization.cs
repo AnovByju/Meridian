@@ -142,7 +142,7 @@ public sealed partial class MainWindow
         Grid.SetRow(SidebarPanel, dock ? 0 : 1);
         Grid.SetRowSpan(SidebarPanel, dock ? 5 : 4);
         SidebarPanel.Margin = dock ? new Thickness(9, 7, 0, 9) : new Thickness(12, 7, 0, 12);
-        SidebarBody.Padding = dock ? new Thickness(10, 43, 10, 9) : new Thickness(10, 9, 10, 9);
+        SidebarBody.Padding = dock ? new Thickness(10, 43, 10, 17) : new Thickness(10, 9, 10, 17);
         SidebarDockBacking.Width = SidebarDockInset;
         if (dock) UpdateSidebarBackingTint(_chromePageTint);
         SidebarDockBacking.Visibility = dock ? Visibility.Visible : Visibility.Collapsed;

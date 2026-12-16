@@ -189,9 +189,11 @@ public sealed partial class MainWindow
                 : DrawOpticalRim(source, (int)sw, (int)sh, w, h,
                     pw, ph, bounds.X, bounds.Y, vw, vh, corner, dark, addressMenu));
             if (!Current()) return;
+            var isSidebarFrame = ReferenceEquals(panel, SidebarPanel);
+            if (isSidebarFrame) FadeSidebarOpticalFooter(pixels, w, h, ph);
             using var output = new InMemoryRandomAccessStream();
             var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, output);
-            encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore, (uint)w, (uint)h, 96, 96, pixels);
+            encoder.SetPixelData(BitmapPixelFormat.Bgra8, isSidebarFrame ? BitmapAlphaMode.Straight : BitmapAlphaMode.Ignore, (uint)w, (uint)h, 96, 96, pixels);
             await encoder.FlushAsync();
             output.Seek(0);
             var image = new BitmapImage();

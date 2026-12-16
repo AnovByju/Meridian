@@ -335,7 +335,7 @@ public sealed partial class MainWindow : Window
         }
         sb.Append($"body{{font-family:'Inter 18pt','Segoe UI Variable','Segoe UI',sans-serif;background:{bgColor};color:{fg};margin:0;min-height:100vh;position:relative;overflow-x:hidden;}}");
         sb.Append("button,input,select,textarea{font-family:inherit;}");
-        sb.Append($"#bgLayer{{position:fixed;inset:0;background:{bgCss};z-index:0;transition:opacity 0.4s ease;}}");
+        sb.Append($"#bgLayer{{position:fixed;inset:0;background:{bgCss};background-position:center;z-index:0;transition:opacity 0.4s ease;}}");
         sb.Append($"#scrim{{position:fixed;inset:0;background:{scrim};opacity:{(bgEnabled ? 1 : 0)};z-index:1;pointer-events:none;transition:opacity 0.3s ease;}}");
         AppendStartPageWallpaperContrastCss(sb, isDark);
         sb.Append(".content{position:relative;z-index:2;margin-left:12%;max-width:1000px;padding:132px 48px 96px 0;box-sizing:border-box;}");
@@ -414,7 +414,10 @@ public sealed partial class MainWindow : Window
         sb.Append(".bg-thumb.active{border-color:#0a84ff;}");
         sb.Append("@media (hover:hover) and (pointer:fine) and (forced-colors:none){");
         sb.Append("body button[data-pointer-spot]:enabled:hover:not(:active), #editBtn[data-pointer-spot]:enabled:hover:not(:active), .favorite-context-menu button[data-pointer-spot]:enabled:hover:not(:active), .move-actions button[data-pointer-spot]:enabled:hover:not(:active){background-image:radial-gradient(circle 33px at var(--spot-x) var(--spot-y),rgba(255,255,255,.07),rgba(255,255,255,.028) 50%,transparent);}}");
-        sb.Append(bgEnabled ? "</style></head><body class='has-wallpaper'>" : "</style></head><body>");
+        var pageClasses = (isDark ? "start-dark" : "start-light") +
+            (bgEnabled ? " has-wallpaper" : "") +
+            (bgEnabled && IsLightBuiltInWallpaper(activeBgId) ? " has-light-wallpaper" : "");
+        sb.Append($"</style></head><body class='{pageClasses}'>");
         sb.Append("<div id='bgLayer'></div><div id='scrim'></div><div class='content'>");
         sb.Append($"<div class='meridian-mark' aria-label='Meridian'><img src='{logoUri}' alt='' /></div>");
 
@@ -525,7 +528,8 @@ public sealed partial class MainWindow : Window
         foreach (var id in new[] { "tahoe-dunes", "coastal-mist", "alpine-glow", "nordic-slate", "forest-canopy", "aurora-arc" })
         {
             var cls = bgEnabled && activeBgId == id ? "bg-thumb active" : "bg-thumb";
-            sb.Append($"<div class='{cls}' data-bg-id='{id}' role='button' tabindex='0' aria-label='Use {id.Replace("-", " ")} background' style=\"background:{GetBuiltInWallpaperCss(id)}\"></div>");
+            var light = IsLightBuiltInWallpaper(id) ? " data-light-wallpaper='true'" : "";
+            sb.Append($"<div class='{cls}' data-bg-id='{id}'{light} role='button' tabindex='0' aria-label='Use {id.Replace("-", " ")} background' style=\"background:{GetBuiltInWallpaperCss(id)}\"></div>");
         }
         foreach (var c in customBgs)
         {
@@ -563,6 +567,14 @@ public sealed partial class MainWindow : Window
             .has-wallpaper .content .recently-closed-pill:hover,.has-wallpaper .content .recently-closed-pill:focus-visible,
             .has-wallpaper .content .favorite-link:hover .label,.has-wallpaper .content .favorite-link:focus-visible .label{
                 background:var(--wallpaper-text-hover);
+            }
+            @media(forced-colors:none){
+                .start-light:not(.has-wallpaper) .content h2,.start-light:not(.has-wallpaper) .content .label,
+                .has-wallpaper.has-light-wallpaper .content h2,.has-wallpaper.has-light-wallpaper .content .label,
+                .has-wallpaper.has-light-wallpaper .content .favorite-link:hover .label,
+                .has-wallpaper.has-light-wallpaper .content .favorite-link:focus-visible .label{
+                    color:#161a23;background:transparent;box-shadow:none;
+                }
             }
             @media(prefers-reduced-transparency:reduce), (prefers-contrast:more){
                 .has-wallpaper .content{--wallpaper-text-surface:var(--wallpaper-text-solid);--wallpaper-text-hover:var(--wallpaper-text-solid);}
@@ -945,6 +957,45 @@ public sealed partial class MainWindow : Window
             applySections();
             post({ type: "reorderSection", id, index });
           };
+          let wallpaperContrastRevision = 0;
+          const applyWallpaperContrast = (thumb, customSource) => {
+            const revision = ++wallpaperContrastRevision;
+            document.body.classList.toggle("has-light-wallpaper",
+              state.backgroundEnabled && thumb?.dataset.lightWallpaper === "true");
+            if (!state.backgroundEnabled || thumb?.dataset.lightWallpaper === "true" || !customSource) return;
+            const local = customSource.startsWith("https://meridian.backgrounds/");
+            if (!local && !/^data:image\/[a-z0-9.+-]+;base64,/i.test(customSource)) return;
+            const image = new Image();
+            if (local) image.crossOrigin = "anonymous";
+            image.onload = () => {
+              if (revision !== wallpaperContrastRevision) return;
+              try {
+                // Examine only a small, in-memory color sample of the already selected wallpaper.
+                // Dark patches, sharp contrast, translucent pixels, or sampling errors keep the backing.
+                const canvas = document.createElement("canvas");
+                canvas.width = canvas.height = 72;
+                const ctx = canvas.getContext("2d", { willReadFrequently: true });
+                if (!ctx) return;
+                ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+                const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+                document.body.classList.toggle("has-light-wallpaper", isUniformLightWallpaper(pixels));
+              } catch { /* A failed read leaves the contrast backing in place. */ }
+            };
+            image.src = customSource;
+          };
+          const isUniformLightWallpaper = pixels => {
+            let darkest = 255, brightest = 0;
+            if (!pixels.length) return false;
+            for (let i = 0; i < pixels.length; i += 4) {
+              if (pixels[i + 3] < 250) return false;
+              const light = pixels[i] * .2126 + pixels[i + 1] * .7152 + pixels[i + 2] * .0722;
+              if (light < 196) return false;
+              darkest = Math.min(darkest, light);
+              brightest = Math.max(brightest, light);
+              if (brightest - darkest > 44) return false;
+            }
+            return true;
+          };
           const applyBackground = () => {
             document.body.classList.toggle("has-wallpaper", state.backgroundEnabled);
             backgroundToggle.checked = state.backgroundEnabled;
@@ -956,11 +1007,13 @@ public sealed partial class MainWindow : Window
               )
             );
             if (!state.backgroundEnabled) {
+              applyWallpaperContrast(null, null);
               bgLayer.style.background = getComputedStyle(document.body).backgroundColor;
               bgLayer.style.backgroundImage = "";
               return;
             }
             if (state.backgroundId === "custom" && state.customBackground) {
+              applyWallpaperContrast(null, state.customBackground);
               bgLayer.style.background = getComputedStyle(document.body).backgroundColor;
               bgLayer.style.backgroundImage = `url("${state.customBackground}")`;
               bgLayer.style.backgroundSize = "cover";
@@ -970,11 +1023,13 @@ public sealed partial class MainWindow : Window
             const thumb = document.querySelector(
               `.bg-thumb[data-bg-id="${state.backgroundId}"]`
             );
+            applyWallpaperContrast(thumb, thumb?.dataset.bgFull);
             if (thumb) {
               const fullImage = thumb.dataset.bgFull;
               bgLayer.style.background = fullImage
                 ? `url("${fullImage}") center / cover no-repeat fixed`
                 : thumb.style.background;
+              bgLayer.style.backgroundPosition = "center";
             }
           };
           const selectBackground = id => {
@@ -1094,6 +1149,8 @@ public sealed partial class MainWindow : Window
         </script>
         """;
 
+    private static bool IsLightBuiltInWallpaper(string id) =>
+        id is "tahoe-dunes" or "coastal-mist" or "alpine-glow";
     private static string GetBuiltInWallpaperCss(string id) => id switch
     {
         "tahoe-dunes" => "radial-gradient(circle at 18% 25%, #ffd6e0 0%, transparent 45%), radial-gradient(circle at 82% 20%, #fbcfe8 0%, transparent 42%), linear-gradient(155deg, #fde2e4 0%, #e2d1f9 55%, #c5b4e3 100%)",
@@ -1114,7 +1171,7 @@ public sealed partial class MainWindow : Window
             actualTheme == ElementTheme.Dark ? Color.FromArgb(255, 116, 126, 141) : Color.FromArgb(255, 200, 207, 216));
         foreach (var tab in Tabs)
         {
-            tab.SetTheme(actualTheme, highContrast: _isHighContrast);
+            tab.SetTheme(actualTheme, highContrast: _isHighContrast, brightHorizontal: !_appliedVerticalTabs);
             ApplyWebColorScheme(tab.Engine, theme);
         }
 
@@ -2002,7 +2059,7 @@ public sealed partial class MainWindow : Window
     {
         var theme = _appliedVerticalTabs ? AddressMenuTheme :
             _chromeTheme == ElementTheme.Default ? CurrentTheme : _chromeTheme;
-        tab.SetTheme(theme, _appliedVerticalTabs ? null : _chromePageTint, _isHighContrast);
+        tab.SetTheme(theme, _appliedVerticalTabs ? null : _chromePageTint, _isHighContrast, brightHorizontal: !_appliedVerticalTabs);
     }
 
     private static ElementTheme PickChromeTheme(Color color) =>
@@ -2058,6 +2115,21 @@ public sealed partial class MainWindow : Window
                 ? Math.Min(0.98, (luminance + 0.05) * 1.20 - 0.05)
                 : Math.Max(0.56, (luminance + 0.05) / 1.20 - 0.05);
         return (AdjustChromeLuminance(surface, active), surface);
+    }
+
+    internal static (Color Fill, Color Text, Color Outline)? CreateBrightSelectedTabPalette(
+        Color selected, Color? pageColor, ElementTheme theme, bool highContrast, bool brightHorizontal)
+    {
+        if (highContrast || !brightHorizontal ||
+            (pageColor is { } tint ? ChromeLuminance(tint) < 0.70 : theme != ElementTheme.Light))
+            return null;
+
+        // Keep a little of the sampled hue, but do not let white show through
+        // the selected fill. The outline carries the selection on pale chrome.
+        static byte SoftTint(byte current, byte blue) => (byte)((current * 3 + blue * 2 + 2) / 5);
+        var fill = Color.FromArgb(255, SoftTint(selected.R, 212), SoftTint(selected.G, 227), SoftTint(selected.B, 240));
+        if (ChromeLuminance(fill) < 0.55) fill = AdjustChromeLuminance(fill, 0.55);
+        return (fill, Color.FromArgb(255, 18, 34, 52), Color.FromArgb(255, 56, 81, 107));
     }
 
     internal static Color PrepareAmbientChromeBand(byte[] row)
@@ -3027,6 +3099,7 @@ internal sealed partial class BrowserTab : INotifyPropertyChanged
                 _isSelected = value;
                 Changed(nameof(IsSelected));
                 Changed(nameof(SelectedVisibility));
+                Changed(nameof(TabStripTextBrush));
             }
         }
     }
@@ -3072,6 +3145,13 @@ internal sealed partial class BrowserTab : INotifyPropertyChanged
     public Brush SelectedOutlineBrush { get; private set; } = new SolidColorBrush(Color.FromArgb(255, 111, 117, 126));
     public Brush UnselectedBrush => _unselectedBrush;
     public Brush TextBrush => _textBrush;
+    private Brush? _brightTabStripFill;
+    private Brush? _brightTabStripText;
+    private Brush? _brightTabStripOutline;
+    public Brush TabStripSelectedBrush => _brightTabStripFill ?? SelectedBrush;
+    public double TabStripSelectedOpacity => _brightTabStripFill is null ? 0.84 : 1;
+    public Brush TabStripSelectedOutlineBrush => _brightTabStripOutline ?? SelectedOutlineBrush;
+    public Brush TabStripTextBrush => IsSelected ? _brightTabStripText ?? TextBrush : TextBrush;
     public Visibility AudioVisibility => (IsAudioPlaying || IsMuted) && !IsPinned ? Visibility.Visible : Visibility.Collapsed;
 
     public string Title
@@ -3117,7 +3197,8 @@ internal sealed partial class BrowserTab : INotifyPropertyChanged
 
     public BrowserTab(IBrowserTabEngine engine) => Engine = engine;
 
-    internal void SetTheme(ElementTheme theme, Color? pageColor = null, bool highContrast = false)
+    internal void SetTheme(ElementTheme theme, Color? pageColor = null, bool highContrast = false,
+        bool brightHorizontal = false)
     {
         var dark = theme == ElementTheme.Dark;
         var selected = dark
@@ -3136,10 +3217,18 @@ internal sealed partial class BrowserTab : INotifyPropertyChanged
         SelectedOutlineBrush = new SolidColorBrush(highContrast
             ? new Windows.UI.ViewManagement.UISettings().GetColorValue(Windows.UI.ViewManagement.UIColorType.Foreground)
             : dark ? Color.FromArgb(255, 145, 155, 170) : Color.FromArgb(255, 111, 117, 126));
+        var bright = MainWindow.CreateBrightSelectedTabPalette(selected, pageColor, theme, highContrast, brightHorizontal);
+        _brightTabStripFill = bright is { } palette ? new SolidColorBrush(palette.Fill) : null;
+        _brightTabStripText = bright is { } contrast ? new SolidColorBrush(contrast.Text) : null;
+        _brightTabStripOutline = bright is { } edge ? new SolidColorBrush(edge.Outline) : null;
         Changed(nameof(SelectedOutlineBrush));
         Changed(nameof(SelectedBrush));
         Changed(nameof(UnselectedBrush));
         Changed(nameof(TextBrush));
+        Changed(nameof(TabStripSelectedBrush));
+        Changed(nameof(TabStripSelectedOpacity));
+        Changed(nameof(TabStripSelectedOutlineBrush));
+        Changed(nameof(TabStripTextBrush));
     }
 
     public void UpdateFromState(TabState state)

@@ -21,10 +21,24 @@ public sealed partial class VaultDeskView
         if (_isOpen && result.Message is { } message) Status.Text = message;
     }
 
-    private async void OnDeleteProjectClick(object sender, RoutedEventArgs e)
+    private async void OnDeleteProjectClick(object sender, RoutedEventArgs e) =>
+        await DeleteNamedFolderAsync(_projects.FirstOrDefault(card => card.Name == _project), DeleteProjectRequested);
+
+    private async void OnDeleteFolderContextClick(object sender, RoutedEventArgs e)
     {
-        var project = _projects.FirstOrDefault(card => card.Name == _project);
-        if (project?.ProjectId is not { } id || DeleteProjectRequested is not { } remove) return;
+        if (sender is MenuFlyoutItem { Tag: VaultDeskProjectCard target })
+            await DeleteNamedFolderAsync(target, DeleteProjectRequested);
+    }
+
+    private bool IsNamedDeletableFolder(VaultDeskProjectCard? target) =>
+        target?.ProjectId is { } id &&
+        !target.Name.Equals("Unsorted", StringComparison.OrdinalIgnoreCase) &&
+        _projects.Any(p => p.ProjectId == id);
+
+    private async Task<bool> DeleteNamedFolderAsync(VaultDeskProjectCard? project, Func<string, Task<VaultActionResult>>? remove)
+    {
+        if (!_isOpen || _draggingFile || !IsNamedDeletableFolder(project) ||
+            project?.ProjectId is not { } id || remove is null) return false;
         var result = await remove(id);
         if (result.Succeeded && _isOpen)
         {
@@ -32,6 +46,7 @@ public sealed partial class VaultDeskView
             await RefreshAsync();
         }
         if (_isOpen && result.Message is { } message) Status.Text = message;
+        return true;
     }
 
     private async void OnPasteImageClick(object sender, RoutedEventArgs e)

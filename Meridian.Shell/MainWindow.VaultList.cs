@@ -45,6 +45,7 @@ public sealed partial class MainWindow
                 if (_vaultDesk.Content is Grid deskSurface)
                     deskSurface.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
                 _vaultDesk.CloseRequested += () => CloseVaultList(focusSource: true);
+                _vaultDesk.SearchRequested += () => VaultToolbarSearchBox.Focus(FocusState.Keyboard);
                 _vaultDesk.ListRequested += () => _ = ShowVaultListAsync();
                 _vaultDesk.SourceRequested += uri => _ = OpenVaultSourceAsync(uri);
                 _vaultDesk.FileDragStarted += ExposePageForVaultFileDrag;
@@ -154,6 +155,7 @@ public sealed partial class MainWindow
     {
         var changed = !ReferenceEquals(VaultHost.Child, view);
         if (changed) VaultHost.Child = view;
+        VaultWindowHeaderRow.Height = new GridLength(view is VaultDeskView ? 0 : 31);
         _vaultShown = true;
         AddressBar.IsSuggestionListOpen = false;
         AddressBrowsingContent.Visibility = Visibility.Collapsed;
@@ -250,7 +252,8 @@ public sealed partial class MainWindow
                 VaultWindowFrame.ActualWidth < VaultOutsideSurface.ActualWidth &&
                 VaultWindowFrame.ActualHeight < VaultOutsideSurface.ActualHeight &&
                 VaultOutsideSurface.IsHitTestVisible;
-            if (!Invoke(CloseVaultPanelButton)) return false;
+            if (_vaultDesk?.FindName("DeskCloseButton") is not Button deskClose ||
+                VaultWindowHeaderRow.Height.Value != 0 || !Invoke(deskClose)) return false;
             for (var i = 0; i < 30 && IsVaultListOpen; i++) await Task.Delay(25);
             if (IsVaultListOpen || VaultOutsideSurface.IsHitTestVisible) return false;
             await ShowVaultListAsync(focusSearch: false, useDesk: true, showFolders: true);

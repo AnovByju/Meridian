@@ -5,6 +5,20 @@
     xmlns:local="using:Meridian.Shell">
     <UserControl.Resources>
         <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Default">
+                    <SolidColorBrush x:Key="FindingsCloseFill" Color="#FFFF605B" />
+                    <SolidColorBrush x:Key="FindingsCloseInk" Color="#FF47120F" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="FindingsCloseFill" Color="#FFEB4846" />
+                    <SolidColorBrush x:Key="FindingsCloseInk" Color="#FF310A09" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="HighContrast">
+                    <SolidColorBrush x:Key="FindingsCloseFill" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="FindingsCloseInk" Color="{ThemeResource SystemColorWindowColor}" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="ms-appx:///VaultGlassResources.xaml" />
             </ResourceDictionary.MergedDictionaries>
@@ -25,17 +39,37 @@
         <Grid.ColumnDefinitions><ColumnDefinition x:Name="RailColumn" Width="156" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
         <Border Grid.Column="1" Grid.RowSpan="4" CornerRadius="12" Background="{ThemeResource VaultFrostInset}"
                 BorderBrush="{ThemeResource VaultGlassPanelLine}" BorderThickness="1" IsHitTestVisible="False"/>
-        <Grid x:Name="FinderToolbar" Grid.Column="1" ColumnSpacing="8" Margin="0,0,0,0" Padding="14,5" MinHeight="44" Background="{ThemeResource VaultFrostHeader}" BorderBrush="{ThemeResource VaultGlassPanelLine}" BorderThickness="0,0,0,1" CornerRadius="12,12,0,0">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-            <StackPanel Spacing="3" VerticalAlignment="Center">
-
-                <TextBlock x:Name="Section" Text="Findings" FontSize="15" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level1"
-                           TextTrimming="CharacterEllipsis" />
+        <Grid x:Name="FinderToolbar" Grid.ColumnSpan="2" ColumnSpacing="8" Padding="8,4" MinHeight="42"
+              Background="{ThemeResource VaultFrostHeader}" BorderBrush="{ThemeResource VaultGlassPanelLine}"
+              BorderThickness="0,0,0,1" CornerRadius="10,10,0,0">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+            <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                <Button x:Name="DeskCloseButton" Click="OnDoneClick" Width="26" Height="28" Padding="0"
+                        BorderThickness="0" Background="Transparent" CornerRadius="7"
+                        AutomationProperties.Name="Close Findings" ToolTipService.ToolTip="Close Findings">
+                    <Grid Width="15" Height="15">
+                        <Ellipse Fill="{ThemeResource FindingsCloseFill}" />
+                        <FontIcon Glyph="&#xE711;" FontSize="7" Foreground="{ThemeResource FindingsCloseInk}" />
+                    </Grid>
+                </Button>
+                <Grid>
+                    <Button x:Name="CloseRailButton" Click="OnRailToggleClick" Width="28" Padding="0"
+                            Style="{StaticResource VaultToolbarButton}" AutomationProperties.Name="Hide Findings sidebar"
+                            ToolTipService.ToolTip="Hide sidebar"><FontIcon Glyph="&#xE8A0;" FontSize="13" /></Button>
+                    <Button x:Name="OpenRailButton" Click="OnRailToggleClick" Width="28" Padding="0" Visibility="Collapsed"
+                            Style="{StaticResource VaultToolbarButton}" AutomationProperties.Name="Show Findings sidebar"
+                            ToolTipService.ToolTip="Show sidebar"><FontIcon Glyph="&#xE8A0;" FontSize="13" /></Button>
+                </Grid>
+                <Button x:Name="ProjectsButton" Click="OnProjectsClick" Width="28" Padding="0" IsEnabled="False"
+                        Style="{StaticResource VaultToolbarButton}" AutomationProperties.Name="Back to folders"
+                        ToolTipService.ToolTip="Back to folders"><FontIcon Glyph="&#xE72B;" FontSize="13" /></Button>
             </StackPanel>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+            <TextBlock x:Name="Section" Grid.Column="1" Text="Findings" FontSize="15" FontWeight="SemiBold"
+                       VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level1" TextTrimming="CharacterEllipsis" />
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
                 <TextBlock Text="Sort" FontSize="11" VerticalAlignment="Center"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                <ComboBox x:Name="FindingsDeskSort" MinWidth="105" MaxWidth="138" MinHeight="28" FontSize="11"
+                <ComboBox x:Name="FindingsDeskSort" MinWidth="96" MaxWidth="124" MinHeight="28" FontSize="11"
                           VerticalAlignment="Center" AutomationProperties.Name="Sort Findings">
                     <ComboBox.Resources>
                         <ResourceDictionary>
@@ -86,25 +120,17 @@
                     </MenuFlyout>
                 </Button.Flyout>
             </Button>
+                <Button x:Name="DeskSearchButton" Click="OnDeskSearchClick" Width="28" Padding="0"
+                        Style="{StaticResource VaultToolbarButton}" VerticalAlignment="Center"
+                        AutomationProperties.Name="Search Findings" ToolTipService.ToolTip="Search Findings">
+                    <FontIcon Glyph="&#xE721;" FontSize="13" />
+                </Button>
             </StackPanel>
         </Grid>
-        <Grid x:Name="VaultRail" Grid.Row="0" Grid.RowSpan="4" Padding="7,5,7,7" RowSpacing="3" CornerRadius="12"
+        <Grid x:Name="VaultRail" Grid.Row="1" Grid.RowSpan="3" Padding="7,5,7,7" RowSpacing="3" CornerRadius="12"
               Background="{ThemeResource VaultFrostRail}" BorderBrush="{ThemeResource VaultGlassPanelLine}" BorderThickness="1">
-            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-            <Grid ColumnSpacing="5">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                <TextBlock Text="Findings" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Padding="8,0" VerticalAlignment="Center" FontSize="12" />
-                <Button x:Name="CloseRailButton" Grid.Column="1" Click="OnRailToggleClick" Width="30" Padding="0"
-                        Style="{StaticResource VaultToolbarButton}" AutomationProperties.Name="Hide Findings sidebar">
-                    <FontIcon Glyph="&#xE8A0;" FontSize="13" />
-                </Button>
-            </Grid>
-            <Button x:Name="ProjectsButton" Grid.Row="1" Click="OnProjectsClick" Style="{StaticResource VaultToolbarButton}"
-                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" AutomationProperties.Name="Back to folders">
-                <StackPanel Orientation="Horizontal" Spacing="7"><FontIcon Glyph="&#xE72B;" FontSize="12" /><TextBlock Text="All Folders" /></StackPanel>
-            </Button>
-
-                        <StackPanel Grid.Row="2" Spacing="1">
+            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+            <StackPanel Spacing="1">
                 <ListView x:Name="TypeRail" SelectionMode="Single" SelectedIndex="0" IsItemClickEnabled="True"
                           ItemClick="OnTypeClick" AutomationProperties.Name="Findings file types" Background="Transparent" ScrollViewer.VerticalScrollBarVisibility="Hidden">
                     <ListView.Resources>
@@ -155,12 +181,23 @@
                     </ListViewItem>
                 </ListView>
             </StackPanel>
-            <ListView x:Name="FolderSidebar" Grid.Row="3" SelectionMode="Single" IsItemClickEnabled="True" ItemClick="OnProjectClick"
+            <ListView x:Name="FolderSidebar" Grid.Row="1" SelectionMode="Single" IsItemClickEnabled="True" ItemClick="OnProjectClick"
                       AutomationProperties.Name="Findings folders" Background="Transparent"
                       ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                 <ListView.ItemTemplate>
                     <DataTemplate>
                         <Grid ColumnSpacing="7" ToolTipService.ToolTip="{Binding Name}">
+                            <Grid.ContextFlyout>
+                                <MenuFlyout MenuFlyoutPresenterStyle="{StaticResource MeridianContextMenuPresenterStyle}"
+                                            Opening="OnFolderContextOpening">
+                                    <MenuFlyoutItem Text="Open Folder" Click="OnOpenFolderContextClick" />
+                                    <MenuFlyoutItem Text="Delete Folder..." Click="OnDeleteFolderContextClick">
+                                        <MenuFlyoutItem.Icon><SymbolIcon Symbol="Delete" /></MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutSeparator />
+                                    <MenuFlyoutSubItem Text="Sort" />
+                                </MenuFlyout>
+                            </Grid.ContextFlyout>
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                             <Path Data="M1,4 H6 L8,6 H14 V13 H1 Z" Width="15" Height="13" Stretch="Uniform" VerticalAlignment="Center" Stroke="{ThemeResource VaultFinderSidebarIcon}" StrokeThickness="1.25" StrokeLineJoin="Round" />
                             <TextBlock Text="{Binding Name}" Grid.Column="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
@@ -169,11 +206,7 @@
                 </ListView.ItemTemplate>
             </ListView>
         </Grid>
-        <Button x:Name="OpenRailButton" Grid.Row="0" Click="OnRailToggleClick"
-                Width="32" Padding="0" VerticalAlignment="Top" Visibility="Collapsed"
-                Style="{StaticResource VaultToolbarButton}" AutomationProperties.Name="Show Findings sidebar">
-            <FontIcon Glyph="&#xE8A0;" FontSize="13" />
-        </Button>
+
         <Grid Grid.Row="1" Grid.Column="1" Margin="15,6,15,3" MinHeight="0">
             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
             <TextBlock x:Name="Status" TextWrapping="Wrap" FontSize="12" VerticalAlignment="Center"
@@ -186,6 +219,8 @@
                     <MenuFlyoutItem x:Name="DeskNewFolderContextItem" Text="New Folder" Click="OnNewFolderClick">
                         <MenuFlyoutItem.Icon><SymbolIcon Symbol="Add" /></MenuFlyoutItem.Icon>
                     </MenuFlyoutItem>
+                    <MenuFlyoutSeparator />
+                    <MenuFlyoutSubItem Text="Sort" />
                 </MenuFlyout>
             </Grid.Resources>
             <GridView x:Name="ProjectGrid" SelectionMode="None" IsItemClickEnabled="True" ItemClick="OnProjectClick"
@@ -205,6 +240,11 @@
                                 <MenuFlyout MenuFlyoutPresenterStyle="{StaticResource MeridianContextMenuPresenterStyle}"
                                             Opening="OnFolderContextOpening">
                                     <MenuFlyoutItem Text="Open Folder" Click="OnOpenFolderContextClick" />
+                                    <MenuFlyoutItem Text="Delete Folder..." Click="OnDeleteFolderContextClick">
+                                        <MenuFlyoutItem.Icon><SymbolIcon Symbol="Delete" /></MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutSeparator />
+                                    <MenuFlyoutSubItem Text="Sort" />
                                 </MenuFlyout>
                             </Grid.ContextFlyout>
                             <Grid.RowDefinitions><RowDefinition Height="66" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
@@ -248,6 +288,11 @@
                                 <MenuFlyout MenuFlyoutPresenterStyle="{StaticResource MeridianContextMenuPresenterStyle}"
                                             Opening="OnFolderContextOpening">
                                     <MenuFlyoutItem Text="Open Folder" Click="OnOpenFolderContextClick" />
+                                    <MenuFlyoutItem Text="Delete Folder..." Click="OnDeleteFolderContextClick">
+                                        <MenuFlyoutItem.Icon><SymbolIcon Symbol="Delete" /></MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutSeparator />
+                                    <MenuFlyoutSubItem Text="Sort" />
                                 </MenuFlyout>
                             </Grid.ContextFlyout>
                             <Grid.ColumnDefinitions><ColumnDefinition Width="19"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>

@@ -22,17 +22,26 @@ public sealed partial class VaultDeskView : UserControl
     private bool? _sortShowsProjects;
     private bool _settingSortControl;
 
-    internal static ComboBoxItem SortChoice(VaultFileSort order) => new()
+    internal static ComboBoxItem SortChoice(VaultFileSort order) => new() { Tag = order, Content = SortLabel(order) };
+
+    private static string SortLabel(VaultFileSort order) => order switch
     {
-        Tag = order,
-        Content = order switch
-        {
-            VaultFileSort.NameAscending => "Name A–Z",
-            VaultFileSort.NameDescending => "Name Z–A",
-            VaultFileSort.Oldest => "Date: oldest",
-            _ => "Date: newest"
-        }
+        VaultFileSort.NameAscending => "Name A–Z",
+        VaultFileSort.NameDescending => "Name Z–A",
+        VaultFileSort.Oldest => "Date: oldest",
+        _ => "Date: newest"
     };
+
+    private static IEnumerable<VaultFileSort> AllowedSortChoices(bool showingProjects)
+    {
+        yield return VaultFileSort.NameAscending;
+        yield return VaultFileSort.NameDescending;
+        if (!showingProjects)
+        {
+            yield return VaultFileSort.Newest;
+            yield return VaultFileSort.Oldest;
+        }
+    }
     private readonly VaultDeskMediaPreview _media = new();
     private VaultDownloadCatalog? _catalog;
     private CancellationTokenSource? _pending;
@@ -57,6 +66,7 @@ public sealed partial class VaultDeskView : UserControl
     }
 
     internal event Action? CloseRequested;
+    internal event Action? SearchRequested;
     internal event Action? ListRequested;
     internal event Func<Task<VaultProject?>>? NewFolderRequested;
     internal event Action<FrameworkElement>? RecentRequested;
@@ -89,7 +99,7 @@ public sealed partial class VaultDeskView : UserControl
         var open = VaultRail.Visibility != Visibility.Visible;
         VaultRail.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
         OpenRailButton.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
-        RailColumn.Width = new GridLength(open ? 156 : 32);
+        RailColumn.Width = new GridLength(open ? 156 : 0);
         var target = open ? CloseRailButton : OpenRailButton;
         target.Focus(FocusState.Programmatic);
         if (open && MotionAllowed?.Invoke() == true)
@@ -141,6 +151,18 @@ public sealed partial class VaultDeskView : UserControl
     }
 
     private void OnDoneClick(object sender, RoutedEventArgs e) => CloseRequested?.Invoke();
+
+    private void OnDeskSearchClick(object sender, RoutedEventArgs e)
+    {
+        if (_isOpen) SearchRequested?.Invoke();
+    }
+
+    internal bool VerifyFindingsToolbarForTest() =>
+        Grid.GetColumnSpan(FinderToolbar) == 2 && Grid.GetRow(FinderToolbar) == 0 &&
+        Grid.GetRow(VaultRail) == 1 && FinderToolbar.MinHeight is >= 28 and <= 62 &&
+        DeskCloseButton.IsEnabled && DeskSearchButton.IsEnabled;
+
+    internal void RequestFindingsSearchForTest() => OnDeskSearchClick(DeskSearchButton, new RoutedEventArgs());
     private void OnListClick(object sender, RoutedEventArgs e) => ListRequested?.Invoke();
     private void OnGridModeClick(object sender, RoutedEventArgs e) => SetDeskLayout(useList: false);
     private void OnListModeClick(object sender, RoutedEventArgs e) => SetDeskLayout(useList: true);
@@ -182,13 +204,8 @@ public sealed partial class VaultDeskView : UserControl
             if (_sortShowsProjects != showingProjects)
             {
                 FindingsDeskSort.Items.Clear();
-                FindingsDeskSort.Items.Add(SortChoice(VaultFileSort.NameAscending));
-                FindingsDeskSort.Items.Add(SortChoice(VaultFileSort.NameDescending));
-                if (!showingProjects)
-                {
-                    FindingsDeskSort.Items.Add(SortChoice(VaultFileSort.Newest));
-                    FindingsDeskSort.Items.Add(SortChoice(VaultFileSort.Oldest));
-                }
+                foreach (var order in AllowedSortChoices(showingProjects))
+                    FindingsDeskSort.Items.Add(SortChoice(order));
                 _sortShowsProjects = showingProjects;
             }
 
@@ -201,21 +218,40 @@ public sealed partial class VaultDeskView : UserControl
     private void OnDeskSortChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_settingSortControl || FindingsDeskSort.SelectedItem is not ComboBoxItem { Tag: VaultFileSort sort }) return;
-        if (_draggingFile || _presentedProjects != (_project is null))
-        {
-            SetSortChoices(_presentedProjects);
-            return;
-        }
-
-        _sortLoad = ChangeDeskSortAsync(sort);
+        _sortLoad = ChangeDeskSortAsync(sort, _presentedProjects);
     }
 
     private Task _sortLoad = Task.CompletedTask;
-    private Task ChangeDeskSortAsync(VaultFileSort sort)
+    private Task ChangeDeskSortAsync(VaultFileSort sort, bool forProjects)
     {
-        if (_presentedProjects) _projectSort = sort;
+        if (!_isOpen || _draggingFile || forProjects != _presentedProjects ||
+            forProjects != (_project is null) || !AllowedSortChoices(forProjects).Contains(sort))
+        {
+            SetSortChoices(_presentedProjects);
+            return Task.CompletedTask;
+        }
+        var old = forProjects ? _projectSort : _fileSort;
+        if (old == sort) return Task.CompletedTask;
+        if (forProjects) _projectSort = sort;
         else _fileSort = sort;
+        SetSortChoices(forProjects);
         return LoadAsync(append: false, motion: 2);
+    }
+
+    private void PopulateContextSort(MenuFlyout menu)
+    {
+        if (menu.Items.OfType<MenuFlyoutSubItem>().SingleOrDefault() is not { } sortMenu) return;
+        sortMenu.Items.Clear();
+        var forProjects = _presentedProjects;
+        foreach (var order in AllowedSortChoices(forProjects))
+        {
+            var choice = new ToggleMenuFlyoutItem
+            {
+                Text = SortLabel(order), Tag = order, IsChecked = order == (forProjects ? _projectSort : _fileSort)
+            };
+            choice.Click += (_, _) => _sortLoad = ChangeDeskSortAsync(order, forProjects);
+            sortMenu.Items.Add(choice);
+        }
     }
 
     private void OnRecentMenuClick(object sender, RoutedEventArgs e) =>
@@ -230,10 +266,11 @@ public sealed partial class VaultDeskView : UserControl
 
     private void OnDeskBackgroundRightTapped(object sender, Microsoft.UI.Xaml.Input.RightTappedRoutedEventArgs e)
     {
-        if (e.Handled || !_isOpen || _draggingFile || NewFolderRequested is null ||
+        if (e.Handled || !_isOpen || _draggingFile ||
             !IsDeskBackground(e.OriginalSource as DependencyObject) ||
             DeskCardPanel.Resources["DeskBackgroundMenu"] is not MenuFlyout menu) return;
 
+        PopulateContextSort(menu);
         e.Handled = true;
         menu.ShowAt(DeskCardPanel, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions { Position = e.GetPosition(DeskCardPanel) });
     }
@@ -300,16 +337,27 @@ public sealed partial class VaultDeskView : UserControl
 
     private void OnFolderContextOpening(object sender, object e)
     {
-        if (sender is not MenuFlyout menu || menu.Items.FirstOrDefault() is not MenuFlyoutItem open) return;
-        var project = (menu.Target as FrameworkElement)?.DataContext as VaultDeskProjectCard;
-        open.Tag = project;
-        open.IsEnabled = _isOpen && !_draggingFile && project is not null;
+        if (sender is MenuFlyout menu)
+            ConfigureFolderContext(menu, (menu.Target as FrameworkElement)?.DataContext as VaultDeskProjectCard,
+                DeleteProjectRequested is not null);
+    }
+
+    private void ConfigureFolderContext(MenuFlyout menu, VaultDeskProjectCard? target, bool canRequestDelete)
+    {
+        var actions = menu.Items.OfType<MenuFlyoutItem>().ToArray();
+        if (actions.Length != 2) return;
+        actions[0].Tag = target;
+        actions[0].IsEnabled = _isOpen && !_draggingFile && target is not null;
+        var deletable = canRequestDelete && _isOpen && !_draggingFile && IsNamedDeletableFolder(target);
+        actions[1].Tag = deletable ? target : null;
+        actions[1].IsEnabled = deletable;
+        PopulateContextSort(menu);
     }
 
     private async void OnOpenFolderContextClick(object sender, RoutedEventArgs e)
     {
         if (_isOpen && !_draggingFile && sender is MenuFlyoutItem { Tag: VaultDeskProjectCard project } &&
-            _projectTiles.Contains(project))
+            _projects.Any(p => p.Name == project.Name && p.ProjectId == project.ProjectId))
             await NavigateToFolderAsync(project.Name);
     }
     private void OnTypeClick(object sender, ItemClickEventArgs e)
@@ -390,8 +438,7 @@ public sealed partial class VaultDeskView : UserControl
             _presentedProjects = showingProjects;
             SetSortChoices(showingProjects);
             PresentDeskLayout();
-            ProjectsButton.IsEnabled = !showingProjects || type is not null;
-            ProjectsButton.Visibility = showingProjects ? Visibility.Collapsed : Visibility.Visible;
+            ProjectsButton.IsEnabled = !showingProjects;
 
             FolderSidebar.MaxHeight = showingProjects ? 0 : double.PositiveInfinity;
             FolderSidebar.IsHitTestVisible = !showingProjects;
@@ -570,7 +617,7 @@ public sealed partial class VaultDeskView : UserControl
         first.SetResult(null); // Cancel the fake dialog; no folder or file is created.
         await create;
         var menuRegistered = NewFolderButton.Text == "New Folder" &&
-            DeskCardPanel.Resources["DeskBackgroundMenu"] is MenuFlyout { Items.Count: 1 } context &&
+            DeskCardPanel.Resources["DeskBackgroundMenu"] is MenuFlyout { Items.Count: 3 } context &&
             context.Items[0] is MenuFlyoutItem { Text: "New Folder" };
         await SelectTypeAsync(VaultFileType.Image);
         var counts = catalog.CountDeskFilesByProject(VaultFileType.Image);
@@ -652,6 +699,61 @@ public sealed partial class VaultDeskView : UserControl
             return foldersSorted && byName && byDate.SequenceEqual(byDate.Order()) &&
                 _project == projectName && _fileType == filter && _useListLayout == layout &&
                 FindingsDeskSort.SelectedItem is ComboBoxItem { Content: "Date: oldest" };
+        }
+        finally
+        {
+            _projectSort = projectSort;
+            _fileSort = fileSort;
+            await NavigateToFolderAsync(original);
+        }
+    }
+
+    internal async Task<bool> VerifyFindingsFolderContextForTestAsync(string projectName)
+    {
+        var original = _project;
+        var mode = _useListLayout;
+        var filter = _fileType;
+        var projectSort = _projectSort;
+        var fileSort = _fileSort;
+        try
+        {
+            await NavigateToFolderAsync("Unsorted");
+            var folder = _projects.SingleOrDefault(p => p.Name == projectName && p.ProjectId is not null);
+            var unsorted = _projects.SingleOrDefault(p => p.Name == "Unsorted");
+            if (folder is null || unsorted is null) return false;
+            var menu = new MenuFlyout();
+            menu.Items.Add(new MenuFlyoutItem { Text = "Open Folder" });
+            var delete = new MenuFlyoutItem { Text = "Delete Folder..." };
+            menu.Items.Add(delete);
+            var sort = new MenuFlyoutSubItem { Text = "Sort" };
+            menu.Items.Add(sort);
+            ConfigureFolderContext(menu, folder, canRequestDelete: true);
+            var targetsRealFolder = delete.IsEnabled && ReferenceEquals(delete.Tag, folder);
+            var exactId = "";
+            var requests = 0;
+            Task<VaultActionResult> Refuse(string id)
+            {
+                exactId = id;
+                requests++;
+                return Task.FromResult(new VaultActionResult(false, null));
+            }
+
+            // This is a canceled confirmation; no real callback runs and no disk writes occur.
+            var dispatched = await DeleteNamedFolderAsync(delete.Tag as VaultDeskProjectCard, Refuse);
+            ConfigureFolderContext(menu, unsorted, canRequestDelete: true);
+            var protectedUnsorted = !delete.IsEnabled && delete.Tag is null &&
+                !await DeleteNamedFolderAsync(unsorted, Refuse);
+            var fileModes = sort.Items.Count == 4;
+            await NavigateToFolderAsync(null);
+            if (DeskCardPanel.Resources["DeskBackgroundMenu"] is not MenuFlyout background) return false;
+            PopulateContextSort(background);
+            var rootChoices = background.Items.OfType<MenuFlyoutSubItem>().Single().Items.OfType<ToggleMenuFlyoutItem>().ToArray();
+            var changeTo = projectSort == VaultFileSort.NameAscending ? VaultFileSort.NameDescending : VaultFileSort.NameAscending;
+            await ChangeDeskSortAsync(changeTo, forProjects: true);
+            return targetsRealFolder && dispatched && requests == 1 && exactId == folder.ProjectId && protectedUnsorted &&
+                fileModes && rootChoices.Length == 2 && rootChoices.Count(choice => choice.IsChecked) == 1 &&
+                FindingsDeskSort.SelectedItem is ComboBoxItem { Tag: VaultFileSort selected } && selected == changeTo &&
+                _project is null && _useListLayout == mode && _fileType == filter;
         }
         finally
         {
