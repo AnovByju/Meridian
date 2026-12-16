@@ -19,9 +19,11 @@ public sealed partial class WebView2TabEngine
     private const string FullscreenVideoCursorScript = """
         (() => {
           const marker = 'data-meridian-fs-cursor-idle';
-          const rule = '[' + marker + '],[' + marker + '] *{cursor:none!important}';
-          const idleMs = 2000;
-          let timer = 0, hidden = null, stylesReady = false;
+          const scope = ':fullscreen[' + marker + ']:is(*,#meridian-idle-cursor#meridian-idle-cursor#meridian-idle-cursor)';
+          const rule = scope + ',' + scope + ' *{cursor:none!important}';
+          const idleMs = 2000, intervalMs = 200;
+          let timer = 0, hidden = null, playing = null, stylesReady = false;
+          let lastActivity = 0, point = null;
 
           function ensureStyles(){
             if (stylesReady) return true;
@@ -31,49 +33,83 @@ public sealed partial class WebView2TabEngine
               document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
               stylesReady = true;
             } catch {
-              // Fail open rather than changing the browser's native cursor.
+              // Leave the site's cursor alone if this engine cannot style it.
             }
             return stylesReady;
           }
 
-          function playingTarget(){
-            const target = document.fullscreenElement;
-            if (!target || document.hidden || !document.hasFocus()) return null;
-            const playing = v => !v.paused && !v.ended && v.readyState >= 2 && v.videoWidth > 0;
-            if (target instanceof HTMLVideoElement) return playing(target) ? target : null;
+          function playingVideo(target){
+            const active = v => !v.paused && !v.ended && v.readyState >= 2 && v.videoWidth > 0;
+            if (target instanceof HTMLVideoElement) return active(target) ? target : null;
             for (const video of target.querySelectorAll('video'))
-              if (playing(video) && video.clientWidth > 0 && video.clientHeight > 0) return target;
+              if (active(video) && video.clientWidth > 0 && video.clientHeight > 0) return video;
             return null;
           }
 
-          function restore(){
-            if (timer) clearTimeout(timer);
-            timer = 0;
+          function reveal(){
             if (hidden) hidden.removeAttribute(marker);
             hidden = null;
           }
 
-          function activity(){
-            restore();
-            if (!playingTarget()) return;
-            timer = setTimeout(() => {
+          function reconcile(){
+            const target = document.fullscreenElement;
+            if (!target || document.hidden){
+              reveal();
+              playing = null;
+              if (timer) clearInterval(timer);
               timer = 0;
-              const target = playingTarget();
-              if (!target || !ensureStyles()) return;
+              return;
+            }
+            // A presenter switch can fire blur after fullscreenchange, and some
+            // players do not emit another playing event. Recheck the actual state.
+            if (!timer) timer = setInterval(reconcile, intervalMs);
+            const video = playingVideo(target), now = performance.now();
+            if (playing !== video){
+              playing = video;
+              lastActivity = now;
+            }
+            if (!video || now - lastActivity < idleMs){
+              reveal();
+              return;
+            }
+            if (hidden !== target){
+              reveal();
+              if (!ensureStyles()) return;
               target.setAttribute(marker, '');
               hidden = target;
-            }, idleMs);
+            }
           }
 
-          document.addEventListener('fullscreenchange', activity, true);
-          for (const type of ['playing','pause','ended','emptied','waiting'])
-            document.addEventListener(type, activity, true);
+          function revealForActivity(){
+            lastActivity = performance.now();
+            reveal();
+            reconcile();
+          }
+
+          function userInput(event){
+            if (!event.isTrusted || !document.fullscreenElement) return;
+            if (event.type === 'pointermove'){
+              const next = [event.screenX, event.screenY];
+              if (point && point[0] === next[0] && point[1] === next[1]) return;
+              point = next;
+            }
+            revealForActivity();
+          }
+
+          document.addEventListener('fullscreenchange', () => { point = null; revealForActivity(); }, true);
+          for (const type of ['play','playing','loadeddata','seeked','pause','ended','emptied','waiting'])
+            document.addEventListener(type, reconcile, true);
           for (const type of ['pointermove','pointerdown','click','wheel','keydown'])
-            document.addEventListener(type, activity, {capture:true, passive:true});
-          document.addEventListener('visibilitychange', activity);
-          window.addEventListener('focus', activity);
-          window.addEventListener('blur', restore);
-          window.addEventListener('pagehide', restore);
+            document.addEventListener(type, userInput, {capture:true, passive:true});
+          document.addEventListener('visibilitychange', reconcile);
+          window.addEventListener('focus', revealForActivity);
+          window.addEventListener('blur', revealForActivity);
+          window.addEventListener('pagehide', () => {
+            reveal();
+            playing = null;
+            if (timer) clearInterval(timer);
+            timer = 0;
+          });
         })();
         """;
 }

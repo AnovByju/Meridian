@@ -2373,11 +2373,15 @@ public sealed partial class MainWindow : Window
 
     private void UpdateAddressTextAlignment()
     {
-        var trailing = AddressZoomResetButton.Visibility == Visibility.Visible ? 86 : 35;
+        var zoomVisible = AddressZoomResetButton.Visibility == Visibility.Visible;
+        var trailing = zoomVisible ? AddressZoomResetButton.Width + AddressZoomResetButton.Margin.Right + 3 : 35;
+        var leading = zoomVisible && AddressBrowsingContent.ActualWidth > 0
+            ? Math.Min(trailing, Math.Max(35, AddressBrowsingContent.ActualWidth - trailing - 56))
+            : trailing;
         AddressBar.Margin = new Thickness(0, 0, trailing, 0);
         AddressBar.Opacity = _isAddressEditing ? 1 : 0;
         AddressReadout.Visibility = _isAddressEditing ? Visibility.Collapsed : Visibility.Visible;
-        AddressReadout.Margin = new Thickness(trailing, 0, trailing, 0);
+        AddressReadout.Margin = new Thickness(leading, 0, trailing, 0);
         var empty = string.IsNullOrWhiteSpace(AddressBar.Text);
         AddressReadout.Text = empty ? AddressBar.PlaceholderText : AddressBar.Text;
         AddressReadout.Opacity = empty ? 0.72 : 1;

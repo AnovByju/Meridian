@@ -4,6 +4,7 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 
 namespace Meridian.Shell;
 
@@ -12,10 +13,15 @@ public sealed partial class MainWindow
     private DispatcherQueueTimer? _addressZoomTimer;
     private BrowserTab? _zoomChipTab;
     private bool _measuringAddressZoom;
+    private bool _resettingAddressZoom;
     private int _zoomChipPercent = 100;
 
     private void InitializeAddressZoomChip()
     {
+        AddressBrowsingContent.SizeChanged += (_, _) =>
+        {
+            if (AddressZoomResetButton.Visibility == Visibility.Visible) UpdateAddressTextAlignment();
+        };
         _addressZoomTimer = DispatcherQueue.CreateTimer();
         _addressZoomTimer.Interval = TimeSpan.FromMilliseconds(420);
         _addressZoomTimer.Tick += (_, _) => _ = MeasureAddressZoomAsync();
@@ -69,31 +75,50 @@ public sealed partial class MainWindow
             AddressZoomResetButton.Visibility = visibility;
             UpdateAddressTextAlignment();
         }
-        var label = $"Reset page zoom to 100% (currently {percent}%)";
+        var label = $"Reset to 100% (page zoom is {percent}%)";
         AutomationProperties.SetName(AddressZoomResetButton, label);
         ToolTipService.SetToolTip(AddressZoomResetButton, label);
     }
 
     private async void OnAddressZoomResetClick(object sender, RoutedEventArgs args)
     {
-        if (ActiveTab is not { Engine.Surface: UIElement page } tab || _zoomChipPercent == 100 ||
-            IsTabOverviewOpen || IsVaultListOpen) return;
+        if (_resettingAddressZoom || ActiveTab is not { Engine.Surface: WebView2 page } tab ||
+            _zoomChipPercent == 100 || IsTabOverviewOpen || IsVaultListOpen ||
+            page.XamlRoot is not { } root) return;
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
-        if (GetZoomForegroundWindow() != hwnd || !page.Focus(FocusState.Programmatic)) return;
-        await Task.Yield();
-        if (GetZoomForegroundWindow() != hwnd || !ReferenceEquals(tab, ActiveTab) ||
-            (GetZoomKeyState(0x11) & 0x8000) != 0 || (GetZoomKeyState(0x10) & 0x8000) != 0 ||
-            (GetZoomKeyState(0x12) & 0x8000) != 0) return;
+        if (GetZoomForegroundWindow() != hwnd) return;
 
-        // The WinUI WebView doesn't expose its controller's ZoomFactor. Invoke
-        // Chromium's built-in reset accelerator only for this foreground page,
-        // in response to the explicit address-bar button.
-        var input = new[] { ZoomKey(0x11, false), ZoomKey(0x30, false), ZoomKey(0x30, true), ZoomKey(0x11, true) };
-        if (SendZoomInput((uint)input.Length, input, Marshal.SizeOf<ZoomInput>()) == (uint)input.Length)
+        _resettingAddressZoom = true;
+        try
         {
-            await Task.Delay(115);
-            await MeasureAddressZoomAsync(); // Hide only once the page actually reports 100%.
+            // A pointer click should leave focus where it was. A keyboard
+            // invocation (or a click while editing) must return it to WebView2.
+            if (!ReferenceEquals(FocusManager.GetFocusedElement(root), page))
+                await FocusManager.TryFocusAsync(page, FocusState.Programmatic);
+
+            // The XAML focus change reaches the browser process asynchronously.
+            // Wait a frame rather than dispatching to the old focused control.
+            await Task.Delay(32);
+            if (GetZoomForegroundWindow() != hwnd || !ReferenceEquals(tab, ActiveTab) ||
+                !ReferenceEquals(FocusManager.GetFocusedElement(root), page) ||
+                IsTabOverviewOpen || IsVaultListOpen ||
+                (GetZoomKeyState(0x11) & 0x8000) != 0 ||
+                (GetZoomKeyState(0x10) & 0x8000) != 0 ||
+                (GetZoomKeyState(0x12) & 0x8000) != 0) return;
+
+            // WinUI hides the WebView2 controller; Ctrl+0 is its documented
+            // native page-zoom reset, not a page style or device-scale change.
+            var input = new[] { ZoomKey(0x11, false), ZoomKey(0x30, false), ZoomKey(0x30, true), ZoomKey(0x11, true) };
+            if (SendZoomInput((uint)input.Length, input, Marshal.SizeOf<ZoomInput>()) != (uint)input.Length)
+                return;
+            for (var attempt = 0; attempt < 4 && ReferenceEquals(tab, ActiveTab); attempt++)
+            {
+                await Task.Delay(60);
+                await MeasureAddressZoomAsync();
+                if (_zoomChipPercent == 100) break;
+            }
         }
+        finally { _resettingAddressZoom = false; }
     }
 
     private static ZoomInput ZoomKey(ushort key, bool up) => new()
