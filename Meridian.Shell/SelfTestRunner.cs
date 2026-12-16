@@ -241,6 +241,31 @@ internal static class SelfTestRunner
                 })()
                 """);
             Record("StartPageEditUsesTranslucentGlassAndSlimScrollbar", compactEdit == "true");
+            var startFont = await tab1.Engine.ExecuteScriptAsync("""
+                (() => {
+                    const edit = document.getElementById('editBtn');
+                    const label = document.querySelector('.favorite-link .label');
+                    return Boolean(edit && label && getComputedStyle(edit).fontFamily.includes('Inter 18pt') &&
+                        getComputedStyle(label).fontFamily.includes('Inter 18pt') &&
+                        parseFloat(getComputedStyle(label).marginTop) <= 4);
+                })()
+                """);
+            Record("StartPageEditSharesMeridianFontAndCompactLabels", startFont == "true");
+
+            var iconFixture = new BrowserTab(tab1.Engine);
+            var fallbackAlone = iconFixture.TabFaviconPlaceholderVisibility == Microsoft.UI.Xaml.Visibility.Visible &&
+                iconFixture.FaviconVisibility == Microsoft.UI.Xaml.Visibility.Collapsed &&
+                iconFixture.LoadingVisibility == Microsoft.UI.Xaml.Visibility.Collapsed;
+            iconFixture.SetLoadingForTest(true);
+            var loadingAlone = iconFixture.TabFaviconPlaceholderVisibility == Microsoft.UI.Xaml.Visibility.Collapsed &&
+                iconFixture.FaviconVisibility == Microsoft.UI.Xaml.Visibility.Collapsed &&
+                iconFixture.LoadingVisibility == Microsoft.UI.Xaml.Visibility.Visible;
+            iconFixture.SetLoadingForTest(false);
+            iconFixture.UpdateFromState(tab1.Engine.State with { FaviconUri = new Uri("ms-appx:///Assets/Logo/logo-1024.png") });
+            Record("RegularTabFaviconNeverOverlaysFallbackOrLoadingRing", fallbackAlone && loadingAlone &&
+                iconFixture.TabFaviconPlaceholderVisibility == Microsoft.UI.Xaml.Visibility.Collapsed &&
+                iconFixture.FaviconVisibility == Microsoft.UI.Xaml.Visibility.Visible &&
+                iconFixture.LoadingVisibility == Microsoft.UI.Xaml.Visibility.Collapsed);
             var wallpaperContrast = await tab1.Engine.ExecuteScriptAsync("""
                 (() => {
                     const hadWallpaper = document.body.classList.contains('has-wallpaper');

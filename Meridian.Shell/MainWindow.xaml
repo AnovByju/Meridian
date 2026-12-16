@@ -506,7 +506,8 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <Grid Grid.Column="0" Width="14" Height="14">
-                                <Ellipse Width="10" Height="10" Stroke="{ThemeResource ControlStrongStrokeColorDefaultBrush}" StrokeThickness="1" />
+                                <Ellipse Width="10" Height="10" Stroke="{ThemeResource ControlStrongStrokeColorDefaultBrush}" StrokeThickness="1"
+                                         Visibility="{Binding TabFaviconPlaceholderVisibility}" />
                                 <ProgressRing IsActive="{Binding IsLoading}" Width="20" Height="20" MinWidth="20" MinHeight="20" Padding="0" HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5" Visibility="{Binding LoadingVisibility}">
                                     <ProgressRing.RenderTransform>
                                         <ScaleTransform ScaleX="0.7" ScaleY="0.7" />
@@ -689,12 +690,12 @@
         </Button>
         <Border x:Name="VaultWindowFrame" Grid.Row="4" Visibility="Collapsed" Width="900" Height="560"
                 HorizontalAlignment="Center" VerticalAlignment="Center" CornerRadius="16"
-                Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
+                Background="{ThemeResource MeridianContextGlass}"
+                BorderBrush="{ThemeResource MeridianContextRim}" BorderThickness="1"
                 AutomationProperties.Name="Findings window">
             <Grid RowSpacing="0">
                 <Grid.RowDefinitions><RowDefinition Height="31" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-                <Grid Background="{ThemeResource ControlFillColorSecondaryBrush}" Padding="9,0">
+                <Grid Background="Transparent" Padding="9,0">
                     <TextBlock Text="Findings" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"
                                HorizontalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     <Button x:Name="CloseVaultPanelButton" Width="24" Height="24" MinWidth="0" MinHeight="0"

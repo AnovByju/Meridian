@@ -1,5 +1,6 @@
 <UserControl
     x:Class="Meridian.Shell.VaultListView"
+    FontFamily="{ThemeResource ContentControlThemeFontFamily}"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:Meridian.Shell">
     <UserControl.Resources>
@@ -26,7 +27,29 @@
                 <TextBlock Text="Sort" FontSize="12" VerticalAlignment="Center"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                 <ComboBox x:Name="FindingsCatalogSort" MinWidth="110" MaxWidth="145" MinHeight="30" FontSize="11"
-                          VerticalAlignment="Center" AutomationProperties.Name="Sort Findings results"/>
+                          VerticalAlignment="Center" AutomationProperties.Name="Sort Findings results">
+                    <ComboBox.Resources>
+                        <ResourceDictionary>
+                            <ResourceDictionary.ThemeDictionaries>
+                                <ResourceDictionary x:Key="Default">
+                                    <AcrylicBrush x:Key="ComboBoxDropDownBackground" TintColor="#273747" TintOpacity="0.22"
+                                                  TintLuminosityOpacity="0.66" FallbackColor="#26313F" />
+                                    <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="#60C6DAF1" />
+                                </ResourceDictionary>
+                                <ResourceDictionary x:Key="Light">
+                                    <AcrylicBrush x:Key="ComboBoxDropDownBackground" TintColor="#F7FAFD" TintOpacity="0.23"
+                                                  TintLuminosityOpacity="0.73" FallbackColor="#F2F6FA" />
+                                    <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="#B9FFFFFF" />
+                                </ResourceDictionary>
+                                <ResourceDictionary x:Key="HighContrast">
+                                    <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="{ThemeResource SystemColorWindowColor}" />
+                                    <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                                </ResourceDictionary>
+                            </ResourceDictionary.ThemeDictionaries>
+                            <CornerRadius x:Key="OverlayCornerRadius">10</CornerRadius>
+                        </ResourceDictionary>
+                    </ComboBox.Resources>
+                </ComboBox>
                 <Button Content="Desk" Click="OnDeskClick" CornerRadius="8" AutomationProperties.Name="Open visual Findings Desk" Padding="10,5" MinHeight="30" Background="{ThemeResource VaultGlassAction}" BorderBrush="{ThemeResource VaultGlassInnerRim}" />
                 <Button Content="Done" Click="OnDoneClick" CornerRadius="8" AutomationProperties.Name="Close Findings" Padding="10,5" MinHeight="30" Background="{ThemeResource VaultGlassAction}" BorderBrush="{ThemeResource VaultGlassInnerRim}" />
             </StackPanel>

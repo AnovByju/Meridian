@@ -311,8 +311,6 @@ public sealed partial class MainWindow : Window
         var scrim = isDark ? "linear-gradient(180deg,rgba(18,18,20,.14),transparent 23%)"
             : "linear-gradient(180deg,rgba(255,255,255,.09),transparent 23%)";
 
-        var fontRegular = new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", "Fonts", "Inter_18pt-Regular.ttf")).AbsoluteUri;
-        var fontBold = new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", "Fonts", "Inter_18pt-Bold.ttf")).AbsoluteUri;
         var logoUri = new Uri(AppIcon.LogoPath).AbsoluteUri;
 
         var customBgs = StartPageManager.GetCustomBackgrounds(Store);
@@ -329,9 +327,14 @@ public sealed partial class MainWindow : Window
         var sb = new StringBuilder();
         sb.Append("<!DOCTYPE html><html><head><meta charset='utf-8'><title>Start Page</title>");
         sb.Append($"<link rel='icon' type='image/png' href='{logoUri}' /><style>");
-        sb.Append($"@font-face{{font-family:'Inter';src:url('{fontRegular}');font-weight:400;}}");
-        sb.Append($"@font-face{{font-family:'Inter';src:url('{fontBold}');font-weight:700;}}");
-        sb.Append($"body{{font-family:'Inter','Segoe UI Variable','Segoe UI',sans-serif;background:{bgColor};color:{fg};margin:0;min-height:100vh;position:relative;overflow-x:hidden;}}");
+        // App.xaml uses these same Inter 18pt outlines for native controls.
+        foreach (var (face, weight) in new[] { ("Regular", 400), ("Medium", 500), ("SemiBold", 600), ("Bold", 700) })
+        {
+            var font = new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", "Fonts", $"Inter_18pt-{face}.ttf")).AbsoluteUri;
+            sb.Append($"@font-face{{font-family:'Inter 18pt';src:url('{font}') format('truetype');font-weight:{weight};font-display:swap;}}");
+        }
+        sb.Append($"body{{font-family:'Inter 18pt','Segoe UI Variable','Segoe UI',sans-serif;background:{bgColor};color:{fg};margin:0;min-height:100vh;position:relative;overflow-x:hidden;}}");
+        sb.Append("button,input,select,textarea{font-family:inherit;}");
         sb.Append($"#bgLayer{{position:fixed;inset:0;background:{bgCss};z-index:0;transition:opacity 0.4s ease;}}");
         sb.Append($"#scrim{{position:fixed;inset:0;background:{scrim};opacity:{(bgEnabled ? 1 : 0)};z-index:1;pointer-events:none;transition:opacity 0.3s ease;}}");
         AppendStartPageWallpaperContrastCss(sb, isDark);
@@ -356,6 +359,7 @@ public sealed partial class MainWindow : Window
         sb.Append(".recently-closed-pill:hover{background:rgba(128,128,128,.28);}");
         sb.Append(".favorite-tile{position:relative;}");
         sb.Append(".favorite-link{display:flex;flex-direction:column;align-items:center;text-decoration:none;color:inherit;}");
+        sb.Append(".favorite-link .icon{margin-bottom:4px;}");
         sb.Append(".favorite-name-input{width:92px;box-sizing:border-box;border:1px solid #0a84ff;border-radius:6px;padding:3px 5px;background:rgba(30,30,32,.92);color:#fff;font:inherit;font-size:11px;text-align:center;}");
         sb.Append($".favorite-context-menu{{position:fixed;z-index:30;display:none;min-width:150px;padding:6px;border-radius:10px;background:{popBg};box-shadow:0 12px 32px rgba(0,0,0,.35);}}");
         sb.Append(".favorite-context-menu.open{display:block;}");
@@ -553,7 +557,7 @@ public sealed partial class MainWindow : Window
                 box-shadow:inset 0 0 0 1px var(--wallpaper-text-edge),0 3px 9px #0002;
             }
             .has-wallpaper .content h2{width:fit-content;max-width:100%;box-sizing:border-box;padding:5px 10px;border-radius:10px;}
-            .has-wallpaper .content .label{box-sizing:border-box;padding:3px 7px;border-radius:8px;font-weight:600;}
+            .has-wallpaper .content .label{box-sizing:border-box;padding:2px 7px;border-radius:8px;font-weight:600;}
             .has-wallpaper .content .suggestion-site,.has-wallpaper .content .privacy .privacy-detail{color:var(--wallpaper-text-detail);}
             .has-wallpaper .content .suggestion-card:hover,.has-wallpaper .content .suggestion-card:focus-visible,
             .has-wallpaper .content .recently-closed-pill:hover,.has-wallpaper .content .recently-closed-pill:focus-visible,
@@ -3087,6 +3091,7 @@ internal sealed partial class BrowserTab : INotifyPropertyChanged
                 Changed(nameof(IsLoading));
                 Changed(nameof(LoadingVisibility));
                 Changed(nameof(FaviconVisibility));
+                Changed(nameof(TabFaviconPlaceholderVisibility));
             }
         }
     }
@@ -3094,11 +3099,19 @@ internal sealed partial class BrowserTab : INotifyPropertyChanged
     public BitmapImage? Favicon
     {
         get => _favicon;
-        private set { _favicon = value; Changed(nameof(Favicon)); }
+        private set
+        {
+            _favicon = value;
+            Changed(nameof(Favicon));
+            Changed(nameof(FaviconVisibility));
+            Changed(nameof(TabFaviconPlaceholderVisibility));
+        }
     }
 
     public Visibility LoadingVisibility => IsLoading ? Visibility.Visible : Visibility.Collapsed;
     public Visibility FaviconVisibility => !IsLoading && Favicon is not null ? Visibility.Visible : Visibility.Collapsed;
+    // The fallback must not show through a transparent favicon or overlap the loading ring.
+    public Visibility TabFaviconPlaceholderVisibility => !IsLoading && Favicon is null ? Visibility.Visible : Visibility.Collapsed;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 

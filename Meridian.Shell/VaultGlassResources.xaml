@@ -8,6 +8,9 @@
             <SolidColorBrush x:Key="VaultGlassToolbar" Color="#FF302831" />
             <SolidColorBrush x:Key="VaultGlassPanelLine" Color="#33B4A3BB" />
             <SolidColorBrush x:Key="VaultGlassPanel" Color="#FF221F25" />
+            <SolidColorBrush x:Key="VaultFrostInset" Color="#35202126" />
+            <SolidColorBrush x:Key="VaultFrostHeader" Color="#335C6F86" />
+            <SolidColorBrush x:Key="VaultFrostRail" Color="#583B4654" />
             <LinearGradientBrush x:Key="VaultGlassSurface" StartPoint="0,0" EndPoint="0.9,1">
                 <GradientStop Offset="0" Color="#FF302831" />
                 <GradientStop Offset="1" Color="#FF221F25" />
@@ -42,6 +45,9 @@
             <SolidColorBrush x:Key="VaultGlassToolbar" Color="#FFF5EFF5" />
             <SolidColorBrush x:Key="VaultGlassPanelLine" Color="#279E8EA4" />
             <SolidColorBrush x:Key="VaultGlassPanel" Color="#FFFDFBF9" />
+            <SolidColorBrush x:Key="VaultFrostInset" Color="#54FFFFFF" />
+            <SolidColorBrush x:Key="VaultFrostHeader" Color="#64FFFFFF" />
+            <SolidColorBrush x:Key="VaultFrostRail" Color="#62DBE6F1" />
             <LinearGradientBrush x:Key="VaultGlassSurface" StartPoint="0,0" EndPoint="0.9,1">
                 <GradientStop Offset="0" Color="#FFF5EFF5" />
                 <GradientStop Offset="1" Color="#FFFDFBF9" />
@@ -82,6 +88,9 @@
             <Color x:Key="VaultSidebarSelectionHoverColor">Transparent</Color>
             <Color x:Key="VaultSidebarSelectionMarkerColor">Transparent</Color>
             <SolidColorBrush x:Key="VaultGlassPanel" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="VaultFrostInset" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="VaultFrostHeader" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="VaultFrostRail" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="VaultGlassPanelLine" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="VaultGlassSurface" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="VaultGlassRim" Color="{ThemeResource SystemColorWindowTextColor}" />

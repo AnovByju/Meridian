@@ -42,6 +42,8 @@ public sealed partial class MainWindow
             if (_vaultDesk is null)
             {
                 _vaultDesk = new VaultDeskView();
+                if (_vaultDesk.Content is Grid deskSurface)
+                    deskSurface.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
                 _vaultDesk.CloseRequested += () => CloseVaultList(focusSource: true);
                 _vaultDesk.ListRequested += () => _ = ShowVaultListAsync();
                 _vaultDesk.SourceRequested += uri => _ = OpenVaultSourceAsync(uri);
@@ -67,6 +69,8 @@ public sealed partial class MainWindow
             if (_vaultList is null)
             {
                 _vaultList = new VaultListView();
+                if (_vaultList.Content is Grid listSurface)
+                    listSurface.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
                 _vaultList.CloseRequested += () => CloseVaultList(focusSource: true);
                 _vaultList.SourceRequested += uri => _ = OpenVaultSourceAsync(uri);
                 _vaultList.DeskRequested += () =>
