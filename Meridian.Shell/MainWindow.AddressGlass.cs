@@ -64,7 +64,32 @@ public sealed partial class MainWindow
         panel.CornerRadius = AddressFieldBorder.CornerRadius;
         panel.Padding = new Thickness(8, 8, 8, 8);
         panel.BorderThickness = new Thickness(1);
-        ApplyPopupRustGlass(panel, AddressMenuTheme, _isHighContrast, bevel: ReferenceEquals(panel, _opticalPopup?.Child));
+        var theme = AddressMenuTheme;
+        panel.RequestedTheme = theme;
+        var dark = theme == ElementTheme.Dark;
+        // One owner for background and rim. The native host, suggestions list,
+        // and any dismissed frame must never paint another surface underneath.
+        var highContrast = _isHighContrast;
+        try { highContrast |= new AccessibilitySettings().HighContrast; } catch { }
+        if (highContrast)
+        {
+            var colors = new UISettings();
+            panel.Background = new SolidColorBrush(colors.GetColorValue(UIColorType.Background));
+            panel.BorderBrush = new SolidColorBrush(colors.GetColorValue(UIColorType.Foreground));
+        }
+        else
+        {
+            var transparent = OpticalGlassAllowed();
+            panel.Background = CreateAddressFirstPaint(dark, transparent, _glassTintStrength);
+            panel.BorderBrush = transparent ? SidebarGlass.CreateLensRim(dark, inset: false) :
+                new SolidColorBrush(dark ? Color.FromArgb(255, 105, 106, 109) : Color.FromArgb(255, 157, 158, 160));
+        }
+        if (panel.Child is ListView rows)
+        {
+            rows.Background = null;
+            rows.BorderBrush = null;
+            rows.BorderThickness = new Thickness(0);
+        }
     }
 
     private void PrepareNativeAddressPaint()
@@ -73,7 +98,7 @@ public sealed partial class MainWindow
         // Opened. Update the template's brush in place before it can draw.
         // Both normal dictionaries follow Appearance even when the address
         // editor itself temporarily follows the active site's color scheme.
-        var wanted = CreateAddressFirstPaint(AddressMenuTheme == ElementTheme.Dark, OpticalGlassAllowed());
+        var wanted = CreateAddressFirstPaint(AddressMenuTheme == ElementTheme.Dark, OpticalGlassAllowed(), _glassTintStrength);
         foreach (var key in new[] { "Default", "Light" })
         {
             if (!AddressBar.Resources.ThemeDictionaries.TryGetValue(key, out var item) ||
@@ -89,23 +114,24 @@ public sealed partial class MainWindow
     {
         var translucent = CreateAddressFirstPaint(dark, translucency: true).GradientStops;
         var fallback = CreateAddressFirstPaint(dark, translucency: false).GradientStops;
-        return translucent.Count == 3 && translucent.All(stop => stop.Color.A is >= 242 and < 255 && Math.Abs(stop.Color.R - stop.Color.B) <= 3) &&
+        return translucent.Count == 3 && translucent.All(stop => stop.Color.A is >= 215 and < 235 && Math.Abs(stop.Color.R - stop.Color.B) <= 3) &&
             translucent[1].Color.A < translucent[0].Color.A &&
             fallback.All(stop => stop.Color.A == 255);
     });
 
-    private static LinearGradientBrush CreateAddressFirstPaint(bool dark, bool translucency)
+    private static LinearGradientBrush CreateAddressFirstPaint(bool dark, bool translucency, int tintStrength = 50)
     {
-        byte Alpha(byte value) => translucency ? value : (byte)255;
+        byte Alpha(byte value) => !translucency ? (byte)255 : (byte)Math.Clamp(
+            value + (tintStrength - 50) * 2 / 5, 198, 249);
         var brush = new LinearGradientBrush { StartPoint = new Point(0.0, 0.0), EndPoint = new Point(.69, 1) };
         // Keep enough tint for stable text contrast even over bright or dark
         // pages, with a lighter edge and a softer translucent center.
         brush.GradientStops.Add(new GradientStop { Offset = 0, Color = dark
-            ? Color.FromArgb(Alpha(248), 62, 63, 65) : Color.FromArgb(Alpha(248), 253, 254, 254) });
+            ? Color.FromArgb(Alpha(229), 62, 63, 65) : Color.FromArgb(Alpha(229), 253, 254, 254) });
         brush.GradientStops.Add(new GradientStop { Offset = .43, Color = dark
-            ? Color.FromArgb(Alpha(242), 46, 47, 49) : Color.FromArgb(Alpha(242), 246, 246, 247) });
+            ? Color.FromArgb(Alpha(218), 46, 47, 49) : Color.FromArgb(Alpha(218), 246, 246, 247) });
         brush.GradientStops.Add(new GradientStop { Offset = 1, Color = dark
-            ? Color.FromArgb(Alpha(246), 38, 39, 41) : Color.FromArgb(Alpha(246), 232, 233, 234) });
+            ? Color.FromArgb(Alpha(224), 38, 39, 41) : Color.FromArgb(Alpha(224), 232, 233, 234) });
         return brush;
     }
 
@@ -245,6 +271,8 @@ public sealed partial class MainWindow
                     ObserveOpticalPopup();
                     if (_opticalPopup is { IsOpen: true, SystemBackdrop: null, Child: Border panel } &&
                         panel.RequestedTheme == theme && panel.CornerRadius.Equals(new CornerRadius(19)) &&
+                        panel.Child is ListView { Background: null, BorderBrush: null } &&
+                        panel.Background is LinearGradientBrush &&
                         (OpticalGlassAllowed() && !_isHighContrast ? panel.BorderBrush is LinearGradientBrush : panel.BorderBrush is SolidColorBrush) && AddressMenuIsAligned)
                     {
                         var origin = panel.TransformToVisual(RootGrid).TransformPoint(new Point());
@@ -265,6 +293,8 @@ public sealed partial class MainWindow
                                 await Task.Delay(35);
                             }
                             if (!AddressMenuIsAligned || _opticalPopup is not { SystemBackdrop: null, Child: Border stillOpen } ||
+                                stillOpen.Child is not ListView { Background: null, BorderBrush: null } ||
+                                stillOpen.Background is not LinearGradientBrush ||
                                 !ReferenceEquals(panel, stillOpen) || !ReferenceEquals(AddressBar.ItemsSource, _liveAddressResults))
                             {
                                 Diagnostics.Log("INFO", $"Address row fixture: theme={theme}, sample={sample}, native open={_opticalPopup?.IsOpen}, aligned={AddressMenuIsAligned}.");

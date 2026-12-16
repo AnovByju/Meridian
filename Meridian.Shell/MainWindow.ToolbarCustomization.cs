@@ -10,6 +10,7 @@ public sealed partial class MainWindow
 {
     private ToolbarLayout _toolbarLayout = ToolbarLayout.Default;
     private bool _toolbarEditorOpen;
+    private bool _toolbarEditorQueued;
 
     private void InitializeToolbarCustomization()
     {
@@ -30,7 +31,7 @@ public sealed partial class MainWindow
     {
         var menu = new MenuFlyout { MenuFlyoutPresenterStyle = (Style)Application.Current.Resources["MeridianContextMenuPresenterStyle"] };
         var item = new MenuFlyoutItem { Text = "Customize Toolbar…" };
-        item.Click += OnCustomizeToolbarClick;
+        item.Click += (_, _) => OpenToolbarEditorAfterMenuCloses(menu);
         menu.Items.Add(item);
         InitializeContextMenuAcrylic(menu);
         return menu;
@@ -119,10 +120,45 @@ public sealed partial class MainWindow
         leading.Items[0] is MenuFlyoutItem { Text: "Customize Toolbar…" } &&
         trailing.Items[0] is MenuFlyoutItem { Text: "Customize Toolbar…" };
 
-    private void OnCustomizeToolbarClick(object sender, RoutedEventArgs e)
+    private void OpenToolbarEditorAfterMenuCloses(MenuFlyout menu)
     {
-        DownloadsFlyout.Hide();
-        ShowToolbarCustomization();
+        if (_toolbarEditorOpen || _toolbarEditorQueued) return;
+        _toolbarEditorQueued = true;
+        bool scheduled = false;
+        bool subscribed = false;
+        void OnClosed(object? sender, object args) => QueueEditor();
+        void QueueEditor()
+        {
+            if (scheduled) return;
+            scheduled = true;
+            if (subscribed)
+            {
+                subscribed = false;
+                try { menu.Closed -= OnClosed; }
+                catch (ObjectDisposedException) { /* The native popup has already finished closing. */ }
+            }
+            if (!DispatcherQueue.TryEnqueue(() =>
+            {
+                _toolbarEditorQueued = false;
+                ShowToolbarCustomization();
+            })) _toolbarEditorQueued = false;
+        }
+
+        // The acrylic menu is a nonactivating native window. Let WinUI finish
+        // its input dismissal before opening a modal dialog on the owner root.
+        try
+        {
+            if (!menu.IsOpen)
+            {
+                QueueEditor();
+                return;
+            }
+
+            menu.Closed += OnClosed;
+            subscribed = true;
+            menu.Hide();
+        }
+        catch (ObjectDisposedException) { QueueEditor(); }
     }
 
     internal async void ShowToolbarCustomization()

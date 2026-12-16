@@ -87,13 +87,13 @@ internal sealed class UtilityDesktopAcrylicBackdrop(Action changed) : SystemBack
         var amount = _strength / 100f;
         controller.TintColor = _dark ? Color.FromArgb(255, 32, 33, 36) : Color.FromArgb(255, 247, 248, 249);
         controller.FallbackColor = UtilityPopupNeutral(_dark);
-        controller.TintOpacity = .23f + .40f * amount;
-        controller.LuminosityOpacity = (_dark ? .64f : .70f) + .19f * amount;
+        controller.TintOpacity = .17f + .36f * amount;
+        controller.LuminosityOpacity = (_dark ? .58f : .66f) + .18f * amount;
     }
 
     // Windows fixes the Desktop Acrylic blur radius. A restrained neutral overlay
-    // reduces the prominence of the blurred details while keeping the slider live.
-    internal static byte ForegroundTintAlpha(int strength) => (byte)(58 + Math.Clamp(strength, 0, 100) * 30 / 100);
+    // leaves the backdrop visible without dropping the readable tint.
+    internal static byte ForegroundTintAlpha(int strength) => (byte)(29 + Math.Clamp(strength, 0, 100) * 32 / 100);
 
     internal static Color UtilityPopupNeutral(bool dark) => dark
         ? Color.FromArgb(255, 51, 52, 55) : Color.FromArgb(255, 244, 244, 245);

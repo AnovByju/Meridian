@@ -78,7 +78,6 @@ public sealed partial class MainWindow
         }
         StopUtilityPopupMotion();
         SettleSidebarPresentation();
-        CancelAddressExitFrame();
         if (_addressRevealTarget is { } panel) ResetAddressResultsMotion(panel);
         StopTabHandoff();
         StopTabPageSwipe();
@@ -253,7 +252,6 @@ public sealed partial class MainWindow
     {
         if (panel is not FrameworkElement surface || ReferenceEquals(_addressRevealTarget, surface)) return;
         if (_addressRevealTarget is { } previous) ResetAddressResultsMotion(previous);
-        PrepareAddressRevealReversal();
         _addressRevealTarget = surface;
         // A reused popup can arrive already measured. On its first opening
         // use the natural size notification instead of waiting or faking layout.
@@ -266,7 +264,6 @@ public sealed partial class MainWindow
         if (!ReferenceEquals(sender, _addressRevealTarget)) return;
         if (!_addressRevealStarted)
             TryStartAddressReveal();
-        else RememberAddressExitGeometry();
     }
 
     private void TryStartAddressReveal()
@@ -302,10 +299,9 @@ public sealed partial class MainWindow
             var fade = comp.CreateScalarKeyFrameAnimation();
             fade.Duration = AddressRevealMotion;
             fade.StopBehavior = AnimationStopBehavior.SetToFinalValue;
-            fade.InsertKeyFrame(0, _addressRevealRestOpacity * _addressOpeningOpacity);
+            fade.InsertKeyFrame(0, _addressRevealRestOpacity * .90f);
             fade.InsertKeyFrame(1, _addressRevealRestOpacity, curve);
             visual.StartAnimation("Opacity", fade);
-            RememberAddressExitGeometry();
         }
         catch { StopAddressRevealPresentation(); }
     }
@@ -325,15 +321,13 @@ public sealed partial class MainWindow
         catch { /* The popup may already be detached; WinUI still owns its lifecycle. */ }
     }
 
-    private void ResetAddressResultsMotion(UIElement panel, bool animateExit = false)
+    private void ResetAddressResultsMotion(UIElement panel)
     {
         if (!ReferenceEquals(_addressRevealTarget, panel)) return;
-        if (animateExit) ShowAddressExitFrame();
         _addressRevealTarget!.SizeChanged -= OnAddressRevealSizeChanged;
         _addressRevealTarget = null;
         _addressRevealStarted = false;
         StopAddressRevealPresentation();
-        if (!animateExit) CancelAddressExitFrame();
     }
 
     private async Task OpenProfileNewTabWithMotionAsync()

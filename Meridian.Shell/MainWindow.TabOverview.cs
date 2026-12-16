@@ -623,6 +623,12 @@ public sealed partial class MainWindow
         if (IsTabOverviewOpen) UpdateTabOverviewPalette(_overviewMaterialPageColor);
     }
 
+    private static (byte MatteAlpha, double CoatOpacity) OverviewGlassCoverage(int tintStrength)
+    {
+        var strength = Math.Clamp(tintStrength, 0, 100) / 100d;
+        return ((byte)Math.Round(175 + 71 * strength), 0.36 + 0.10 * strength);
+    }
+
     internal void UpdateTabOverviewPalette(Color? pageColor)
     {
         _overviewMaterialPageColor = pageColor;
@@ -653,11 +659,12 @@ public sealed partial class MainWindow
             return;
         }
 
-        // The opaque base guarantees legibility and prevents a page image from
-        // showing through the overview. The native effect samples XAML only.
-        const byte washAlpha = 255;
+        // The native effect samples XAML only. Keep the neutral matte substantial:
+        // with the coat at default tint, less than 11% of a sharp underlying pixel
+        // can show through before the specular wash, with no page capture.
+        var coverage = OverviewGlassCoverage(_glassTintStrength);
         var fill = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0.86, 1) };
-        Color Shade(Color tone, int n) => Color.FromArgb(washAlpha,
+        Color Shade(Color tone, int n) => Color.FromArgb(coverage.MatteAlpha,
             (byte)Math.Clamp(tone.R + n, 0, 255), (byte)Math.Clamp(tone.G + n, 0, 255), (byte)Math.Clamp(tone.B + n, 0, 255));
         fill.GradientStops.Add(new GradientStop { Offset = 0, Color = Shade(materialTone, dark ? 18 : 10) });
         fill.GradientStops.Add(new GradientStop { Offset = 0.51, Color = Shade(materialTone, 0) });
@@ -672,7 +679,7 @@ public sealed partial class MainWindow
         };
         wash.GradientStops.Add(new GradientStop
         {
-            Color = Color.FromArgb(dark ? (byte)32 : (byte)75, 255, 255, 255), Offset = 0
+            Color = Color.FromArgb(dark ? (byte)25 : (byte)55, 255, 255, 255), Offset = 0
         });
         wash.GradientStops.Add(new GradientStop
         {
@@ -680,7 +687,7 @@ public sealed partial class MainWindow
         });
         wash.GradientStops.Add(new GradientStop
         {
-            Color = Color.FromArgb(dark ? (byte)45 : (byte)19, readable.R, readable.G, readable.B), Offset = 1
+            Color = Color.FromArgb(dark ? (byte)30 : (byte)15, readable.R, readable.G, readable.B), Offset = 1
         });
         TabOverviewTint.Background = wash;
         if (IsTabOverviewOpen)
@@ -696,7 +703,7 @@ public sealed partial class MainWindow
             }
             // A quieter optical coat leaves the rim and light wash readable at
             // either end of the setting, rather than whitening all previews.
-            TabOverviewRefraction.Opacity = 0.46 + (_glassTintStrength / 100d) * 0.18;
+            TabOverviewRefraction.Opacity = coverage.CoatOpacity;
         }
     }
 
@@ -719,6 +726,12 @@ public sealed partial class MainWindow
             _glassTintStrength = 0;
             RefreshTabOverviewGlassTint();
             var clear = TabOverviewRefraction.Background as PopupGaussianBrush;
+            var clearField = TabOverviewOverlay.Background as LinearGradientBrush;
+            var clearCoat = TabOverviewRefraction.Opacity;
+            _glassTintStrength = 50;
+            RefreshTabOverviewGlassTint();
+            var defaultField = TabOverviewOverlay.Background as LinearGradientBrush;
+            var defaultCoat = TabOverviewRefraction.Opacity;
             _glassTintStrength = 100;
             RefreshTabOverviewGlassTint();
             if (clear is not { TintStrength: 0 } ||
@@ -726,14 +739,21 @@ public sealed partial class MainWindow
                 clear.BackdropContribution <= tinted.BackdropContribution)
                 return false;
             var dark = TabOverviewOverlay.Background as LinearGradientBrush;
-            var darkApplied = TabOverviewOverlay.RequestedTheme == ElementTheme.Dark &&
+            var (clearAlpha, _) = OverviewGlassCoverage(0);
+            var (defaultAlpha, _) = OverviewGlassCoverage(50);
+            var (tintedAlpha, _) = OverviewGlassCoverage(100);
+            var darkApplied = clearField?.GradientStops[1].Color.A == clearAlpha &&
+                defaultField?.GradientStops[1].Color.A == defaultAlpha &&
+                clearAlpha < defaultAlpha && defaultAlpha < tintedAlpha && tintedAlpha < 255 &&
+                clearCoat < defaultCoat && defaultCoat < TabOverviewRefraction.Opacity &&
+                TabOverviewOverlay.RequestedTheme == ElementTheme.Dark &&
                 TabOverviewOverlay.BorderBrush is LinearGradientBrush && TabOverviewTint.Background is LinearGradientBrush;
             UpdateTabOverviewPalette(Color.FromArgb(255, 244, 246, 252));
             var light = TabOverviewOverlay.Background as LinearGradientBrush;
             return darkApplied && dark is { } && dark.GradientStops[1].Color.R >= 20 && dark.GradientStops[1].Color.R < 80 &&
-                dark.GradientStops.All(stop => stop.Color.A == 255) &&
+                dark.GradientStops.All(stop => stop.Color.A == tintedAlpha) &&
                 light is { } && light.GradientStops[1].Color.R > 200 &&
-                light.GradientStops.All(stop => stop.Color.A == 255) &&
+                light.GradientStops.All(stop => stop.Color.A == tintedAlpha) &&
                 TabOverviewOverlay.RequestedTheme == ElementTheme.Light &&
                 TabOverviewOverlay.BorderBrush is LinearGradientBrush && TabOverviewTint.Background is LinearGradientBrush;
         }

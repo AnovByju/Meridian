@@ -226,7 +226,7 @@ public sealed partial class MainWindow
     {
         menu.Items.Add(new MenuFlyoutSeparator());
         var customize = new MenuFlyoutItem { Text = "Customize Toolbar…" };
-        customize.Click += OnCustomizeToolbarClick;
+        customize.Click += (_, _) => OpenToolbarEditorAfterMenuCloses(menu);
         menu.Items.Add(customize);
     }
 

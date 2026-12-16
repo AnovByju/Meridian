@@ -76,18 +76,10 @@ public sealed partial class MainWindow
 
     private void RefreshUtilityPopupMotion(bool animate)
     {
-        foreach (var (flyout, surface) in _utilityMotionSurfaces)
-        {
-            // The native flyout owns dismissal, hit testing and focus return;
-            // never retain a popup or clone its contents for an exit frame.
-            flyout.AreOpenCloseAnimationsEnabled = animate;
-            if (!animate) MotionTokens.StopChromeOpacity(surface);
-        }
-        foreach (var (menu, slot) in _contextMotionSurfaces)
-        {
-            menu.AreOpenCloseAnimationsEnabled = animate;
-            if (!animate) ResetContextPopupMotion(slot);
-        }
+        // Opening applies policy while the native flyout is live. The weak
+        // tables may still contain WinRT wrappers after their native popup has
+        // been disposed, so activation must not read or write those wrappers.
+        if (!animate) StopUtilityPopupMotion();
     }
 
     private void StopUtilityPopupMotion()

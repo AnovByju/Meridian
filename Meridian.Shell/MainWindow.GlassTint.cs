@@ -33,6 +33,8 @@ public sealed partial class MainWindow
         RefreshUtilityPopupAcrylicTint(value);
         RefreshTabOverviewGlassTint();
         RefreshChromePopupAcrylic();
+        PrepareNativeAddressPaint();
+        if (_opticalPopup is { Child: Border addressPanel }) ApplyAddressMenuMaterial(addressPanel);
     }
 
     internal async Task<bool> VerifyGlassTintSurfaceResponseForTestAsync()

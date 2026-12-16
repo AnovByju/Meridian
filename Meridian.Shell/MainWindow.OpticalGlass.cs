@@ -68,7 +68,7 @@ public sealed partial class MainWindow
             // native opening; the measured position will absorb layout changes.
             if (popup.Child is Border panel)
             {
-                ResetAddressResultsMotion(panel, animateExit: true);
+                ResetAddressResultsMotion(panel);
                 panel.Opacity = 0;
                 ApplyAddressMenuMaterial(panel);
             }
@@ -94,7 +94,7 @@ public sealed partial class MainWindow
                 for (var i = 0; i < 40; i++)
                 {
                     ObserveOpticalPopup();
-                    if (_opticalPopup?.Child is Border { Background: PopupGaussianBrush { IsGaussianActive: true } } && AddressMenuIsAligned) return (sidebar, true, false);
+                    if (_opticalPopup is { SystemBackdrop: null, Child: Border { Background: LinearGradientBrush } } && AddressMenuIsAligned) return (sidebar, true, false);
                     await Task.Delay(60);
                 }
                 return (sidebar, false, false);
