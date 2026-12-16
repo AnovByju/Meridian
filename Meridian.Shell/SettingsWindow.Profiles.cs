@@ -24,6 +24,7 @@ public sealed partial class SettingsWindow
 
     private void BuildProfilesPane()
     {
+        AddHeading("Profiles");
         var version = ++_profilePaneVersion;
         List<BrowserProfile> all;
         try { all = MainWindow.Profiles.Read(); }
@@ -122,7 +123,7 @@ public sealed partial class SettingsWindow
         void ArrangeProfileCards(double width)
         {
             // The symbol row needs a real 225 DIP; stack the cards if it would be clipped.
-            var stacked = width > 0 && width < 565;
+            var stacked = width > 0 && width < 515;
             var listWidth = stacked ? new GridLength(1, GridUnitType.Star) : new GridLength(164);
             if (layout.ColumnDefinitions[0].Width != listWidth)
                 layout.ColumnDefinitions[0].Width = listWidth;

@@ -31,46 +31,38 @@ public sealed partial class SettingsWindow : Window
             "dark" => ElementTheme.Dark,
             _ => ElementTheme.Default
         };
+        InitializeSettingsDesign();
         AppIcon.Apply(this);
-        AppWindow.Resize(new SizeInt32(760, 560));
+        Title = "General · Meridian Settings";
+        AppWindow.Resize(new SizeInt32(890, 610));
         RenderPane(_activePane);
     }
 
     internal void SelectPane(string paneName)
     {
+        ResetSettingsPaneMotion();
+        var changed = !string.Equals(_activePane, paneName, StringComparison.Ordinal);
         _activePane = paneName;
+        Title = $"{paneName} · Meridian Settings";
         RenderPane(paneName);
+        if (changed) SettingsContentScroll.ChangeView(0, 0, null, true);
     }
 
     private void OnPaneTabClick(object sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: string pane })
-            SelectPane(pane);
+            SelectSettingsPaneFromUser(pane);
     }
 
     private void OnSearchChanged(object sender, TextChangedEventArgs e)
     {
         _searchQuery = SettingsSearchBox.Text.Trim();
-        RenderPane(_activePane);
+        UpdateSettingsNavigation();
     }
 
     private void RenderPane(string pane)
     {
-        foreach (var child in PaneTabsPanel.Children.OfType<Button>())
-        {
-            var isSelected = string.Equals(child.Tag as string, pane, StringComparison.OrdinalIgnoreCase);
-            child.FontWeight = isSelected ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
-            if (!string.IsNullOrEmpty(_searchQuery))
-            {
-                var matches = PaneMatchesSearch(child.Tag as string ?? "", _searchQuery);
-                child.Opacity = matches ? 1.0 : 0.45;
-            }
-            else
-            {
-                child.Opacity = 1.0;
-            }
-        }
-
+        UpdateSettingsNavigation();
         PaneContentHost.Children.Clear();
         AlignSettingsContent(pane);
         switch (pane)
@@ -104,7 +96,7 @@ public sealed partial class SettingsWindow : Window
     };
 
     private void AddHeading(string text) =>
-        PaneContentHost.Children.Add(new TextBlock { Text = text, FontSize = 16, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 4) });
+        PaneContentHost.Children.Add(new TextBlock { Text = text, FontSize = 23, IsHitTestVisible = false, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 4) });
 
     private ComboBox AddComboRow(string label, string key, string defaultVal, (string Value, string Label)[] options, Action<string>? onChanged = null)
     {
@@ -115,8 +107,6 @@ public sealed partial class SettingsWindow : Window
             _main.Store.SetSetting(key, defaultVal);
         }
 
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
-        row.Children.Add(new TextBlock { Text = label, Width = 200, VerticalAlignment = VerticalAlignment.Center });
         var combo = new ComboBox { Width = 240 };
         foreach (var opt in options)
             combo.Items.Add(new ComboBoxItem { Content = opt.Label, Tag = opt.Value });
@@ -129,8 +119,7 @@ public sealed partial class SettingsWindow : Window
                 onChanged?.Invoke(val);
             }
         };
-        row.Children.Add(combo);
-        PaneContentHost.Children.Add(row);
+        PaneContentHost.Children.Add(CreateSettingsField(label, combo));
         return combo;
     }
 
@@ -163,8 +152,6 @@ public sealed partial class SettingsWindow : Window
         AddComboRow("New tabs open with:", "new_tab_behavior", "start_page",
             [("start_page", "Start Page"), ("homepage", "Homepage"), ("empty", "Empty Page")]);
 
-        var hpRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
-        hpRow.Children.Add(new TextBlock { Text = "Homepage:", Width = 200, VerticalAlignment = VerticalAlignment.Center });
         var hpBox = new TextBox { Width = 280, Text = _main.Store.GetSetting("homepage", "https://www.google.com") };
         hpBox.LostFocus += (_, _) =>
         {
@@ -173,12 +160,9 @@ public sealed partial class SettingsWindow : Window
             _main.Store.SetSetting("homepage", val);
             hpBox.Text = val;
         };
-        hpRow.Children.Add(hpBox);
-        PaneContentHost.Children.Add(hpRow);
+        PaneContentHost.Children.Add(CreateSettingsField("Homepage:", hpBox));
 
         var dlDefault = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
-        var dlRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
-        dlRow.Children.Add(new TextBlock { Text = "Download location:", Width = 200, VerticalAlignment = VerticalAlignment.Center });
         var dlBox = new TextBox { Width = 280, Text = _main.Store.GetSetting("downloads_path", dlDefault) };
         dlBox.LostFocus += (_, _) =>
         {
@@ -187,8 +171,7 @@ public sealed partial class SettingsWindow : Window
             _main.Store.SetSetting("downloads_path", val);
             dlBox.Text = val;
         };
-        dlRow.Children.Add(dlBox);
-        PaneContentHost.Children.Add(dlRow);
+        PaneContentHost.Children.Add(CreateSettingsField("Download location:", dlBox));
 
         var clearDlBtn = new Button { Content = "Clear Download List" };
         clearDlBtn.Click += (_, _) => _main.Store.Downloads.Clear();
@@ -260,12 +243,9 @@ public sealed partial class SettingsWindow : Window
         AddComboRow("Search engine:", "search_engine", "google",
             [("google", "Google"), ("bing", "Bing"), ("duckduckgo", "DuckDuckGo"), ("custom", "Custom URL")]);
 
-        var tplRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
-        tplRow.Children.Add(new TextBlock { Text = "Custom URL template:", Width = 200, VerticalAlignment = VerticalAlignment.Center });
         var tplBox = new TextBox { Width = 280, PlaceholderText = "https://example.com/search?q={query}", Text = _main.Store.GetSetting("search_custom_url", "https://www.google.com/search?q={query}") };
         tplBox.LostFocus += (_, _) => _main.Store.SetSetting("search_custom_url", tplBox.Text.Trim());
-        tplRow.Children.Add(tplBox);
-        PaneContentHost.Children.Add(tplRow);
+        PaneContentHost.Children.Add(CreateSettingsField("Custom URL template:", tplBox));
 
         AddCheckRow("Include search engine suggestions", "search_suggestions", true);
     }
