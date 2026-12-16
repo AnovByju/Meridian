@@ -45,12 +45,13 @@ public sealed partial class MainWindow
         };
     }
 
-    private static void SetMenuPresenterAppearance(DependencyObject node, ElementTheme theme, int depth)
+    private void SetMenuPresenterAppearance(DependencyObject node, ElementTheme theme, int depth)
     {
         if (depth > 4) return;
         if (node is MenuFlyoutPresenter presenter)
         {
             if (presenter.RequestedTheme != theme) presenter.RequestedTheme = theme;
+            ApplyContextGlassTint(presenter, theme);
             return;
         }
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)

@@ -231,10 +231,16 @@ public sealed partial class MainWindow
         var surface = new Border { Width = Math.Clamp(rootWidth - 20, 220, 374), Padding = new Thickness(11),
             CornerRadius = new CornerRadius(15), BorderThickness = new Thickness(1),
             Child = layout, RequestedTheme = anchor.ActualTheme };
-        ApplyPopupRustGlass(surface, anchor.ActualTheme, _isHighContrast);
-        surface.Loaded += (_, _) => ApplyPopupRustGlass(surface, anchor.ActualTheme, _isHighContrast);
         var flyout = new Flyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight,
             Content = surface, FlyoutPresenterStyle = DownloadsFlyout.FlyoutPresenterStyle };
+        InitializeUtilityPopupBackdrop(flyout, surface, ownerHwnd);
+        void Paint()
+        {
+            ApplyPopupRustGlass(surface, anchor.ActualTheme, _isHighContrast, strongerBackdrop: true);
+            ApplyUtilityPopupAcrylic(flyout, surface, anchor.ActualTheme, _isHighContrast);
+        }
+        Paint();
+        surface.Loaded += (_, _) => Paint();
         var closed = false;
         flyout.Closed += (_, _) => closed = true;
 

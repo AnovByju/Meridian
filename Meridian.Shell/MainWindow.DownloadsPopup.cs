@@ -35,6 +35,7 @@ public sealed partial class MainWindow
     {
         if (_downloadsPopupInitialized) return;
         _downloadsPopupInitialized = true;
+        InitializeUtilityPopupBackdrops();
         DownloadsStatusGlyph.ActualThemeChanged += (_, _) =>
         {
             if (DownloadsStatusGlyph.Glyph == "\uE73E") DownloadsStatusGlyph.Foreground = DownloadCompletionAccent();
@@ -81,6 +82,7 @@ public sealed partial class MainWindow
         bool dark = theme == ElementTheme.Dark;
         var highContrast = _isHighContrast || IsDownloadsBackdropHighContrast();
         ApplyPopupRustGlass(DownloadsPopupSurface, theme, highContrast, strongerBackdrop: true);
+        ApplyUtilityPopupAcrylic(DownloadsFlyout, DownloadsPopupSurface, theme, highContrast);
         if (highContrast)
         {
             _downloadsPageAccent = null;
@@ -617,7 +619,7 @@ public sealed partial class MainWindow
                 themes &= openedThisTheme;
                 glassHeader &= _isHighContrast
                     ? DownloadsSearchChrome.Background is SolidColorBrush && ClearDownloadsButton.Background is SolidColorBrush
-                    : (OpticalGlassAllowed() ? DownloadsPopupSurface.Background is PopupGaussianBrush : DownloadsPopupSurface.Background is SolidColorBrush) &&
+                    : (OpticalGlassAllowed() ? DownloadsPopupSurface.Background is PopupGaussianBrush || DownloadsFlyout.SystemBackdrop is UtilityDesktopAcrylicBackdrop && DownloadsPopupSurface.Background is SolidColorBrush : DownloadsPopupSurface.Background is SolidColorBrush) &&
                       DownloadsSearchChrome.Background is LinearGradientBrush { GradientStops.Count: 2 } &&
                       DownloadsSearchChrome.CornerRadius.TopLeft >= 9 &&
                       ClearDownloadsButton.Background is LinearGradientBrush { GradientStops.Count: 2 } &&

@@ -87,7 +87,7 @@ public sealed partial class SettingsWindow : Window
     private static bool PaneMatchesSearch(string pane, string query) => pane switch
     {
         "General" => "general startup new tab homepage downloads default browser".Contains(query, StringComparison.OrdinalIgnoreCase),
-        "Appearance" => "appearance theme light dark glass window buttons animations".Contains(query, StringComparison.OrdinalIgnoreCase),
+        "Appearance" => "appearance theme light dark glass tint sidebar pop-ups popup transparency window buttons animations".Contains(query, StringComparison.OrdinalIgnoreCase),
         "Tabs" => "tabs link opening ctrl click tab width trackpad touchpad pinch overview gesture".Contains(query, StringComparison.OrdinalIgnoreCase),
         "Search" => "search engine google bing duckduckgo custom url suggestions".Contains(query, StringComparison.OrdinalIgnoreCase),
         "Privacy" => "privacy tracking prevention clear history cookies automatic drafts save point form recovery".Contains(query, StringComparison.OrdinalIgnoreCase),
@@ -216,6 +216,8 @@ public sealed partial class SettingsWindow : Window
 
         AddComboRow("Glass intensity:", "glass_intensity", "medium",
             [("low", "Low"), ("medium", "Medium"), ("high", "High")]);
+
+        AddGlassTintSetting();
 
         AddComboRow("Window buttons:", "window_buttons", "safari",
             [("safari", "Safari style (left traffic lights)"), ("native", "Windows native")],

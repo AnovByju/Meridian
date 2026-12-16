@@ -27,6 +27,13 @@ internal static class SidebarGlass
         if (panel.IsLoaded) material.Load();
     }
 
+    internal static void SetTintStrength(Border panel, int tint)
+    {
+        if (!Panels.TryGetValue(panel, out var material) || material.TintStrength == tint) return;
+        material.TintStrength = tint;
+        material.Refresh();
+    }
+
     // Use the color already sampled for this window’s chrome. Never capture another page
     // preview for the sidebar or share a page color between different profile windows.
     internal static void UpdatePageTint(Border toolbar, Color? tint)
@@ -40,6 +47,7 @@ internal static class SidebarGlass
     private sealed class Material(Border panel, bool withShadow)
     {
         internal Color? PageTint { get; set; }
+        internal int TintStrength { get; set; } = 50;
         private XamlRoot? _root;
         private bool _observingColors;
 
@@ -104,9 +112,9 @@ internal static class SidebarGlass
                 {
                     var neutral = dark ? Color.FromArgb(255, 44, 45, 47) : Color.FromArgb(255, 244, 244, 245);
                     // Match the address lens, while retaining a restrained same-window page tint.
-                    var tone = PageTint is { } page ? Mix(neutral, page, dark ? .06 : .045) : neutral;
-                    if (panel.Background is not PopupGaussianBrush existing || existing.FallbackColor != tone || !existing.UseStrongerBackdrop)
-                        panel.Background = new PopupGaussianBrush { FallbackColor = tone, UseStrongerBackdrop = true };
+                    var tone = PageTint is { } page ? Mix(neutral, page, dark ? .17 : .12) : neutral;
+                    if (panel.Background is not PopupGaussianBrush existing || existing.FallbackColor != tone || !existing.UseStrongerBackdrop || existing.TintStrength != TintStrength)
+                        panel.Background = new PopupGaussianBrush { FallbackColor = tone, UseStrongerBackdrop = true, TintStrength = TintStrength };
                     panel.BorderBrush = CreateLensRim(dark, inset: false);
                 }
                 else

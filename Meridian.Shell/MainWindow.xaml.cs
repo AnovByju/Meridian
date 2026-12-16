@@ -239,6 +239,8 @@ public sealed partial class MainWindow : Window
         InitializeToolbarCustomization();
         InitializeAutomaticDrafts();
         InitializeChromeMenuAppearance();
+        ApplyGlassTintPreference(int.TryParse(Store.GetSetting("glass_tint", "50"), System.Globalization.NumberStyles.Integer,
+            System.Globalization.CultureInfo.InvariantCulture, out var glassTint) ? glassTint : 50);
         InitializeTabRecovery();
         InitializeBrowserMotion();
         InitializeAddressZoomChip();

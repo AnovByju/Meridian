@@ -1162,6 +1162,8 @@ internal static class SelfTestRunner
 
             // Settings per-pane persist & apply checks
             var sw = window.OpenSettingsWindow("General");
+            Record("SettingsGlassTintDefaultsAndPersists", sw.VerifySettingsGlassTintForTest());
+            Record("GlassTintChangesActualSidebarAndPopupMaterials", await window.VerifyGlassTintSurfaceResponseForTestAsync());
             window.Store.SetSetting("startup_behavior", "last_session");
             var sGen = window.Store.GetSetting("startup_behavior", "start_page") == "last_session";
             sw.SelectPane("Appearance");

@@ -92,6 +92,7 @@ public sealed partial class MainWindow
         bool dark = theme == ElementTheme.Dark;
         var highContrast = _isHighContrast || IsDownloadsBackdropHighContrast();
         ApplyPopupRustGlass(HistoryPopupSurface, theme, highContrast, strongerBackdrop: true);
+        ApplyUtilityPopupAcrylic(HistoryFlyout, HistoryPopupSurface, theme, highContrast);
         static Brush Resource(string key) => (Brush)Application.Current.Resources[key];
         if (highContrast)
         {
