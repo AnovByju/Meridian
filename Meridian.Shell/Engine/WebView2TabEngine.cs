@@ -142,6 +142,13 @@ public sealed partial class WebView2TabEngine : IBrowserTabEngine
     public event EventHandler<NavigationStartingEventArgs>? NavigationStarting;
     public event EventHandler<LoadCompletedEventArgs>? LoadCompleted;
     public event EventHandler<NewWindowRequestedEventArgs>? NewWindowRequested;
+    private long _meridianImageDownloadQuietUntil;
+    private static bool IsMeridianImageDownload(string? mimeType, string fileName) =>
+        mimeType?.StartsWith("image/", StringComparison.OrdinalIgnoreCase) == true ||
+        Path.GetExtension(fileName).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".gif" or ".webp" or ".bmp" or ".avif" or ".svg";
+
+    internal bool NativeDownloadsPanelOpenForTest => _core?.IsDefaultDownloadDialogOpen == true;
+    internal void OpenNativeDownloadsPanelForTest() => _core?.OpenDefaultDownloadDialog();
     public event EventHandler<DownloadRequestedEventArgs>? DownloadRequested;
     public event EventHandler<PermissionRequestedEventArgs>? PermissionRequested;
     public event EventHandler<string>? WebMessageReceived;
@@ -226,10 +233,24 @@ public sealed partial class WebView2TabEngine : IBrowserTabEngine
             e.Handled = args.Handled;
         };
 
+        _core.IsDefaultDownloadDialogOpenChanged += (_, _) =>
+        {
+            // Save Image As may ask Chromium to reopen its download bubble after
+            // DownloadStarting. Close only that native surface, never the transfer.
+            if (DownloadRequested is not null && Environment.TickCount64 < _meridianImageDownloadQuietUntil &&
+                _core.IsDefaultDownloadDialogOpen)
+                _core.CloseDefaultDownloadDialog();
+        };
         _core.DownloadStarting += (_, e) =>
         {
             var download = e.DownloadOperation;
-            if (!Uri.TryCreate(download.Uri, UriKind.Absolute, out var uri)) return;
+            var handler = DownloadRequested;
+            if (handler is null) return;
+            // The operation is still valid even if an image URI is missing or
+            // can't be represented by System.Uri. Keep it on Meridian's route.
+            e.Handled = true;
+            var uri = Uri.TryCreate(download.Uri, UriKind.Absolute, out var parsed)
+                ? parsed : _state.Uri ?? new Uri("about:blank");
             var name = Path.GetFileName(e.ResultFilePath);
             if (System.Net.Http.Headers.ContentDispositionHeaderValue.TryParse(download.ContentDisposition, out var disposition))
             {
@@ -243,8 +264,10 @@ public sealed partial class WebView2TabEngine : IBrowserTabEngine
                 // Track the preceding page, not the attachment returned by its navigation.
                 SourcePageUri = _state.Uri
             };
-            DownloadRequested?.Invoke(this, args);
+            handler(this, args);
             e.Handled = args.SuppressDefaultUi;
+            if (args.SuppressDefaultUi && IsMeridianImageDownload(download.MimeType, name))
+                _meridianImageDownloadQuietUntil = Environment.TickCount64 + 8000;
             e.Cancel = args.Cancel;
             if (args.Cancel) return;
             if (!string.IsNullOrEmpty(args.ResultPath))

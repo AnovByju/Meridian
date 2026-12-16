@@ -122,7 +122,8 @@ public sealed partial class MainWindow
         catch { return false; }
     }
 
-    private async Task SetOpticalGlassAsync(Border panel, Func<bool> visible, bool addressMenu = false)
+    private async Task SetOpticalGlassAsync(Border panel, Func<bool> visible, bool addressMenu = false,
+        Windows.UI.Color? downloadsTone = null)
     {
         var tab = ActiveTab;
         var uri = tab?.Engine.State.Uri;
@@ -167,7 +168,8 @@ public sealed partial class MainWindow
             var decoder = await BitmapDecoder.CreateAsync(data);
             if (decoder.PixelWidth == 0 || decoder.PixelHeight == 0) return;
             // These full panels should carry page color, not a second readable page.
-            var backdropLimit = ReferenceEquals(panel, SidebarPanel) || ReferenceEquals(panel, TabOverviewRefraction) ? 24.0 : 480.0;
+            var backdropLimit = downloadsTone.HasValue ? 46.0 :
+                ReferenceEquals(panel, SidebarPanel) || ReferenceEquals(panel, TabOverviewRefraction) ? 24.0 : 480.0;
             var scale = Math.Min(1, backdropLimit / Math.Max(decoder.PixelWidth, decoder.PixelHeight));
             var sw = (uint)Math.Max(1, Math.Round(scale * decoder.PixelWidth));
             var sh = (uint)Math.Max(1, Math.Round(scale * decoder.PixelHeight));
@@ -178,12 +180,14 @@ public sealed partial class MainWindow
 
             var dark = panel.ActualTheme == ElementTheme.Dark;
             var source = decoded.DetachPixelData();
-            var ratio = Math.Min(1, 480 / Math.Max(pw, ph));
+            var ratio = Math.Min(1, (downloadsTone.HasValue ? 84 : 480) / Math.Max(pw, ph));
             var w = Math.Max(1, (int)Math.Round(pw * ratio));
             var h = Math.Max(1, (int)Math.Round(ph * ratio));
             var corner = panel.CornerRadius.TopLeft;
-            var pixels = await Task.Run(() => DrawOpticalRim(source, (int)sw, (int)sh, w, h,
-                pw, ph, bounds.X, bounds.Y, vw, vh, corner, dark, addressMenu));
+            var pixels = await Task.Run(() => downloadsTone is { } tone
+                ? DrawDownloadsFrost(source, (int)sw, (int)sh, w, h, pw, ph, bounds.X, bounds.Y, vw, vh, tone, dark)
+                : DrawOpticalRim(source, (int)sw, (int)sh, w, h,
+                    pw, ph, bounds.X, bounds.Y, vw, vh, corner, dark, addressMenu));
             if (!Current()) return;
             using var output = new InMemoryRandomAccessStream();
             var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, output);
@@ -206,6 +210,54 @@ public sealed partial class MainWindow
         finally { if (locked) _opticalCapture.Release(); }
     }
 
+    internal static byte[] DrawDownloadsFrost(byte[] source, int sw, int sh, int w, int h,
+        double panelWidth, double panelHeight, double left, double top, double sourceWidth, double sourceHeight,
+        Windows.UI.Color tone, bool dark)
+    {
+        // An aggressively reduced frame + soft 5-sample kernel resolves broad page colors,
+        // never legible text. Outside the viewport, blend with the existing chrome paint.
+        ReadOnlySpan<int> weights = [1, 4, 6, 4, 1];
+        int[] tint = [tone.B, tone.G, tone.R];
+        var pixels = new byte[w * h * 4];
+        for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++)
+        {
+            double pageX = left + (x + .5) * panelWidth / w;
+            double pageY = top + (y + .5) * panelHeight / h;
+            var index = (y * w + x) * 4;
+            for (int c = 0; c < 3; c++)
+            {
+                int sum = 0;
+                for (int ky = -2; ky <= 2; ky++)
+                for (int kx = -2; kx <= 2; kx++)
+                {
+                    var px = (pageX + kx * 16) / sourceWidth * sw - .5;
+                    var py = (pageY + ky * 16) / sourceHeight * sh - .5;
+                    sum += weights[kx + 2] * weights[ky + 2] * (int)Sample(px, py, c);
+                }
+                var page = sum / 256.0;
+                var wash = dark ? .42 : .40;
+                // Cap the brightest dark swirls and the darkest light swirls for text contrast.
+                var color = tint[c] + (page - tint[c]) * wash;
+                pixels[index + c] = (byte)Math.Clamp(color, dark ? 22 : 171, dark ? 100 : 254);
+            }
+            pixels[index + 3] = 255;
+        }
+        return pixels;
+
+        double Sample(double x, double y, int c)
+        {
+            if (x < -.5 || y < -.5 || x >= sw - .5 || y >= sh - .5) return tint[c];
+            x = Math.Clamp(x, 0, sw - 1);
+            y = Math.Clamp(y, 0, sh - 1);
+            int px = (int)x, py = (int)y;
+            int nx = Math.Min(px + 1, sw - 1), ny = Math.Min(py + 1, sh - 1);
+            double fx = x - px, fy = y - py;
+            double a = source[(py * sw + px) * 4 + c] * (1 - fx) + source[(py * sw + nx) * 4 + c] * fx;
+            double b = source[(ny * sw + px) * 4 + c] * (1 - fx) + source[(ny * sw + nx) * 4 + c] * fx;
+            return a * (1 - fy) + b * fy;
+        }
+    }
     internal static byte[] DrawOpticalRim(byte[] source, int sw, int sh, int w, int h, double pw, double ph,
         double left, double top, double vw, double vh, double radius, bool dark, bool addressMenu = false)
     {

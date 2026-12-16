@@ -73,7 +73,7 @@ public sealed partial class MainWindow : Window
     internal bool ChromeUsesBundledTypefaceForTest =>
         AddressBar.FontFamily.Source.Contains("#Inter 18pt", StringComparison.Ordinal) &&
         NewTabButton.FontFamily.Source.Contains("#Inter 18pt", StringComparison.Ordinal);
-    internal bool DownloadsFlyoutHasCompactPanelForTest => DownloadsFlyout.FlyoutPresenterStyle is not null && DownloadsList.MaxHeight == 318;
+    internal bool DownloadsFlyoutHasCompactPanelForTest => DownloadsFlyout.FlyoutPresenterStyle is not null && DownloadsList.MaxHeight == 286;
     internal bool ToolbarChromeHasNoTabDivider =>
         Grid.GetRowSpan(ToolbarGlassSurface) == 2 &&
         ToolbarGlassSurface.BorderThickness.Bottom == 0;

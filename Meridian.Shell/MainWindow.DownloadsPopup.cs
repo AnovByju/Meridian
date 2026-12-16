@@ -19,27 +19,43 @@ public sealed partial class MainWindow
     private IReadOnlyList<DownloadPopupRow> _downloadPopupHistory = [];
     private readonly HashSet<string> _downloadPopupDismissed = new(StringComparer.Ordinal);
     private bool _downloadsPopupOpen, _downloadsPopupInitialized;
-    private long _downloadPopupCutoff;
+    private long _downloadPopupCutoff, _downloadHistoryCutoff;
+    private bool _showDownloadHistory;
+    private readonly HashSet<string> _downloadHistoryDismissed = new(StringComparer.Ordinal);
+    private const string DownloadHistoryCutoffSetting = "downloads_history_after";
+    private const string DownloadHistoryDismissedSetting = "downloads_history_dismissed";
     private int _downloadPopupLoad;
     private Brush? _downloadsPageAccent;
-    private bool DownloadsPopupHasRecentFiles => _downloadPopupHistory.Any(IsDownloadPopupRowVisible);
+    private bool DownloadsPopupHasRecentFiles => _downloadPopupHistory.Any(row =>
+        IsDownloadPopupRowVisible(row, history: false) || IsDownloadPopupRowVisible(row, history: true));
 
     private void InitializeDownloadsPopup()
     {
         if (_downloadsPopupInitialized) return;
         _downloadsPopupInitialized = true;
+        DownloadsPopupSurface.SizeChanged += (_, _) => QueueDownloadsBackdrop();
+        Closed += (_, _) => StopDownloadsBackdrop();
         long.TryParse(Store.GetSetting(DownloadsCutoffSetting), NumberStyles.None, CultureInfo.InvariantCulture,
             out _downloadPopupCutoff);
         foreach (var key in Store.GetSetting(DownloadsDismissedSetting).Split(',', StringSplitOptions.RemoveEmptyEntries).Take(300))
             _downloadPopupDismissed.Add(key);
+        long.TryParse(Store.GetSetting(DownloadHistoryCutoffSetting), NumberStyles.None, CultureInfo.InvariantCulture,
+            out _downloadHistoryCutoff);
+        foreach (var key in Store.GetSetting(DownloadHistoryDismissedSetting).Split(',', StringSplitOptions.RemoveEmptyEntries).Take(300))
+            _downloadHistoryDismissed.Add(key);
         _ = RefreshDownloadsPopupHistoryAsync();
     }
 
     private void OnVaultDownloadsOpening(object sender, object args)
     {
         _downloadsPopupOpen = true;
+        _showDownloadHistory = false;
         if (RootGrid.ActualWidth > 0) DownloadsPopupContent.Width = Math.Clamp(RootGrid.ActualWidth - 42, 188, 352);
         UpdateDownloadsPopupPalette();
+        ObserveDownloadsBackdropSettings();
+        QueueDownloadsBackdrop();
+        CenterDownloadsSearchText();
+        DispatcherQueue.TryEnqueue(CenterDownloadsSearchText);
         DownloadsSearchBox.Text = "";
         RenderDownloadsPopup();
         _ = RefreshDownloadsPopupHistoryAsync();
@@ -61,7 +77,7 @@ public sealed partial class MainWindow
         var theme = RootGrid.ActualTheme;
         bool dark = theme == ElementTheme.Dark;
         DownloadsPopupSurface.RequestedTheme = theme;
-        if (_isHighContrast)
+        if (_isHighContrast || IsDownloadsBackdropHighContrast())
         {
             DownloadsPopupSurface.Background = DownloadPopupBrush("ApplicationPageBackgroundThemeBrush");
             DownloadsPopupSurface.BorderBrush = DownloadPopupBrush("SystemControlForegroundBaseHighBrush");
@@ -84,10 +100,10 @@ public sealed partial class MainWindow
         var accent = Mix(ink, page ?? ink, dark ? .24 : .27);
         _downloadsPageAccent = new SolidColorBrush(accent);
         ClearDownloadsButton.Foreground = _downloadsPageAccent;
-        DownloadsPopupSurface.Background = new AcrylicBrush
-        {
-            TintColor = tint, TintOpacity = .29, TintLuminosityOpacity = .90, FallbackColor = tint
-        };
+        _downloadsBackdropTone = tint;
+        DownloadsPopupSurface.Background = OpticalGlassAllowed()
+            ? new AcrylicBrush { TintColor = tint, TintOpacity = .32, TintLuminosityOpacity = .74, FallbackColor = tint }
+            : new SolidColorBrush(tint);
         var rimColor = Mix(ink, page ?? ink, .48);
         rimColor.A = dark ? (byte)91 : (byte)79;
         // A soft diagonal rim gives the acrylic a brighter upper edge without laying color over the text.
@@ -122,10 +138,83 @@ public sealed partial class MainWindow
             return Color.FromArgb(255, Blend(basis.R, page.R), Blend(basis.G, page.G), Blend(basis.B, page.B));
         }
     }
+    private long _downloadsBackdropRevision;
+    private Color _downloadsBackdropTone;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _downloadsBackdropWatch;
+    private bool _downloadsBackdropEffectsAllowed, _downloadsBackdropHighContrast;
+
+    private static bool IsDownloadsBackdropHighContrast()
+    {
+        try { return new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast; }
+        catch { return false; }
+    }
+
+    private void ObserveDownloadsBackdropSettings()
+    {
+        _downloadsBackdropEffectsAllowed = OpticalGlassAllowed();
+        _downloadsBackdropHighContrast = _isHighContrast || IsDownloadsBackdropHighContrast();
+        if (_downloadsBackdropWatch is null)
+        {
+            _downloadsBackdropWatch = DispatcherQueue.CreateTimer();
+            _downloadsBackdropWatch.Interval = TimeSpan.FromMilliseconds(350);
+            _downloadsBackdropWatch.Tick += (_, _) =>
+            {
+                if (!_downloadsPopupOpen) return;
+                var highContrast = _isHighContrast || IsDownloadsBackdropHighContrast();
+                var effects = OpticalGlassAllowed();
+                if (highContrast == _downloadsBackdropHighContrast && effects == _downloadsBackdropEffectsAllowed)
+                    return;
+                _downloadsBackdropEffectsAllowed = effects;
+                _downloadsBackdropHighContrast = highContrast;
+                ++_downloadsBackdropRevision;
+                UpdateDownloadsPopupPalette();
+                QueueDownloadsBackdrop();
+            };
+        }
+        _downloadsBackdropWatch.Start();
+    }
+
+    private void QueueDownloadsBackdrop()
+    {
+        var version = ++_downloadsBackdropRevision;
+        if (!_downloadsPopupOpen || _isHighContrast || !OpticalGlassAllowed()) return;
+        _ = SetOpticalGlassAsync(DownloadsPopupSurface,
+            () => _downloadsPopupOpen && _downloadsBackdropRevision == version,
+            downloadsTone: _downloadsBackdropTone);
+    }
+
+    private void StopDownloadsBackdrop()
+    {
+        ++_downloadsBackdropRevision;
+        _downloadsBackdropWatch?.Stop();
+        // Never retain the page-derived pixels while the popup is closed.
+        if (DownloadsPopupSurface.Background is ImageBrush)
+            DownloadsPopupSurface.Background = new SolidColorBrush(_downloadsBackdropTone);
+    }
     private void OnDownloadsPopupClosed(object sender, object args)
     {
         _downloadsPopupOpen = false;
+        StopDownloadsBackdrop();
         UpdateToolbarCustomizationVisibility();
+    }
+    private void CenterDownloadsSearchText()
+    {
+        if (!_downloadsPopupOpen) return;
+        DownloadsSearchBox.ApplyTemplate();
+        foreach (var part in DownloadsSearchTextParts(DownloadsSearchBox))
+            part.VerticalAlignment = VerticalAlignment.Center;
+    }
+
+    private static IEnumerable<FrameworkElement> DownloadsSearchTextParts(DependencyObject parent)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is FrameworkElement { Name: "ContentElement" or "PlaceholderTextContentPresenter" } element)
+                yield return element;
+            else
+                foreach (var nested in DownloadsSearchTextParts(child)) yield return nested;
+        }
     }
     private void OnDownloadsPopupSearchChanged(object sender, TextChangedEventArgs e)
     {
@@ -165,20 +254,48 @@ public sealed partial class MainWindow
         return status;
     }
 
-    private bool IsDownloadPopupRowVisible(DownloadPopupRow row) =>
-        row.Time.UtcTicks > _downloadPopupCutoff && !_downloadPopupDismissed.Contains(row.Key);
+    private void OnDownloadsRecentMode(object sender, RoutedEventArgs e) => SetDownloadsPopupHistory(false);
+    private void OnDownloadsHistoryMode(object sender, RoutedEventArgs e) => SetDownloadsPopupHistory(true);
 
-    private List<DownloadPopupRow> DownloadPopupRows(string? search)
+    private void SetDownloadsPopupHistory(bool history)
+    {
+        if (_showDownloadHistory == history) return;
+        _showDownloadHistory = history;
+        DownloadsList.ChangeView(null, 0, null, disableAnimation: true);
+        RenderDownloadsPopup();
+    }
+
+    private void UpdateDownloadsViewControls()
+    {
+        var selected = _downloadsPageAccent is SolidColorBrush ink && !_isHighContrast
+            ? new SolidColorBrush(Color.FromArgb(42, ink.Color.R, ink.Color.G, ink.Color.B))
+            : DownloadPopupBrush("ControlFillColorSecondaryBrush");
+        var transparent = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        DownloadsRecentModeButton.Background = _showDownloadHistory ? transparent : selected;
+        DownloadsHistoryModeButton.Background = _showDownloadHistory ? selected : transparent;
+        AutomationProperties.SetItemStatus(DownloadsRecentModeButton, _showDownloadHistory ? "" : "Selected");
+        AutomationProperties.SetItemStatus(DownloadsHistoryModeButton, _showDownloadHistory ? "Selected" : "");
+        AutomationProperties.SetName(ClearDownloadsButton, _showDownloadHistory ? "Clear download history list" : "Clear recent downloads list");
+        ToolTipService.SetToolTip(ClearDownloadsButton, _showDownloadHistory
+            ? "Clear this history list without deleting files" : "Clear this recent list without deleting files");
+    }
+
+    private bool IsDownloadPopupRowVisible(DownloadPopupRow row, bool history) =>
+        row.Time.UtcTicks > (history ? _downloadHistoryCutoff : _downloadPopupCutoff) &&
+        !(history ? _downloadHistoryDismissed : _downloadPopupDismissed).Contains(row.Key);
+
+    private List<DownloadPopupRow> DownloadPopupRows(string? search, bool? historyView = null)
     {
         var history = _downloadPopupHistory;
+        var archive = historyView ?? _showDownloadHistory;
         var known = history.Select(row => row.Key).ToHashSet(StringComparer.Ordinal);
         var session = Store.Downloads.Select(d => new DownloadPopupRow(d, d.AddedUtc,
             DownloadPopupKey(d.FilePath.Length > 0 ? d.FilePath : d.FileName), DownloadPopupDetail(d.FilePath, d.Status)))
             .Where(row => !known.Contains(row.Key));
         var needle = search?.Trim() ?? "";
-        return session.Concat(history).Where(row => IsDownloadPopupRowVisible(row) &&
+        return session.Concat(history).Where(row => IsDownloadPopupRowVisible(row, archive) &&
                 row.Item.FileName.Contains(needle, StringComparison.CurrentCultureIgnoreCase))
-            .OrderByDescending(row => row.Time).DistinctBy(row => row.Key).Take(100).ToList();
+            .OrderByDescending(row => row.Time).DistinctBy(row => row.Key).Take(archive ? 100 : 20).ToList();
     }
 
     private static string DownloadPopupDateLabel(DateTimeOffset time, DateTime today)
@@ -196,13 +313,14 @@ public sealed partial class MainWindow
     private void RenderDownloadsPopup()
     {
         var query = DownloadsSearchBox.Text.Trim();
+        UpdateDownloadsViewControls();
         var all = DownloadPopupRows(null);
         var rows = query.Length == 0 ? all : all.Where(row =>
             row.Item.FileName.Contains(query, StringComparison.CurrentCultureIgnoreCase)).ToList();
         DownloadsPopupRows.Children.Clear();
         ClearDownloadsButton.IsEnabled = all.Count > 0;
-        var active = Volatile.Read(ref _activeVaultTransfers) > 0;
-        DownloadsEmptyText.Text = active ? "Downloading to Vault…" : query.Length > 0 ? "No matching downloads." : "No downloads yet.";
+        var active = !_showDownloadHistory && Volatile.Read(ref _activeVaultTransfers) > 0;
+        DownloadsEmptyText.Text = active ? "Downloading to Vault…" : query.Length > 0 ? "No matching downloads." : _showDownloadHistory ? "No download history." : "No recent downloads.";
         RefreshPopupActiveDownloads();
         DownloadsEmptyText.Visibility = rows.Count == 0 && DownloadsActiveHeading.Visibility == Visibility.Collapsed
             ? Visibility.Visible : Visibility.Collapsed;
@@ -256,7 +374,8 @@ public sealed partial class MainWindow
             HorizontalContentAlignment = HorizontalAlignment.Stretch, MinWidth = 0, IsEnabled = File.Exists(d.FilePath)
         };
         AutomationProperties.SetName(open, $"Open {d.FileName}");
-        ToolTipService.SetToolTip(open, d.FileName);
+        ToolTipService.SetToolTip(open, new TextBlock { Text = d.FileName, MaxWidth = 260, TextWrapping = TextWrapping.Wrap });
+        ToolTipService.SetPlacement(open, Microsoft.UI.Xaml.Controls.Primitives.PlacementMode.Bottom);
         open.Click += OnOpenDownloadClick;
         grid.Children.Add(open);
 
@@ -281,10 +400,10 @@ public sealed partial class MainWindow
         var remove = ActionButton("\uE711", "Remove from list", 2);
         remove.Click += (_, _) =>
         {
-            _downloadPopupDismissed.Add(row.Key);
-            Store.SetSetting(DownloadsDismissedSetting, string.Join(",", _downloadPopupDismissed.TakeLast(300)));
-            foreach (var item in Store.Downloads.Where(x => DownloadPopupKey(x.FilePath.Length > 0 ? x.FilePath : x.FileName) == row.Key).ToArray())
-                Store.Downloads.Remove(item);
+            var dismissed = _showDownloadHistory ? _downloadHistoryDismissed : _downloadPopupDismissed;
+            dismissed.Add(row.Key);
+            Store.SetSetting(_showDownloadHistory ? DownloadHistoryDismissedSetting : DownloadsDismissedSetting,
+                string.Join(",", dismissed.TakeLast(300)));
             RenderDownloadsPopup();
         };
         return grid;
@@ -292,14 +411,24 @@ public sealed partial class MainWindow
 
     private void ClearDownloadsPopup()
     {
-        _downloadPopupCutoff = DateTimeOffset.UtcNow.UtcTicks;
-        _downloadPopupDismissed.Clear();
-        Store.SetSetting(DownloadsCutoffSetting, _downloadPopupCutoff.ToString(CultureInfo.InvariantCulture));
-        Store.SetSetting(DownloadsDismissedSetting, "");
-        Store.Downloads.Clear();
+        var cutoff = DateTimeOffset.UtcNow.UtcTicks;
+        if (_showDownloadHistory)
+        {
+            _downloadHistoryCutoff = cutoff;
+            _downloadHistoryDismissed.Clear();
+            Store.SetSetting(DownloadHistoryCutoffSetting, cutoff.ToString(CultureInfo.InvariantCulture));
+            Store.SetSetting(DownloadHistoryDismissedSetting, "");
+        }
+        else
+        {
+            _downloadPopupCutoff = cutoff;
+            _downloadPopupDismissed.Clear();
+            Store.SetSetting(DownloadsCutoffSetting, cutoff.ToString(CultureInfo.InvariantCulture));
+            Store.SetSetting(DownloadsDismissedSetting, "");
+        }
         UpdateDownloadsIndicator();
     }
-    internal async Task<(bool Opened, bool Search, bool SidebarVault, bool Dates, bool KeepsFiles, bool Theme, bool Scroll, bool Icons, bool GlassHeader, bool CompactHeader)> VerifyDownloadsPopupForTestAsync()
+    internal async Task<(bool Opened, bool Search, bool SidebarVault, bool Dates, bool KeepsFiles, bool Theme, bool Scroll, bool Icons, bool GlassHeader, bool CompactHeader, bool ScopedClear)> VerifyDownloadsPopupForTestAsync()
     {
         static bool Invoke(Button button)
         {
@@ -328,7 +457,7 @@ public sealed partial class MainWindow
                 themes &= openedThisTheme;
                 glassHeader &= _isHighContrast
                     ? DownloadsSearchChrome.Background is SolidColorBrush && ClearDownloadsButton.Background is SolidColorBrush
-                    : DownloadsPopupSurface.Background is AcrylicBrush { TintOpacity: <= .30 } &&
+                    : (OpticalGlassAllowed() ? DownloadsPopupSurface.Background is AcrylicBrush { TintOpacity: <= .34 } or ImageBrush : DownloadsPopupSurface.Background is SolidColorBrush) &&
                       DownloadsSearchChrome.Background is LinearGradientBrush { GradientStops.Count: 2 } &&
                       DownloadsSearchChrome.CornerRadius.TopLeft >= 9 &&
                       ClearDownloadsButton.Background is LinearGradientBrush { GradientStops.Count: 2 } &&
@@ -336,12 +465,15 @@ public sealed partial class MainWindow
                       _downloadsSearchFocusRim is SolidColorBrush;
                 open |= openedThisTheme;
                 if (!openedThisTheme) { icons = false; compactHeader = false; continue; }
+                CenterDownloadsSearchText();
                 DownloadsPopupSurface.UpdateLayout();
+                var parts = DownloadsSearchTextParts(DownloadsSearchBox).ToList();
                 double CenterY(FrameworkElement element) =>
                     element.TransformToVisual(DownloadsHeader).TransformPoint(new Windows.Foundation.Point(0, element.ActualHeight / 2)).Y;
                 compactHeader &= DownloadsHeader.ActualHeight is >= 30 and <= 33 &&
                     DownloadsSearchBox.ActualHeight is >= 28 and <= 31 &&
                     ClearDownloadsButton.ActualHeight is >= 26 and <= 30 &&
+                    parts.Count >= 2 && parts.All(part => part.VerticalAlignment == VerticalAlignment.Center) &&
                     DownloadsSearchBox.VerticalContentAlignment == VerticalAlignment.Center &&
                     Math.Abs(CenterY(DownloadsSearchIcon) - CenterY(DownloadsSearchBox)) < 1.5 &&
                     Math.Abs(CenterY(ClearDownloadsButton) - CenterY(DownloadsSearchBox)) < 1.5;
@@ -410,7 +542,38 @@ public sealed partial class MainWindow
                     DownloadPopupDateLabel(LocalDate(saturday.AddDays(-1)), saturday) == "Yesterday" &&
                     DownloadPopupDateLabel(LocalDate(saturday.AddDays(-3)), saturday) == "Earlier this week" &&
                     DownloadPopupDateLabel(LocalDate(saturday.AddDays(-10)), saturday) == "Earlier";
-        return (open, search, vault, dates, keepsFiles, themes, scroll, icons, glassHeader, compactHeader);
+        var recentCutoff = _downloadPopupCutoff;
+        var historyCutoff = _downloadHistoryCutoff;
+        var oldRecentDismissed = _downloadPopupDismissed.ToArray();
+        var oldHistoryDismissed = _downloadHistoryDismissed.ToArray();
+        var scopedClear = false;
+        try
+        {
+            SetDownloadsPopupHistory(false);
+            ClearDownloadsPopup();
+            var recentCleared = DownloadPopupRows(null, historyView: false).Count == 0 &&
+                DownloadPopupRows(null, historyView: true).Count > 0;
+            _downloadPopupCutoff = recentCutoff;
+            _downloadPopupDismissed.UnionWith(oldRecentDismissed);
+            SetDownloadsPopupHistory(true);
+            ClearDownloadsPopup();
+            scopedClear = recentCleared && DownloadPopupRows(null, historyView: true).Count == 0 &&
+                DownloadPopupRows(null, historyView: false).Count > 0 &&
+                fixture is not null && File.Exists(fixture.Item.FilePath);
+        }
+        finally
+        {
+            _downloadPopupCutoff = recentCutoff;
+            _downloadHistoryCutoff = historyCutoff;
+            _downloadPopupDismissed.UnionWith(oldRecentDismissed);
+            _downloadHistoryDismissed.UnionWith(oldHistoryDismissed);
+            Store.SetSetting(DownloadsCutoffSetting, recentCutoff.ToString(CultureInfo.InvariantCulture));
+            Store.SetSetting(DownloadHistoryCutoffSetting, historyCutoff.ToString(CultureInfo.InvariantCulture));
+            Store.SetSetting(DownloadsDismissedSetting, string.Join(",", oldRecentDismissed));
+            Store.SetSetting(DownloadHistoryDismissedSetting, string.Join(",", oldHistoryDismissed));
+            SetDownloadsPopupHistory(false);
+        }
+        return (open, search, vault, dates, keepsFiles, themes, scroll, icons, glassHeader, compactHeader, scopedClear);
     }
 
     private sealed record DownloadPopupActiveView(Grid Root, TextBlock Detail, ProgressBar Progress, Button Pause, FontIcon PauseGlyph, Button Cancel);
@@ -422,7 +585,7 @@ public sealed partial class MainWindow
         var query = DownloadsSearchBox.Text.Trim();
         KeyValuePair<long, VaultTransferProgress>[] active;
         lock (_vaultTransferProgressGate)
-            active = _vaultTransferProgress.Where(x => x.Value.FileName.Contains(query, StringComparison.CurrentCultureIgnoreCase)).ToArray();
+            active = _showDownloadHistory ? [] : _vaultTransferProgress.Where(x => x.Value.FileName.Contains(query, StringComparison.CurrentCultureIgnoreCase)).ToArray();
         var keep = active.Select(x => x.Key).ToHashSet();
         foreach (var removed in _downloadPopupActiveViews.Keys.Where(id => !keep.Contains(id)).ToArray())
         {

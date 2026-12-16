@@ -820,6 +820,38 @@ internal static class SelfTestRunner
             Record("FileIconPackRendersInBothThemes", downloadPopup.Icons);
             Record("DownloadsPopupSearchAndClearUseGlassInBothThemes", downloadPopup.GlassHeader);
             Record("DownloadsPopupSearchAndClearStayCompactAndAligned", downloadPopup.CompactHeader);
+            Record("DownloadsAndHistoryClearOnlyTheCurrentList", downloadPopup.ScopedClear);
+            if (downloadTab.Engine is Engine.WebView2TabEngine imageEngine)
+            {
+                const string imageName = "meridian-inline-image.png";
+                var imageCountBefore = window.Store.Downloads.Count;
+                await imageEngine.CallDevToolsProtocolAsync("Runtime.evaluate", System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    userGesture = true,
+                    expression = """
+                        (() => {
+                            const canvas = document.createElement('canvas');
+                            canvas.width = 8;
+                            canvas.height = 8;
+                            const ctx = canvas.getContext('2d');
+                            ctx.fillStyle = '#2868aa';
+                            ctx.fillRect(0, 0, 8, 8);
+                            const a = document.createElement('a');
+                            a.href = canvas.toDataURL('image/png');
+                            a.download = 'meridian-inline-image.png';
+                            a.click();
+                        })()
+                        """
+                }));
+                await WaitUntilAsync(() => window.Store.Downloads.Count > imageCountBefore &&
+                    window.Store.Downloads.Any(d => d.FileName == imageName), 7000);
+                var imageDownload = window.Store.Downloads.FirstOrDefault(d => d.FileName == imageName);
+                bool saved = imageDownload is { Status: "Saved to Vault" } && File.Exists(imageDownload.FilePath);
+                Record("InlineImageUsesVaultWithoutNativeDownloadPanel", saved && !imageEngine.NativeDownloadsPanelOpenForTest);
+                if (saved) imageEngine.OpenNativeDownloadsPanelForTest();
+                await Task.Delay(120);
+                Record("ImageSaveClosesStrayNativeDownloadPanel", saved && !imageEngine.NativeDownloadsPanelOpenForTest);
+            }
             Record("FileIconPackMapsAliasesAndUnknownExtensions", new (string File, string Icon)[]
             {
                 ("Brand-Guidelines.pdf","pdf"), ("Footage-Pack.zip","zip"), ("Interview-Cut.mp4","mp4"),
