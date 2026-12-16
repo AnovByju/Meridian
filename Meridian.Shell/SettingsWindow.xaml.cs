@@ -18,7 +18,10 @@ public sealed partial class SettingsWindow : Window
     private string _searchQuery = "";
     internal bool HasAboutLogo => SettingsPaneItems().OfType<Image>().Any();
     internal bool HasAuthorCredit => SettingsPaneItems().OfType<TextBlock>()
-        .Any(text => text.Text.Contains("Anov Byju") && text.Text.Contains("GPTs"));
+        .Any(text => text.Text.Contains("Anov Byju") && text.Text.Contains("GPTs"))
+        && SettingsPaneItems().OfType<HyperlinkButton>()
+            .Any(link => link.NavigateUri?.AbsoluteUri == AuthorGitHubProfile.AbsoluteUri);
+    private static readonly Uri AuthorGitHubProfile = new("https://github.com/AnovByju");
 
     public SettingsWindow(MainWindow main)
     {
@@ -95,7 +98,7 @@ public sealed partial class SettingsWindow : Window
         "Extensions" => "extensions addons".Contains(query, StringComparison.OrdinalIgnoreCase),
         "Profiles" => "profiles name symbol color favorites bookmarks windows tabs extensions".Contains(query, StringComparison.OrdinalIgnoreCase),
         "Advanced" => "advanced full url developer tools reset data folder export import".Contains(query, StringComparison.OrdinalIgnoreCase),
-        "About" => "about version webview2 licenses".Contains(query, StringComparison.OrdinalIgnoreCase),
+        "About" => "about version webview2 licenses github author".Contains(query, StringComparison.OrdinalIgnoreCase),
         _ => true
     };
 
@@ -434,6 +437,13 @@ public sealed partial class SettingsWindow : Window
         catch { wv2Ver = "Unavailable"; }
         AddSettingsControl(new TextBlock { Text = "Meridian Browser — Version 1.0.0" });
         AddSettingsControl(new TextBlock { Text = "Made by Anov Byju with help from GPTs.", Opacity = 0.8 });
+        AddSettingsControl(new HyperlinkButton
+        {
+            Content = "Anov Byju on GitHub",
+            NavigateUri = AuthorGitHubProfile,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Padding = new Thickness(0, 4, 0, 4)
+        });
         AddSettingsControl(new TextBlock { Text = $"WebView2 Runtime: {wv2Ver}", Opacity = 0.8 });
         AddSettingsControl(new TextBlock { Text = "Licenses: WinUI 3 (MIT), Microsoft.Web.WebView2, Inter Font (OFL 1.1).", TextWrapping = TextWrapping.Wrap, Opacity = 0.75 });
     }

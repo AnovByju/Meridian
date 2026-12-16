@@ -17,6 +17,17 @@ Downloads land in your Windows Downloads folder. A finished file can be dragged 
 
 Meridian is an independent project. Its interface is built in **WinUI 3 and .NET 8**, and pages run on **Microsoft Edge WebView2**, not Apple's WebKit.
 
+## Download Meridian
+
+Get the [Windows x64 EXE from GitHub Releases](https://github.com/AnovByju/Meridian/releases/latest). Run it to extract the browser, then open `Meridian.Shell.exe` in the extracted `Meridian` folder. Keep its files together.
+
+The download is an unsigned, self-extracting package. It requires the [.NET 8 x64 runtime](https://dotnet.microsoft.com/download/dotnet/8.0), the [Windows App Runtime 1.6 x64](https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads-archive), and [WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
+
+## About
+
+Made by [Anov Byju](https://github.com/AnovByju). You can also open that profile from **Settings → About** in Meridian.
+
+
 ## Build on Windows
 
 Requires the .NET 8 SDK, Windows App SDK 1.6, and WebView2 Evergreen Runtime. The desktop app targets Windows x64.
