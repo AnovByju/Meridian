@@ -143,12 +143,20 @@ body{background:radial-gradient(85vw 70vh at 12% 0%,var(--chip),transparent),var
 .card .cover,.tile .thumb:not(.art):not(.sw){background:var(--chip)!important}
 .newcard,.newtile{border-style:solid;box-shadow:none}
 .card:hover,.tile:hover{box-shadow:0 4px 16px #0002}
-#desk-spotlight{position:fixed;inset:0;z-index:10;pointer-events:none;opacity:0;
-  background:radial-gradient(circle 92px at var(--spot-x,0px) var(--spot-y,0px),rgba(var(--spot-rgb),.085),rgba(var(--spot-rgb),.035) 48%,transparent 100%);
+#desk-spotlight{--spot-radius:60px;position:fixed;inset:0;z-index:10;pointer-events:none;opacity:0;
+  background:radial-gradient(circle var(--spot-radius) at var(--spot-x,0px) var(--spot-y,0px),rgba(var(--spot-rgb),.085),rgba(var(--spot-rgb),.035) 48%,transparent 100%);
   transition:opacity .14s ease;
 }
 #desk-spotlight.on{opacity:1}
 @media(forced-colors:active){#desk-spotlight{display:none}.card,.tile,.back,.vault-rail .nav.active{border-color:ButtonText}}
+
+/* macOS-inspired palette, without changing the neutral cursor light. */
+:root{--bg:#f2f2f7;--panel:rgba(249,249,252,.81);--control-base:#e8e8ed;--accent:#007aff;--selected-blue:rgba(0,122,255,.08)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1c1c1e;--panel:rgba(42,42,46,.87);--control-base:#303034;--accent:#0a84ff;--selected-blue:rgba(10,132,255,.16)}}
+.vault-rail .nav.active{background:linear-gradient(var(--selected-blue),var(--selected-blue)) padding-box,var(--control-wash) padding-box,linear-gradient(var(--control-base),var(--control-base)) padding-box,var(--control-rim) border-box}
+.card .cover::before{background:color-mix(in srgb,var(--accent) 25%,var(--tilebg))}
+.vault-rail{transition:width .19s var(--ease),margin .19s var(--ease),opacity .15s var(--ease),padding .19s var(--ease);white-space:nowrap}
+.vault-rail[aria-hidden="true"]{width:0;margin:14px 0;padding-inline:0;border-color:transparent;opacity:0;pointer-events:none;overflow:hidden}
 
 </style>
 </head>
@@ -182,6 +190,12 @@ body{background:radial-gradient(85vw 70vh at 12% 0%,var(--chip),transparent),var
 <script>
 var spot=document.getElementById('desk-spotlight'),spotFrame=0,spotPoint=null;
 var glassControls='.card,.tile,.back,.vault-rail .nav';
+function setVaultSidebarOpen(open){
+  var rail=document.querySelector(".vault-rail");
+  rail.inert=!open;
+  rail.setAttribute("aria-hidden",String(!open));
+  if(!open)clearSpot();
+}
 function clearSpot(){
   if(spotFrame)cancelAnimationFrame(spotFrame);
   spotFrame=0;spotPoint=null;spot.classList.remove('on');

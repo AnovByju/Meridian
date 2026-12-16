@@ -12,6 +12,8 @@ internal sealed class VaultDeskPreviewWindow : Window
     private readonly Grid _host = new();
     private readonly TextBox _address = new() { PlaceholderText = "Search Vault", MinWidth = 260, MaxWidth = 620, CornerRadius = new CornerRadius(18) };
     private Task _lastSearch = Task.CompletedTask;
+    private bool _sidebarOpen = true;
+    private readonly Button _sidebarToggle = new() { Width = 38, Height = 34, CornerRadius = new CornerRadius(17), Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0), Content = new FontIcon { Glyph = "\uE700", FontSize = 15 } };
     private IBrowserTabEngine? _engine;
     private bool _closed;
 
@@ -22,6 +24,7 @@ internal sealed class VaultDeskPreviewWindow : Window
         shell.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         shell.RowDefinitions.Add(new RowDefinition());
         var toolbar = new Grid { Padding = new Thickness(16, 10, 16, 9), ColumnSpacing = 12 };
+        toolbar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         toolbar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         toolbar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_address, "Search Vault");
@@ -35,7 +38,13 @@ internal sealed class VaultDeskPreviewWindow : Window
                 e.Handled = true;
             }
         };
-        Grid.SetColumn(hint, 1);
+        var sidebarPill = new Border { CornerRadius = new CornerRadius(17), Child = _sidebarToggle };
+        GlassSurface.ApplyLiquidGlass(sidebarPill, useSoftRim: true);
+        _sidebarToggle.Click += async (_, _) => await SetSidebarOpenAsync(!_sidebarOpen);
+        _ = SetSidebarOpenAsync(true);
+        Grid.SetColumn(_address, 1);
+        Grid.SetColumn(hint, 2);
+        toolbar.Children.Add(sidebarPill);
         toolbar.Children.Add(_address);
         toolbar.Children.Add(hint);
         Grid.SetRow(_host, 1);
@@ -78,6 +87,17 @@ internal sealed class VaultDeskPreviewWindow : Window
             throw new InvalidOperationException("The Vault Desk reference did not load.");
     }
 
+    private Task SetSidebarOpenAsync(bool open)
+    {
+        _sidebarOpen = open;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_sidebarToggle,
+            open ? "Hide Vault sidebar" : "Show Vault sidebar");
+        ToolTipService.SetToolTip(_sidebarToggle, open ? "Hide sidebar" : "Show sidebar");
+        return !_closed && _engine is not null
+            ? _engine.ExecuteScriptAsync(open ? "setVaultSidebarOpen(true)" : "setVaultSidebarOpen(false)")
+            : Task.CompletedTask;
+    }
+
     private async Task UpdateQueryAsync()
     {
         if (!_closed && _engine is not null)
@@ -101,6 +121,11 @@ internal sealed class VaultDeskPreviewWindow : Window
         try
         {
             await OpenAsync();
+            await SetSidebarOpenAsync(false);
+            var closed = await _engine!.ExecuteScriptAsync("document.querySelector('.vault-rail').inert && document.querySelector('.vault-rail').getAttribute('aria-hidden') === 'true'");
+            await SetSidebarOpenAsync(true);
+            var reopened = await _engine!.ExecuteScriptAsync("!document.querySelector('.vault-rail').inert && document.querySelector('.vault-rail').getAttribute('aria-hidden') === 'false'");
+            await Task.Delay(220);
             _address.Text = "pexels";
             await WaitForQueryAsync("pexels");
             var search = await _engine!.ExecuteScriptAsync("document.querySelectorAll('#pgrid .card').length === 1 && !document.querySelector('#q')");
@@ -153,17 +178,18 @@ internal sealed class VaultDeskPreviewWindow : Window
                       spot.classList.contains("on") && getComputedStyle(spot).pointerEvents === "none";
                   document.documentElement.dispatchEvent(new PointerEvent("pointerleave"));
                   check.spotlightClears = !spot.classList.contains("on");
+                  check.smallSpotlight = getComputedStyle(spot).getPropertyValue("--spot-radius").trim() === "60px" && getComputedStyle(spot).backgroundImage.includes("radial-gradient");
                   check.toolbarGlass = getComputedStyle(tgrid.querySelector(".tile")).backgroundImage.includes("linear-gradient");
                   return check;
                 })()
                 """);
             using var parsed = JsonDocument.Parse(result);
-            var pass = search == "true" && parsed.RootElement.EnumerateObject().All(p => p.Value.GetBoolean());
+            var pass = closed == "true" && reopened == "true" && search == "true" && parsed.RootElement.EnumerateObject().All(p => p.Value.GetBoolean());
             await Task.Delay(500);
             var shot = await _engine.CapturePreviewAsync();
             if (shot.Length == 0) throw new InvalidOperationException("No WebView2 screenshot.");
             File.WriteAllBytes(Path.ChangeExtension(logPath, ".png"), shot);
-            File.WriteAllText(logPath, (pass ? "PASS " : "FAIL ") + "addressSearch=" + search + " " + result);
+            File.WriteAllText(logPath, (pass ? "PASS " : "FAIL ") + "sidebarClosed=" + closed + " sidebarReopened=" + reopened + " addressSearch=" + search + " " + result);
             return pass ? 0 : 1;
         }
         catch (Exception e)
