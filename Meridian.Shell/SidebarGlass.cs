@@ -175,7 +175,7 @@ internal static class SidebarGlass
     private static void ApplyStableFill(Border panel, bool dark, Color tint)
     {
         var white = Color.FromArgb(255, 255, 255, 255);
-        var shade = dark ? Color.FromArgb(255, 12, 18, 30) : Color.FromArgb(255, 221, 231, 246);
+        var shade = dark ? Color.FromArgb(255, 36, 38, 43) : Color.FromArgb(255, 225, 229, 235);
         var top = Mix(tint, white, dark ? 0.045 : 0.22);
         var bottom = Mix(tint, shade, 0.17);
         if (panel.Background is LinearGradientBrush old && old.GradientStops.Count == 3)
@@ -202,7 +202,7 @@ internal static class SidebarGlass
     // foreground contrast, and the solid fallback must remain readable without transparency.
     internal static (Color Tint, Color Fallback) CreateColors(bool dark, Color? page)
     {
-        var tint = GlassSurface.PanelTone(dark);
+        var tint = dark ? Color.FromArgb(255, 55, 57, 61) : Color.FromArgb(255, 241, 242, 244);
         var fallback = tint;
         return page is { } color
             ? (Mix(tint, color, dark ? 0.11 : 0.08), Mix(fallback, color, dark ? 0.08 : 0.05))

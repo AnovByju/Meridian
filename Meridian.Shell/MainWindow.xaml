@@ -702,7 +702,7 @@
                                             <FontIcon Glyph="{Binding AudioGlyph}" FontSize="10" />
                                         </Button>
                                     </Grid>
-                                    <Border Grid.Row="1" CornerRadius="10" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource ControlFillColorSecondaryBrush}">
+                                    <Border Grid.Row="1" CornerRadius="12" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource ControlFillColorSecondaryBrush}">
                                         <Grid>
                                             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="5" Visibility="{Binding OverviewPreviewPlaceholder}">
                                                 <FontIcon Glyph="&#xE774;" FontSize="20" Opacity=".62" />

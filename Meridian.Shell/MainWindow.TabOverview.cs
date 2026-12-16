@@ -178,7 +178,7 @@ public sealed partial class MainWindow
             var usedCachedPreview = !useSurfaceMotion && !resumed && ActiveTab is { PreviewImage: { } cached } cachedTab &&
                 TryStartOverviewFlight(cachedTab, cached, open: true, revision);
             _ = RefreshTabOverviewPreviewsAsync(revision, allowActiveFlight: !useSurfaceMotion && !resumed && !usedCachedPreview);
-            _ = RevealOverviewRefractionAsync(revision);
+
         }
         else
         {
@@ -589,8 +589,16 @@ public sealed partial class MainWindow
         catch { }
     }
 
+    private Color? _overviewMaterialPageColor;
+
+    private void RefreshTabOverviewGlassTint()
+    {
+        if (IsTabOverviewOpen) UpdateTabOverviewPalette(_overviewMaterialPageColor);
+    }
+
     internal void UpdateTabOverviewPalette(Color? pageColor)
     {
+        _overviewMaterialPageColor = pageColor;
         var theme = !_isHighContrast && pageColor is { } color ? PickChromeTheme(color) : ElementTheme.Default;
         TabOverviewOverlay.RequestedTheme = theme;
 
@@ -608,16 +616,27 @@ public sealed partial class MainWindow
         var readable = pageColor is { } tint ? KeepChromeReadable(tint, theme) : baseTone;
         static byte Mix(byte tone, byte page) => (byte)((tone * 3 + page) / 4);
         var materialTone = Color.FromArgb(255, Mix(baseTone.R, readable.R), Mix(baseTone.G, readable.G), Mix(baseTone.B, readable.B));
-        // Start with the same opaque base that remains under the blurred page sample.
+        if (!OpticalGlassAllowed())
+        {
+            TabOverviewOverlay.Background = new SolidColorBrush(materialTone);
+            TabOverviewOverlay.BorderBrush = new SolidColorBrush(dark
+                ? Color.FromArgb(255, 100, 110, 123) : Color.FromArgb(255, 157, 167, 179));
+            TabOverviewTint.Background = null;
+            ResetOverviewRefraction();
+            return;
+        }
+
+        // The opaque base guarantees legibility and prevents a page image from
+        // showing through the overview. The native effect samples XAML only.
         const byte washAlpha = 255;
         var fill = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0.86, 1) };
         Color Shade(Color tone, int n) => Color.FromArgb(washAlpha,
             (byte)Math.Clamp(tone.R + n, 0, 255), (byte)Math.Clamp(tone.G + n, 0, 255), (byte)Math.Clamp(tone.B + n, 0, 255));
-        fill.GradientStops.Add(new GradientStop { Offset = 0, Color = Shade(materialTone, dark ? 12 : 7) });
+        fill.GradientStops.Add(new GradientStop { Offset = 0, Color = Shade(materialTone, dark ? 18 : 10) });
         fill.GradientStops.Add(new GradientStop { Offset = 0.51, Color = Shade(materialTone, 0) });
         fill.GradientStops.Add(new GradientStop { Offset = 1, Color = Shade(materialTone, dark ? -6 : -9) });
         TabOverviewOverlay.Background = fill;
-        TabOverviewOverlay.BorderBrush = GlassSurface.CreatePanelRim(dark);
+        TabOverviewOverlay.BorderBrush = SidebarGlass.CreateLensRim(dark, inset: false);
 
         var wash = new LinearGradientBrush
         {
@@ -637,45 +656,48 @@ public sealed partial class MainWindow
             Color = Color.FromArgb(dark ? (byte)45 : (byte)19, readable.R, readable.G, readable.B), Offset = 1
         });
         TabOverviewTint.Background = wash;
+        if (IsTabOverviewOpen)
+        {
+            if (TabOverviewRefraction.Background is not PopupGaussianBrush glass ||
+                glass.TintStrength != _glassTintStrength || glass.FallbackColor != materialTone)
+            {
+                TabOverviewRefraction.Background = new PopupGaussianBrush
+                {
+                    FallbackColor = materialTone,
+                    TintStrength = _glassTintStrength
+                };
+            }
+            // A quieter optical coat leaves the rim and light wash readable at
+            // either end of the setting, rather than whitening all previews.
+            TabOverviewRefraction.Opacity = 0.46 + (_glassTintStrength / 100d) * 0.18;
+        }
     }
 
     private void ResetOverviewRefraction()
     {
         TabOverviewRefraction.Background = null;
-        var visual = ElementCompositionPreview.GetElementVisual(TabOverviewRefraction);
-        visual.StopAnimation("Opacity");
-        visual.Opacity = 0;
+        TabOverviewRefraction.Opacity = 0;
     }
-
-    private async Task RevealOverviewRefractionAsync(int revision)
-    {
-        if (!OpticalGlassAllowed()) return;
-        bool Current() => IsTabOverviewOpen && revision == _tabOverviewRevision;
-        if (!Current()) return;
-        await SetOpticalGlassAsync(TabOverviewRefraction, Current);
-        if (!Current() || TabOverviewRefraction.Background is not ImageBrush) return;
-        var visual = ElementCompositionPreview.GetElementVisual(TabOverviewRefraction);
-        if (!MotionTokens.ShouldAnimate(Store))
-        {
-            visual.Opacity = 0.34f;
-            return;
-        }
-
-        var reveal = visual.Compositor.CreateScalarKeyFrameAnimation();
-        reveal.Duration = TimeSpan.FromMilliseconds(145);
-        reveal.StopBehavior = AnimationStopBehavior.SetToFinalValue;
-        reveal.InsertKeyFrame(0, 0);
-        reveal.InsertKeyFrame(1, 0.34f, MotionTokens.ChromeEase(visual.Compositor));
-        visual.StartAnimation("Opacity", reveal);
-    }
-
     internal bool VerifyTabOverviewGlassForTest()
     {
         if (_isHighContrast) return true;
+        var oldTint = _glassTintStrength;
         SetTabOverviewOpen(true);
         try
         {
+            if (!IsTabOverviewOpen) return false;
             UpdateTabOverviewPalette(Color.FromArgb(255, 24, 28, 38));
+            if (!OpticalGlassAllowed())
+                return TabOverviewOverlay.Background is SolidColorBrush && TabOverviewRefraction.Background is null;
+            _glassTintStrength = 0;
+            RefreshTabOverviewGlassTint();
+            var clear = TabOverviewRefraction.Background as PopupGaussianBrush;
+            _glassTintStrength = 100;
+            RefreshTabOverviewGlassTint();
+            if (clear is not { TintStrength: 0 } ||
+                TabOverviewRefraction.Background is not PopupGaussianBrush { TintStrength: 100 } tinted ||
+                clear.BackdropContribution <= tinted.BackdropContribution)
+                return false;
             var dark = TabOverviewOverlay.Background as LinearGradientBrush;
             var darkApplied = TabOverviewOverlay.RequestedTheme == ElementTheme.Dark &&
                 TabOverviewOverlay.BorderBrush is LinearGradientBrush && TabOverviewTint.Background is LinearGradientBrush;
@@ -690,6 +712,7 @@ public sealed partial class MainWindow
         }
         finally
         {
+            _glassTintStrength = oldTint;
             SetTabOverviewOpen(false);
             UpdateTabOverviewPalette((ToolbarGlassSurface.Background as AcrylicBrush)?.TintColor);
         }

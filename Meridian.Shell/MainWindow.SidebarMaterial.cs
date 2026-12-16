@@ -1,11 +1,16 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Windows.Foundation;
+using Windows.UI;
 
 namespace Meridian.Shell;
 
 public sealed partial class MainWindow
 {
+    private Border? _sidebarScene;
+    private (bool Dark, int Strength, Color? Tint)? _sidebarSceneRecipe;
+    private Color? _sidebarSceneTint;
     private Border? _sidebarInsetLens;
     private bool? _sidebarInsetLensDark;
 
@@ -57,8 +62,9 @@ public sealed partial class MainWindow
         SidebarDockBacking.Opacity = !_isHighContrast && SidebarGlass.UseGaussian
             ? .12 + .48 * (_glassTintStrength / 100d) : 1;
         if (SidebarOpticalHost is not { } host) return;
-        if (!SidebarGlass.UseGaussian)
+        if (_isHighContrast || !SidebarGlass.UseGaussian)
         {
+            if (_sidebarScene is { } scene) scene.Visibility = Visibility.Collapsed;
             if (_sidebarInsetLens is { } old) old.Visibility = Visibility.Collapsed;
             return;
         }
@@ -77,12 +83,91 @@ public sealed partial class MainWindow
         }
 
         var dark = SidebarPanel.ActualTheme == ElementTheme.Dark;
+        ApplySidebarScene(host, dark);
         if (_sidebarInsetLensDark != dark)
         {
             _sidebarInsetLensDark = dark;
             _sidebarInsetLens.BorderBrush = SidebarGlass.CreateLensRim(dark, inset: true);
         }
         _sidebarInsetLens.Visibility = Visibility.Visible;
+    }
+
+    private void SetSidebarSceneColor(Color? tint)
+    {
+        if (_sidebarSceneTint == tint) return;
+        _sidebarSceneTint = tint;
+        // Color sampling also runs inside tab-strip reparenting. Update the
+        // existing paint only; do not insert visuals or change dock layout there.
+        if (_sidebarScene is { Visibility: Visibility.Visible } && SidebarPanel.IsLoaded)
+            UpdateSidebarSceneBrush(SidebarPanel.ActualTheme == ElementTheme.Dark);
+    }
+
+    private void ApplySidebarScene(Grid host, bool dark)
+    {
+        if (_sidebarScene is null)
+        {
+            _sidebarScene = new Border
+            {
+                CornerRadius = new CornerRadius(18),
+                IsHitTestVisible = false
+            };
+            host.Children.Insert(0, _sidebarScene);
+        }
+        _sidebarScene.Visibility = Visibility.Visible;
+        UpdateSidebarSceneBrush(dark);
+    }
+
+    private void UpdateSidebarSceneBrush(bool dark)
+    {
+        if (_sidebarScene is not { } scene) return;
+        var recipe = (dark, _glassTintStrength, _sidebarSceneTint);
+        if (_sidebarSceneRecipe == recipe) return;
+        _sidebarSceneRecipe = recipe;
+        scene.Background = CreateSidebarSceneBrush(dark, _glassTintStrength, _sidebarSceneTint);
+    }
+
+    // A docked WebView is beside this surface, not behind it. Its composition
+    // pixels cannot be sampled from the app layer even in the floating layout.
+    // Paint broad color bands in the sidebar itself using our existing chrome
+    // color only. Smooth, bounded color gives the lens a dependable source
+    // without capturing any page or wallpaper pixels or exposing sharp content.
+    internal static LinearGradientBrush CreateSidebarSceneBrush(bool dark, int tintStrength, Color? pageTint)
+    {
+        double strength = Math.Clamp(tintStrength, 0, 100) / 100d;
+        byte coverage = (byte)Math.Round(226 + strength * 25);
+        var brush = new LinearGradientBrush { StartPoint = new Point(.02, .03), EndPoint = new Point(.92, .97) };
+        void Add(double offset, byte r, byte g, byte b, double pageWeight)
+        {
+            double amount = pageTint is null ? 0 : pageWeight * (1 - .66 * strength);
+            var source = pageTint.GetValueOrDefault();
+            byte Channel(byte value, byte site)
+            {
+                var limitedSite = dark ? Math.Clamp((int)site, 37, 103) : Math.Clamp((int)site, 195, 255);
+                return (byte)Math.Round(value + (limitedSite - value) * amount);
+            }
+            brush.GradientStops.Add(new GradientStop
+            {
+                Offset = offset,
+                Color = Color.FromArgb(coverage, Channel(r, source.R), Channel(g, source.G), Channel(b, source.B))
+            });
+        }
+
+        if (dark)
+        {
+            Add(0, 76, 78, 83, .56);
+            Add(.39, 57, 59, 64, .34);
+            Add(.74, 47, 49, 54, .24);
+            Add(1, 60, 62, 66, .40);
+        }
+        else
+        {
+            Add(0, 253, 253, 254, .43);
+            Add(.39, 237, 238, 240, .39);
+            Add(.74, 222, 226, 230, .23);
+            Add(1, 241, 243, 246, .40);
+        }
+
+        return brush;
     }
 
     private void OnSidebarOpticalThemeChanged(FrameworkElement sender, object args) => RefreshSidebarLens();

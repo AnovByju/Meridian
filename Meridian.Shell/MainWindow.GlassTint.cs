@@ -32,6 +32,7 @@ public sealed partial class MainWindow
                 ApplyPopupRustGlass(panel, binding.Theme, binding.HighContrast, binding.Bevel, binding.Stronger);
 
         RefreshUtilityPopupAcrylicTint(value);
+        RefreshTabOverviewGlassTint();
         if (RootGrid.XamlRoot is not { } root) return;
         try
         {
@@ -46,6 +47,7 @@ public sealed partial class MainWindow
     {
         var old = _glassTintStrength;
         var wasOpen = IsSidebarVisible;
+        var savedSceneTint = _sidebarSceneTint;
         var scratch = new Border();
         try
         {
@@ -60,17 +62,29 @@ public sealed partial class MainWindow
             if (SidebarPanel.Background is not PopupGaussianBrush { TintStrength: 0 } sidebarClear ||
                 scratch.Background is not PopupGaussianBrush { TintStrength: 0 } menuClear)
                 return false;
+            UpdateSidebarBackingTint(Color.FromArgb(255, 32, 120, 170));
             var backingClear = SidebarDockBacking.Opacity;
+            if (_sidebarScene is not { Visibility: Visibility.Visible, IsHitTestVisible: false,
+                Background: LinearGradientBrush sceneClear } ||
+                sceneClear.GradientStops.Count != 4 ||
+                sceneClear.GradientStops.Select(s => s.Color.R).Distinct().Count() < 3 ||
+                sceneClear.GradientStops.Any(s => s.Color.R < 35))
+                return false;
+
             ApplyGlassTintPreference(100);
+            UpdateSidebarBackingTint(Color.FromArgb(255, 34, 125, 176));
             ApplyPopupRustGlass(scratch, theme, bevel: false);
             return SidebarPanel.Background is PopupGaussianBrush { TintStrength: 100 } sidebarTinted &&
                 scratch.Background is PopupGaussianBrush { TintStrength: 100 } menuTinted &&
                 sidebarClear.BackdropContribution > sidebarTinted.BackdropContribution + .25f &&
                 menuClear.BackdropContribution > menuTinted.BackdropContribution + .25f &&
-                SidebarDockBacking.Opacity > backingClear + .35;
+                SidebarDockBacking.Opacity > backingClear + .35 &&
+                _sidebarScene?.Background is LinearGradientBrush sceneTinted &&
+                sceneTinted.GradientStops[0].Color.A > sceneClear.GradientStops[0].Color.A;
         }
         finally
         {
+            UpdateSidebarBackingTint(savedSceneTint);
             ApplyGlassTintPreference(old);
             if (!wasOpen) SetSidebarOpenWithMotion(false, animate: false);
         }
