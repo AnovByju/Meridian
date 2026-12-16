@@ -548,7 +548,6 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
-                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <Grid>
                         <TextBlock Text="All Tabs" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
@@ -582,7 +581,13 @@
                                         </Button>
                                     </Grid>
                                     <Border Grid.Row="1" CornerRadius="10" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource ControlFillColorSecondaryBrush}">
-                                        <Image x:Name="OverviewPreviewImage" Source="{Binding PreviewImage}" Stretch="UniformToFill" />
+                                        <Grid>
+                                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="5" Visibility="{Binding OverviewPreviewPlaceholder}">
+                                                <FontIcon Glyph="&#xE774;" FontSize="20" Opacity=".62" />
+                                                <TextBlock Text="{Binding Title}" MaxWidth="176" TextTrimming="CharacterEllipsis" TextAlignment="Center" Opacity=".75" FontSize="12" />
+                                            </StackPanel>
+                                            <Image x:Name="OverviewPreviewImage" Source="{Binding PreviewImage}" Stretch="Uniform" />
+                                        </Grid>
                                     </Border>
                                     <Border Grid.Row="1" CornerRadius="10" BorderThickness="2" BorderBrush="{ThemeResource AccentFillColorDefaultBrush}" Visibility="{Binding SelectedVisibility}" IsHitTestVisible="False" />
                                     <Button Grid.Row="1" Content="{Binding OverviewStackLabel}" Visibility="{Binding OverviewStackVisibility}" Tag="{Binding}" Click="OnOverviewStackClick"
@@ -608,18 +613,7 @@
                         </GridView.ItemTemplateSelector>
                     </GridView>
                     <TextBlock x:Name="TabOverviewNoResults" Grid.Row="1" Text="No tabs match your search." Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
-                    <Border x:Name="TabOverviewShelf" Grid.Row="2" Margin="6,0" MaxWidth="760" HorizontalAlignment="Center" CornerRadius="16" Padding="12,5">
-                        <Grid ColumnSpacing="10">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="Recently Closed" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" />
-                            <ScrollViewer Grid.Column="1" HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Auto" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Hidden">
-                                <StackPanel x:Name="TabOverviewRecentlyClosed" Orientation="Horizontal" Spacing="6" />
-                            </ScrollViewer>
-                        </Grid>
-                    </Border>
+
                 </Grid>
             </Grid>
         </Border>

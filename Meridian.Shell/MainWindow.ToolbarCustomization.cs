@@ -274,7 +274,7 @@ public sealed partial class MainWindow
         var shown = 0;
         var hasDownloads = Store.Downloads.Count > 0 || Volatile.Read(ref _activeVaultTransfers) > 0;
         foreach (var id in _toolbarLayout.Order)
-            OptionalToolbarButton(id).Visibility = _toolbarLayout.Allows(id, hasDownloads) && shown++ < capacity
+            OptionalToolbarButton(id).Visibility = !(IsTabOverviewOpen && id == "downloads") && _toolbarLayout.Allows(id, hasDownloads) && shown++ < capacity
                 ? Visibility.Visible : Visibility.Collapsed;
     }
 

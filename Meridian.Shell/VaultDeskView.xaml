@@ -21,7 +21,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <Grid.ColumnDefinitions><ColumnDefinition Width="156" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+        <Grid.ColumnDefinitions><ColumnDefinition x:Name="RailColumn" Width="184" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
         <Grid Grid.ColumnSpan="2" ColumnSpacing="8">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
             <StackPanel Spacing="3">
@@ -35,18 +35,26 @@
                 <Button Content="Done" Click="OnDoneClick" Style="{StaticResource VaultToolbarButton}" AutomationProperties.Name="Close Vault Desk" />
             </StackPanel>
         </Grid>
-        <Grid Grid.Row="1" Grid.RowSpan="3" Padding="6" RowSpacing="6" CornerRadius="10"
+        <Grid x:Name="VaultRail" Grid.Row="1" Grid.RowSpan="3" Padding="8" RowSpacing="6" CornerRadius="15"
               Background="{ThemeResource VaultGlassCard}" BorderBrush="{ThemeResource VaultGlassInnerRim}" BorderThickness="1">
-            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-            <Button x:Name="ProjectsButton" Click="OnProjectsClick" Style="{StaticResource VaultToolbarButton}"
+            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+            <Grid ColumnSpacing="5">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <TextBlock Text="Folders" FontWeight="SemiBold" Padding="8,0" VerticalAlignment="Center" FontSize="12" />
+                <Button x:Name="CloseRailButton" Grid.Column="1" Click="OnRailToggleClick" Width="30" Padding="0"
+                        Style="{StaticResource VaultToolbarButton}" AutomationProperties.Name="Hide Vault sidebar">
+                    <FontIcon Glyph="&#xE8A0;" FontSize="13" />
+                </Button>
+            </Grid>
+            <Button x:Name="ProjectsButton" Grid.Row="1" Click="OnProjectsClick" Style="{StaticResource VaultToolbarButton}"
                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" AutomationProperties.Name="Back to folders">
                 <StackPanel Orientation="Horizontal" Spacing="7"><FontIcon Glyph="&#xE72B;" FontSize="12" /><TextBlock Text="All Folders" /></StackPanel>
             </Button>
-            <Button x:Name="NewFolderButton" Grid.Row="1" Click="OnNewFolderClick" Style="{StaticResource VaultToolbarButton}"
+            <Button x:Name="NewFolderButton" Grid.Row="2" Click="OnNewFolderClick" Style="{StaticResource VaultToolbarButton}"
                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" AutomationProperties.Name="New Folder">
                 <StackPanel Orientation="Horizontal" Spacing="7"><SymbolIcon Symbol="Add" /><TextBlock Text="New Folder" /></StackPanel>
             </Button>
-            <ListView x:Name="FolderSidebar" Grid.Row="2" SelectionMode="Single" IsItemClickEnabled="True" ItemClick="OnProjectClick"
+            <ListView x:Name="FolderSidebar" Grid.Row="3" SelectionMode="Single" IsItemClickEnabled="True" ItemClick="OnProjectClick"
                       AutomationProperties.Name="Vault folders" Background="Transparent"
                       ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                 <ListView.ItemTemplate>
@@ -60,6 +68,11 @@
                 </ListView.ItemTemplate>
             </ListView>
         </Grid>
+        <Button x:Name="OpenRailButton" Grid.Row="1" Click="OnRailToggleClick"
+                Width="32" Padding="0" VerticalAlignment="Top" Visibility="Collapsed"
+                Style="{StaticResource VaultToolbarButton}" AutomationProperties.Name="Show Vault sidebar">
+            <FontIcon Glyph="&#xE8A0;" FontSize="13" />
+        </Button>
         <Grid Grid.Row="1" Grid.Column="1" RowSpacing="6">
             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
             <TextBlock x:Name="Status" TextWrapping="Wrap" FontSize="12" VerticalAlignment="Center"
@@ -75,14 +88,15 @@
                       AutomationProperties.Name="Vault projects" ScrollViewer.HorizontalScrollMode="Disabled">
                 <GridView.ItemTemplate>
                     <DataTemplate>
-                        <Border Width="220" Height="125" Margin="4" Padding="14" CornerRadius="16"
+                        <Border Width="220" Height="148" Margin="4" CornerRadius="16"
                                 Background="{ThemeResource VaultGlassCard}"
                                 BorderBrush="{ThemeResource VaultGlassRim}" BorderThickness="1">
-                            <Grid RowSpacing="6">
+                            <Grid x:Name="TabSpotTarget" RowSpacing="6">
                                 <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                                <Border Grid.RowSpan="2" local:SpotlightHook.Enabled="True" IsHitTestVisible="False" Opacity="0" />
                                 <FontIcon Glyph="&#xE8B7;" FontSize="36" HorizontalAlignment="Center"
                                           VerticalAlignment="Center" Foreground="{ThemeResource VaultGlassIcon}" />
-                                <Grid Grid.Row="1" ColumnSpacing="9">
+                                <Grid Grid.Row="1" ColumnSpacing="9" Padding="12,3,12,11">
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                     <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                                     <TextBlock Text="{Binding Details}" Grid.Column="1" FontSize="12" VerticalAlignment="Center"

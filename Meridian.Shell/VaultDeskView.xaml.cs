@@ -54,7 +54,33 @@ public sealed partial class VaultDeskView : UserControl
         _media.Stop();
     }
 
-    internal void FocusDesk() => NewFolderButton.Focus(FocusState.Programmatic);
+    internal void FocusDesk() =>
+        (VaultRail.Visibility == Visibility.Visible ? NewFolderButton : OpenRailButton).Focus(FocusState.Programmatic);
+
+    private void OnRailToggleClick(object sender, RoutedEventArgs e)
+    {
+        var open = VaultRail.Visibility != Visibility.Visible;
+        VaultRail.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        OpenRailButton.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
+        RailColumn.Width = new GridLength(open ? 184 : 32);
+        var target = open ? CloseRailButton : OpenRailButton;
+        target.Focus(FocusState.Programmatic);
+        if (open && MotionAllowed?.Invoke() == true)
+            MotionTokens.RevealChromeOpacity(VaultRail, .86f, TimeSpan.FromMilliseconds(155));
+    }
+
+    internal bool VerifyNativeVaultSidebarForTest()
+    {
+        var project = _project;
+        var initiallyOpen = VaultRail.Visibility == Visibility.Visible;
+        if (!initiallyOpen) OnRailToggleClick(OpenRailButton, new RoutedEventArgs());
+        OnRailToggleClick(CloseRailButton, new RoutedEventArgs());
+        var closed = VaultRail.Visibility == Visibility.Collapsed && OpenRailButton.Visibility == Visibility.Visible;
+        OnRailToggleClick(OpenRailButton, new RoutedEventArgs());
+        var reopened = VaultRail.Visibility == Visibility.Visible && OpenRailButton.Visibility == Visibility.Collapsed;
+        if (!initiallyOpen) OnRailToggleClick(CloseRailButton, new RoutedEventArgs());
+        return closed && reopened && _project == project;
+    }
 
     internal Task RefreshAsync()
     {

@@ -125,6 +125,9 @@ public sealed partial class MainWindow
         var previousFlight = _overviewFlight;
         ClearOverviewFlight();
         _isTabOverviewOpen = open;
+        UpdateToolbarCustomizationVisibility();
+        SidebarDownloadsButton.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
+        if (open) DownloadsFlyout.Hide();
         HideToolbarTooltip();
 
         if (open)
@@ -140,7 +143,6 @@ public sealed partial class MainWindow
             TabOverviewSearchBox.Visibility = Visibility.Visible;
             TabOverviewSearchBox.Text = "";
             RefreshOverviewTiles();
-            RefreshOverviewShelf();
             TabOverviewOverlay.Visibility = Visibility.Visible;
             TabOverviewOverlay.IsHitTestVisible = true;
             TabOverviewGrid.SelectedItem = ActiveTab;
@@ -191,14 +193,14 @@ public sealed partial class MainWindow
 
         for (DependencyObject? current = element; current is not null; current = VisualTreeHelper.GetParent(current))
         {
-            if (ReferenceEquals(current, TabOverviewButton) || ReferenceEquals(current, TabOverviewShelf) || current is GridViewItem or Button or TextBox
+            if (ReferenceEquals(current, TabOverviewButton) || current is GridViewItem or Button or TextBox
                 or Microsoft.UI.Xaml.Controls.Primitives.ScrollBar or Microsoft.UI.Xaml.Controls.Primitives.Thumb)
                 return;
             if (ReferenceEquals(current, TabOverviewOverlay))
                 break;
         }
 
-        SetTabOverviewOpen(false);
+        DismissOverviewByPointer();
     }
 
     private bool IsInsideTabOverview(DependencyObject element)
@@ -217,33 +219,112 @@ public sealed partial class MainWindow
         TabOverviewButton.Focus(FocusState.Programmatic);
     }
 
+    private void DismissOverviewByPointer() => SetTabOverviewOpen(false, select: null, surfaceMotion: true);
+
     private async Task RefreshTabOverviewPreviewsAsync(int revision, bool allowActiveFlight)
     {
-        // The same active-tab capture powers both the thumbnail and the transition.
         var began = Stopwatch.GetTimestamp();
         var active = ActiveTab;
-        var tabs = Tabs.OrderByDescending(tab => ReferenceEquals(tab, active)).ToArray();
+        var tabs = Tabs.OrderByDescending(tab => ReferenceEquals(tab, active))
+            .ThenByDescending(tab => tab.LastActiveUtc).ToArray();
         foreach (var tab in tabs)
         {
             if (revision != _tabOverviewRevision || !IsTabOverviewOpen) return;
-            try
-            {
-                var uri = tab.Engine.State.Uri;
-                var bytes = await tab.Engine.CapturePreviewAsync();
-                if (revision != _tabOverviewRevision || tab.Engine.State.Uri != uri ||
-                    bytes.Length == 0 || !Tabs.Contains(tab)) continue;
-                var bmp = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
-                using var stream = new MemoryStream(bytes);
-                await bmp.SetSourceAsync(stream.AsRandomAccessStream());
-                if (revision != _tabOverviewRevision || tab.Engine.State.Uri != uri || !Tabs.Contains(tab)) continue;
-                tab.PreviewImage = bmp;
-                if (allowActiveFlight && ReferenceEquals(tab, active) && ReferenceEquals(tab, ActiveTab) &&
-                    Stopwatch.GetElapsedTime(began) < TimeSpan.FromMilliseconds(190))
-                    TryStartOverviewFlight(tab, bmp, open: true, revision);
-            }
-            catch { /* Preview capture is optional. */ }
+            var isActive = ReferenceEquals(tab, ActiveTab);
+            if (!isActive && tab.PreviewImage is not null && tab.OverviewPreviewUri == tab.Engine.State.Uri) continue;
+            var image = await CaptureOverviewThumbnailAsync(tab, revision, stageBackground: !isActive);
+            if (image is not null && allowActiveFlight && ReferenceEquals(tab, active) &&
+                ReferenceEquals(tab, ActiveTab) && Stopwatch.GetElapsedTime(began).TotalMilliseconds < 190 &&
+                IsTabOverviewOpen && revision == _tabOverviewRevision)
+                TryStartOverviewFlight(tab, image, open: true, revision);
         }
     }
+
+    private readonly SemaphoreSlim _overviewCaptureGate = new(1, 1);
+
+    private async Task<Microsoft.UI.Xaml.Media.Imaging.BitmapImage?> CaptureOverviewThumbnailAsync(
+        BrowserTab tab, int? revision = null, bool stageBackground = false)
+    {
+        await _overviewCaptureGate.WaitAsync();
+        try
+        {
+            bool Current() => Tabs.Contains(tab) &&
+                (!revision.HasValue || (revision.Value == _tabOverviewRevision && IsTabOverviewOpen));
+            if (!Current() || tab.Engine.State.Uri is not { } uri ||
+                tab.Engine.Surface is not FrameworkElement surface)
+                return null;
+            if (!stageBackground && !ReferenceEquals(tab, ActiveTab)) return null;
+
+            var staged = stageBackground && !ReferenceEquals(tab, ActiveTab) &&
+                surface.Visibility != Visibility.Visible;
+            var wasHitTestVisible = surface.IsHitTestVisible;
+            var oldZ = Canvas.GetZIndex(surface);
+            byte[] bytes = [];
+            try
+            {
+                if (staged)
+                {
+                    // WebView2 cannot reliably capture a collapsed controller. Let it paint
+                    // behind the active surface without selecting it or taking input.
+                    Canvas.SetZIndex(surface, -1);
+                    surface.IsHitTestVisible = false;
+                    surface.Visibility = Visibility.Visible;
+                    WebViewHost.UpdateLayout();
+                    await Task.Delay(110);
+                }
+                for (var i = 0; i < 6 && Current() && tab.Engine.State.IsLoading; i++)
+                    await Task.Delay(60);
+                if (!Current() || tab.Engine.State.Uri != uri || tab.Engine.State.IsLoading) return null;
+                bytes = await tab.Engine.CapturePreviewAsync();
+            }
+            finally
+            {
+                if (staged)
+                {
+                    Canvas.SetZIndex(surface, oldZ);
+                    surface.IsHitTestVisible = wasHitTestVisible;
+                    if (!ReferenceEquals(tab, ActiveTab)) surface.Visibility = Visibility.Collapsed;
+                }
+            }
+            if (!Current() || tab.Engine.State.Uri != uri || bytes.Length == 0) return null;
+            using var stream = new MemoryStream(bytes);
+            var image = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+            await image.SetSourceAsync(stream.AsRandomAccessStream());
+            if (!Current() || tab.Engine.State.Uri != uri || image.PixelWidth < 8 || image.PixelHeight < 8)
+                return null;
+            tab.OverviewPreviewUri = uri;
+            tab.PreviewImage = image;
+            return image;
+        }
+        catch { return null; } // Preserve any earlier successful frame.
+        finally { _overviewCaptureGate.Release(); }
+    }
+
+    private async Task CacheOverviewThumbnailAfterLoadAsync(BrowserTab tab, Uri uri)
+    {
+        await Task.Delay(145);
+        if (ReferenceEquals(tab, ActiveTab) && tab.Engine.State.Uri == uri)
+            await CaptureOverviewThumbnailAsync(tab);
+    }
+
+    internal async Task<bool> VerifyOverviewPointerDismissAndBackgroundThumbnailAsync()
+    {
+        var active = ActiveTab;
+        var background = Tabs.FirstOrDefault(tab => !ReferenceEquals(tab, active) &&
+            tab.Engine.State.Uri?.Scheme is "http" or "https");
+        if (background is null) return false;
+        SetTabOverviewOpen(true, select: null, surfaceMotion: true);
+        var result = await CaptureOverviewThumbnailAsync(background, _tabOverviewRevision, stageBackground: true);
+        var inBackground = result is { PixelWidth: > 8, PixelHeight: > 8 } &&
+            background.Engine.Surface is FrameworkElement { Visibility: Visibility.Collapsed } &&
+            ReferenceEquals(active, ActiveTab);
+        var exits = _overviewSnapshotExitCount;
+        DismissOverviewByPointer();
+        await Task.Delay(OverviewPinchFadeDuration + TimeSpan.FromMilliseconds(90));
+        return inBackground && !IsTabOverviewOpen && _overviewFlight is null && exits == _overviewSnapshotExitCount;
+    }
+
+
 
     private bool TryStartOverviewFlight(BrowserTab tab, ImageSource source, bool open, int revision, Rect? from = null)
     {
@@ -681,46 +762,35 @@ public sealed partial class MainWindow
         if (IsTabOverviewOpen)
         {
             RefreshOverviewTiles();
-            RefreshOverviewShelf();
         }
-    }
-
-    private void RefreshOverviewShelf()
-    {
-        TabOverviewRecentlyClosed.Children.Clear();
-        foreach (var entry in _closedTabs.Take(8))
-        {
-            var label = new TextBlock { Text = TabHistoryLabel(entry.Title, entry.Uri.AbsoluteUri),
-                FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 174 };
-            var button = new Button { Content = label, CornerRadius = new CornerRadius(13), Padding = new Thickness(9, 3, 9, 3) };
-            AutomationProperties.SetName(button, $"Restore {entry.Title}");
-            button.Click += async (_, _) =>
-            {
-                await ReopenRecentEntryAsync(entry);
-                if (!IsTabOverviewOpen) return;
-                RefreshOverviewTiles();
-                RefreshOverviewShelf();
-                _ = RefreshTabOverviewPreviewsAsync(_tabOverviewRevision, allowActiveFlight: false);
-            };
-            TabOverviewRecentlyClosed.Children.Add(button);
-        }
-        if (TabOverviewRecentlyClosed.Children.Count == 0)
-            TabOverviewRecentlyClosed.Children.Add(new TextBlock { Text = "No recently closed tabs", FontSize = 12,
-                Opacity = .72, Margin = new Thickness(0, 5, 0, 5), VerticalAlignment = VerticalAlignment.Center });
     }
 
     internal async Task<bool> VerifyOverviewReferenceForTestAsync()
     {
-        SetTabOverviewOpen(true);
-        var chrome = AddressFieldBorder.Child is Grid addressGrid && addressGrid.Children.Contains(TabOverviewSearchBox) &&
-            TabOverviewSearchBox.Visibility == Visibility.Visible && AddressBrowsingContent.Visibility == Visibility.Collapsed;
-        TabOverviewSearchBox.Text = "meridian-overview-no-tab-has-this-title-9ceaf";
-        for (var i = 0; i < 30 && TabOverviewGrid.Items.Count != 0; i++) await Task.Delay(14);
-        var empty = TabOverviewGrid.Items.Count == 0 && TabOverviewNoResults.Visibility == Visibility.Visible;
-        var shelf = TabOverviewRecentlyClosed.Children.Count > 0;
-        SetTabOverviewOpen(false);
-        return chrome && empty && shelf && AddressBrowsingContent.Visibility == Visibility.Visible &&
-            TabOverviewSearchBox.Visibility == Visibility.Collapsed;
+        var original = _toolbarLayout;
+        try
+        {
+            _toolbarLayout = new ToolbarLayout(["downloads", "pip", "overview", "share"], [], "always");
+            ApplyToolbarCustomization();
+            var before = DownloadsButton.Visibility == Visibility.Visible;
+            SetTabOverviewOpen(true);
+            var chrome = AddressFieldBorder.Child is Grid addressGrid && addressGrid.Children.Contains(TabOverviewSearchBox) &&
+                TabOverviewSearchBox.Visibility == Visibility.Visible && AddressBrowsingContent.Visibility == Visibility.Collapsed;
+            var hidden = DownloadsButton.Visibility == Visibility.Collapsed && SidebarDownloadsButton.Visibility == Visibility.Collapsed;
+            TabOverviewSearchBox.Text = "meridian-overview-no-tab-has-this-title-9ceaf";
+            for (var i = 0; i < 30 && TabOverviewGrid.Items.Count != 0; i++) await Task.Delay(14);
+            var empty = TabOverviewGrid.Items.Count == 0 && TabOverviewNoResults.Visibility == Visibility.Visible;
+            SetTabOverviewOpen(false);
+            return before && chrome && empty && hidden && AddressBrowsingContent.Visibility == Visibility.Visible &&
+                TabOverviewSearchBox.Visibility == Visibility.Collapsed && DownloadsButton.Visibility == Visibility.Visible &&
+                SidebarDownloadsButton.Visibility == Visibility.Visible;
+        }
+        finally
+        {
+            SetTabOverviewOpen(false);
+            _toolbarLayout = original;
+            ApplyToolbarCustomization();
+        }
     }
 
     private async Task OpenNewTabFromOverviewAsync()

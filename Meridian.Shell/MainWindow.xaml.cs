@@ -227,7 +227,6 @@ public sealed partial class MainWindow : Window
         GlassSurface.ApplyLiquidGlass(SidebarPill);
         GlassSurface.ApplyLiquidGlass(NavPill, useSoftRim: true);
         GlassSurface.ApplyLiquidGlass(RightActionsPill);
-        GlassSurface.ApplyLiquidGlass(TabOverviewShelf, useSoftRim: true);
         GlassSurface.ApplyLiquidGlass(AddressFieldBorder);
         AddressFieldBorder.ActualThemeChanged += (_, _) =>
         {
@@ -1255,6 +1254,11 @@ public sealed partial class MainWindow : Window
         engine.StateChanged += (_, e) => DispatcherQueue.TryEnqueue(() =>
         {
             tab.UpdateFromState(e.State);
+            if (tab.OverviewPreviewUri is { } previewUri && e.State.Uri is { } currentUri && currentUri != previewUri)
+            {
+                tab.OverviewPreviewUri = null;
+                tab.PreviewImage = null;
+            }
             if (e.State.FaviconUri is not null && e.State.Uri is not null && e.State.Uri.Scheme is "http" or "https")
                 _ = Store.CacheFaviconAsync(e.State.Uri.AbsoluteUri, e.State.FaviconUri);
             if (ReferenceEquals(ActiveTab, tab))
@@ -1277,7 +1281,11 @@ public sealed partial class MainWindow : Window
         {
             if (ReferenceEquals(ActiveTab, tab))
                 _ = UpdateToolbarTintAsync(tab, e.Uri, e.Success);
-            if (e.Success && ReferenceEquals(ActiveTab, tab)) _ = CheckAutomaticDraftAsync();
+            if (e.Success && ReferenceEquals(ActiveTab, tab))
+            {
+                _ = CheckAutomaticDraftAsync();
+                _ = CacheOverviewThumbnailAfterLoadAsync(tab, e.Uri);
+            }
             if (e.Success && !_isSelfTest && !IsStartPageUri(e.Uri))
             {
                 Store.RecordVisit(e.Title, e.Uri.AbsoluteUri);
@@ -2252,7 +2260,7 @@ public sealed partial class MainWindow : Window
         return true;
     }
 
-    private void OnTabOverviewCloseClick(object sender, RoutedEventArgs e) => SetTabOverviewOpen(false);
+    private void OnTabOverviewCloseClick(object sender, RoutedEventArgs e) => DismissOverviewByPointer();
 
     private void OnTabOverviewSearchChanged(object sender, TextChangedEventArgs e)
     {
@@ -2747,10 +2755,12 @@ internal sealed partial class BrowserTab : INotifyPropertyChanged
     public bool IsSuspended { get; set; }
 
     private BitmapImage? _previewImage;
+    internal Uri? OverviewPreviewUri { get; set; }
+    public Visibility OverviewPreviewPlaceholder => PreviewImage is null ? Visibility.Visible : Visibility.Collapsed;
     public BitmapImage? PreviewImage
     {
         get => _previewImage;
-        set { _previewImage = value; Changed(nameof(PreviewImage)); }
+        set { _previewImage = value; Changed(nameof(PreviewImage)); Changed(nameof(OverviewPreviewPlaceholder)); }
     }
 
     private string _title = "New Tab";

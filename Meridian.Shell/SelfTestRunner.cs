@@ -438,7 +438,8 @@ internal static class SelfTestRunner
             Record("OverviewPinchBothWaysKeepsThePageWithoutSnapshotZoom", await window.VerifyOverviewPinchFadeAsync());
             Record("OverviewToolbarButtonUsesSurfaceMotionBothWays", await window.VerifyOverviewToolbarMotionAsync());
             Record("OverviewNewTabTileFollowsCardsInFullContentArea", await window.VerifyOverviewNewTabTileAsync());
-            Record("OverviewReferenceAddressSearchAndRecoveryShelf", await window.VerifyOverviewReferenceForTestAsync());
+            Record("OverviewUsesAddressSearchAndHidesDownloadsOnlyWhileOpen", await window.VerifyOverviewReferenceForTestAsync());
+            Record("OverviewBackgroundThumbnailAndPointerMotion", await window.VerifyOverviewPointerDismissAndBackgroundThumbnailAsync());
             Record("TabStripUsesSharedRoundedTrack", window.TabStripUsesSharedTrackForTest);
 
             window.ReorderTab(0, 1);
@@ -629,6 +630,7 @@ internal static class SelfTestRunner
             var audioEntry = deskCatalog.Record(fixtureAudio, null, DateTimeOffset.UtcNow, project.Name);
             var videoEntry = deskCatalog.Record(fixtureVideo, null, DateTimeOffset.UtcNow, project.Name);
             var vaultDesk = await window.OpenVaultDeskForTestAsync();
+            Record("VaultNativeSidebarCanCloseAndReopen", vaultDesk.VerifyNativeVaultSidebarForTest());
             Record("VaultDeskProjectsAndUnsortedAreVisualCards", vaultDesk.ProjectsForTest.Any(
                        card => card.Name == project.Name && card.Count >= 6) &&
                 vaultDesk.ProjectsForTest.Any(card => card.Name == "Unsorted" && card.IsActive && card.Count >= 3));

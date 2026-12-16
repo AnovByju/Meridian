@@ -1,6 +1,6 @@
 <UserControl x:Class="Meridian.Shell.VaultDeskTile"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:Meridian.Shell">
     <UserControl.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
@@ -11,7 +11,7 @@
     <Border Width="220" Height="188" Margin="4" CornerRadius="15"
             Background="{ThemeResource VaultGlassCard}"
             BorderBrush="{ThemeResource VaultGlassRim}" BorderThickness="1">
-        <Grid RowSpacing="5">
+        <Grid x:Name="TabSpotTarget" RowSpacing="5">
             <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
             <Border CornerRadius="14,14,0,0" Background="{ThemeResource VaultGlassInset}"
                     CanDrag="True" DragStarting="OnFileDragStarting" DropCompleted="OnFileDropCompleted"
@@ -31,7 +31,8 @@
             </Border>
             <Grid Grid.Row="1" ColumnSpacing="7" Margin="9,1,9,0">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                <TextBlock x:Name="FileName" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                <Border Grid.RowSpan="3" local:SpotlightHook.Enabled="True" IsHitTestVisible="False" Opacity="0" />
+            <TextBlock x:Name="FileName" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
                            ToolTipService.ToolTip="{Binding Name}" />
                 <TextBlock x:Name="FileKind" Grid.Column="1" FontSize="11" VerticalAlignment="Center"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
