@@ -168,8 +168,13 @@ internal sealed class VaultDeskPreviewWindow : Window
                   const nameRect = folder.querySelector(".name").getBoundingClientRect();
                   const countRect = folder.querySelector(".meta").getBoundingClientRect();
                   const coverRect = folder.querySelector(".cover").getBoundingClientRect();
-                  check.folderMetadataRow = nameRect.right <= countRect.left && nameRect.top >= coverRect.bottom &&
+                  check.folderMetadataRow = nameRect.right <= countRect.left && nameRect.bottom <= coverRect.bottom && nameRect.top > coverRect.top + coverRect.height/2 &&
                      Math.abs((nameRect.top + nameRect.height/2) - (countRect.top + countRect.height/2)) < 2;
+                  const cardRect = folder.getBoundingClientRect();
+                  check.fullCardCover = Math.abs(coverRect.left - cardRect.left) < 2 &&
+                     Math.abs(coverRect.right - cardRect.right) < 2 &&
+                     Math.abs(coverRect.top - cardRect.top) < 2 &&
+                     Math.abs(coverRect.bottom - cardRect.bottom) < 2;
                   check.glass = getComputedStyle(document.querySelector('.desk')).backdropFilter.includes('blur');
                   check.noThemeSwitch = !document.querySelector("#theme");
                   check.sidebarOnly = document.querySelectorAll(".vault-rail button").length === 6 &&
