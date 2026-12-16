@@ -272,7 +272,7 @@
                         <Border x:Name="DownloadsPopupSurface" CornerRadius="15" Padding="10" BorderThickness="1"
                                 Background="{ThemeResource MeridianDownloadsSurface}" BorderBrush="{ThemeResource MeridianDownloadsRim}">
                             <StackPanel x:Name="DownloadsPopupContent" Width="352" Spacing="5">
-                            <Grid ColumnSpacing="8" Margin="3,1,3,1">
+                            <Grid x:Name="DownloadsHeader" Height="32" MaxHeight="32" ColumnSpacing="8" Margin="3,1,3,1">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
@@ -280,13 +280,14 @@
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="Downloads" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center"
                                            AutomationProperties.HeadingLevel="Level1" />
-                                <Grid Grid.Column="1" MinHeight="29">
+                                <Grid Grid.Column="1" Height="30" MaxHeight="30" VerticalAlignment="Center">
                                     <Border x:Name="DownloadsSearchChrome" CornerRadius="10" BorderThickness="1"
                                             Background="{ThemeResource ControlFillColorSecondaryBrush}"
                                             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" IsHitTestVisible="False" />
                                     <TextBox x:Name="DownloadsSearchBox" PlaceholderText="Search"
-                                             AutomationProperties.Name="Search downloads" FontSize="12" MinHeight="29"
-                                             Background="Transparent" BorderThickness="0" Padding="26,4,8,3" CornerRadius="10"
+                                             AutomationProperties.Name="Search downloads" FontSize="12" Height="30" MinHeight="0" MaxHeight="30"
+                                             AcceptsReturn="False" TextWrapping="NoWrap" VerticalContentAlignment="Center"
+                                             Background="Transparent" BorderThickness="0" Padding="26,0,8,0" CornerRadius="10"
                                              GotFocus="OnDownloadsSearchFocusChanged" LostFocus="OnDownloadsSearchFocusChanged"
                                              TextChanged="OnDownloadsPopupSearchChanged">
                                         <TextBox.Resources>
@@ -297,13 +298,13 @@
                                             <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
                                         </TextBox.Resources>
                                     </TextBox>
-                                    <FontIcon Glyph="&#xE721;" FontSize="11" Margin="9,0,0,0"
+                                    <FontIcon x:Name="DownloadsSearchIcon" Glyph="&#xE721;" FontSize="11" Margin="9,0,0,0"
                                               HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False"
                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 </Grid>
                                 <Button x:Name="ClearDownloadsButton" Grid.Column="2" Content="Clear" Click="OnClearDownloadsClick"
-                                        MinWidth="47" MinHeight="27" Padding="7,3" FontSize="12" CornerRadius="10"
-                                        VerticalAlignment="Center" BorderThickness="1"
+                                        MinWidth="47" Height="28" MinHeight="0" MaxHeight="28" Padding="8,0" FontSize="12" CornerRadius="14"
+                                        VerticalAlignment="Center" VerticalContentAlignment="Center" BorderThickness="1"
                                         Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
                                         AutomationProperties.Name="Clear downloads list" ToolTipService.ToolTip="Clear this list without deleting files" />
                             </Grid>

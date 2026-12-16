@@ -299,7 +299,7 @@ public sealed partial class MainWindow
         Store.Downloads.Clear();
         UpdateDownloadsIndicator();
     }
-    internal async Task<(bool Opened, bool Search, bool SidebarVault, bool Dates, bool KeepsFiles, bool Theme, bool Scroll, bool Icons, bool GlassHeader)> VerifyDownloadsPopupForTestAsync()
+    internal async Task<(bool Opened, bool Search, bool SidebarVault, bool Dates, bool KeepsFiles, bool Theme, bool Scroll, bool Icons, bool GlassHeader, bool CompactHeader)> VerifyDownloadsPopupForTestAsync()
     {
         static bool Invoke(Button button)
         {
@@ -313,7 +313,7 @@ public sealed partial class MainWindow
         await RefreshDownloadsPopupHistoryAsync();
         var fixture = _downloadPopupHistory.FirstOrDefault(row => row.Item.FileName == "meridian-test.txt");
         var source = ActiveTab;
-        bool open = false, search = false, vault = false, keepsFiles = false, themes = true, scroll = false, icons = true, glassHeader = true;
+        bool open = false, search = false, vault = false, keepsFiles = false, themes = true, scroll = false, icons = true, glassHeader = true, compactHeader = true;
         var originalTheme = RootGrid.RequestedTheme;
         try
         {
@@ -335,7 +335,16 @@ public sealed partial class MainWindow
                       ClearDownloadsButton.CornerRadius.TopLeft >= 9 &&
                       _downloadsSearchFocusRim is SolidColorBrush;
                 open |= openedThisTheme;
-                if (!openedThisTheme) { icons = false; continue; }
+                if (!openedThisTheme) { icons = false; compactHeader = false; continue; }
+                DownloadsPopupSurface.UpdateLayout();
+                double CenterY(FrameworkElement element) =>
+                    element.TransformToVisual(DownloadsHeader).TransformPoint(new Windows.Foundation.Point(0, element.ActualHeight / 2)).Y;
+                compactHeader &= DownloadsHeader.ActualHeight is >= 30 and <= 33 &&
+                    DownloadsSearchBox.ActualHeight is >= 28 and <= 31 &&
+                    ClearDownloadsButton.ActualHeight is >= 26 and <= 30 &&
+                    DownloadsSearchBox.VerticalContentAlignment == VerticalAlignment.Center &&
+                    Math.Abs(CenterY(DownloadsSearchIcon) - CenterY(DownloadsSearchBox)) < 1.5 &&
+                    Math.Abs(CenterY(ClearDownloadsButton) - CenterY(DownloadsSearchBox)) < 1.5;
                 static bool HasDecodedIcon(DependencyObject target)
                 {
                     if (target is MeridianFileIcon { IsDecodedForTest: true }) return true;
@@ -401,7 +410,7 @@ public sealed partial class MainWindow
                     DownloadPopupDateLabel(LocalDate(saturday.AddDays(-1)), saturday) == "Yesterday" &&
                     DownloadPopupDateLabel(LocalDate(saturday.AddDays(-3)), saturday) == "Earlier this week" &&
                     DownloadPopupDateLabel(LocalDate(saturday.AddDays(-10)), saturday) == "Earlier";
-        return (open, search, vault, dates, keepsFiles, themes, scroll, icons, glassHeader);
+        return (open, search, vault, dates, keepsFiles, themes, scroll, icons, glassHeader, compactHeader);
     }
 
     private sealed record DownloadPopupActiveView(Grid Root, TextBlock Detail, ProgressBar Progress, Button Pause, FontIcon PauseGlyph, Button Cancel);
