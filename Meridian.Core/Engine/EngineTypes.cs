@@ -16,7 +16,7 @@ public sealed record TabEngineOptions(
     string? UserDataFolder,          // null for Private
     Uri? InitialUri = null,
     string? UserAgent = null,
-    IRequestFilter? RequestFilter = null);
+    IRequestFilter? RequestFilter = null, bool UseStartPageBackgrounds = true);
 
 public sealed record TabState(
     Uri? Uri, string Title, bool CanGoBack, bool CanGoForward,

@@ -61,6 +61,25 @@ public partial class App : Application
     protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
         var cmd = Environment.GetCommandLineArgs();
+        var previewTest = Array.IndexOf(cmd, "--vault-desk-preview-test");
+        if (previewTest >= 0 || cmd.Contains("--vault-desk-preview", StringComparer.OrdinalIgnoreCase))
+        {
+            var preview = new VaultDeskPreviewWindow();
+            _window = preview;
+            preview.Activate();
+            if (previewTest >= 0 && previewTest + 1 < cmd.Length)
+                _ = RunAndExitAsync(() => preview.TestAsync(cmd[previewTest + 1]));
+            else
+            {
+                try { await preview.OpenAsync(); }
+                catch (Exception ex)
+                {
+                    preview.Content = new TextBlock { Text = $"Could not open the Vault Desk preview: {ex.Message}", Margin = new Thickness(20) };
+                }
+            }
+            return;
+        }
+
         var isTest = cmd.Contains("--selftest", StringComparer.OrdinalIgnoreCase) ||
                      cmd.Contains("--screenshots", StringComparer.OrdinalIgnoreCase) ||
                      cmd.Contains("--perf", StringComparer.OrdinalIgnoreCase) ||

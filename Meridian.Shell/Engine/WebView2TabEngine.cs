@@ -161,7 +161,8 @@ public sealed partial class WebView2TabEngine : IBrowserTabEngine
         UpdatePagePinchZoom();
         _core.ContainsFullScreenElementChanged += (_, _) =>
             FullScreenChanged?.Invoke(this, _core.ContainsFullScreenElement);
-        _core.SetVirtualHostNameToFolderMapping(
+        if (options.UseStartPageBackgrounds)
+            _core.SetVirtualHostNameToFolderMapping(
             "meridian.backgrounds",
             StartPageManager.GetBackgroundsDir(options.ProfileId),
             CoreWebView2HostResourceAccessKind.Allow);

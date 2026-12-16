@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vault Desk Preview</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="claude:search" content="Interactive design preview of a browser's Vault, a desk where downloads are sorted automatically into project cards. Click a project to open its files as tiles with previews. Frosted glass look in the style of Safari on Mac, with light and dark themes. Users can create new folders and subfolders. Also known as a download manager mockup or file board.">
+<style>
+:root{
+  --bg:#f5f5f7; --panel:rgba(255,255,255,.66); --line:rgba(255,255,255,.75);
+  --text:#1d1d1f; --muted:#6e6e73; --accent:#0a84ff; --chip:rgba(120,120,128,.16); --chip-h:rgba(120,120,128,.28);
+  --shadow:0 10px 40px rgba(0,0,0,.10); --tilebg:#f2f2f7;
+  --ease:cubic-bezier(.22,1,.36,1);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#1c1c1e; --panel:rgba(44,44,46,.66); --line:rgba(255,255,255,.09);
+    --text:#f5f5f7; --muted:#98989d; --shadow:0 10px 40px rgba(0,0,0,.45); --tilebg:#2c2c2e;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#1c1c1e; --panel:rgba(44,44,46,.66); --line:rgba(255,255,255,.09);
+  --text:#f5f5f7; --muted:#98989d; --shadow:0 10px 40px rgba(0,0,0,.45); --tilebg:#2c2c2e;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Inter,system-ui,sans-serif;
+  background:radial-gradient(1200px 700px at 12% 8%,rgba(120,170,255,.28),transparent),
+             radial-gradient(900px 600px at 92% 92%,rgba(255,150,190,.22),transparent),var(--bg);
+  color:var(--text); display:flex; overflow:hidden;
+}
+.glass{background:var(--panel);-webkit-backdrop-filter:blur(30px) saturate(180%);backdrop-filter:blur(30px) saturate(180%);border:1px solid var(--line);box-shadow:var(--shadow)}
+aside{width:224px;flex:none;margin:14px;border-radius:20px;padding:18px 10px;display:flex;flex-direction:column;gap:3px}
+aside h1{font-size:13px;font-weight:600;color:var(--muted);padding:4px 12px 10px}
+.nav{padding:9px 12px;border-radius:10px;font-size:14px;cursor:pointer;transition:background .25s var(--ease);user-select:none}
+.nav:hover{background:var(--chip)}
+.nav.active{background:var(--accent);color:#fff}
+.sp{flex:1}
+.theme{margin:6px 8px 0;font-size:12px;padding:7px 10px;border-radius:10px;background:var(--chip);border:0;color:var(--text);cursor:pointer;transition:background .25s var(--ease)}
+.theme:hover{background:var(--chip-h)}
+main{flex:1;padding:14px 14px 14px 0;display:flex;flex-direction:column;gap:14px;min-width:0}
+.top{border-radius:16px;padding:10px 16px;display:flex;align-items:center;gap:12px}
+.top input{flex:1;min-width:0;border:0;outline:0;background:transparent;font-size:15px;color:var(--text)}
+.top input::placeholder{color:var(--muted)}
+.chips{display:flex;gap:8px}
+.chip{font-size:12px;padding:5px 11px;border-radius:999px;background:var(--chip);cursor:pointer;border:0;color:var(--text);transition:background .25s var(--ease)}
+.chip:hover{background:var(--chip-h)}
+.chip.on{background:var(--accent);color:#fff}
+.desk{flex:1;border-radius:22px;padding:26px;overflow:auto;position:relative}
+.desk h2{font-size:26px;font-weight:700;letter-spacing:-.02em;margin-bottom:4px}
+.sub{color:var(--muted);font-size:14px;margin-bottom:22px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(186px,1fr));gap:18px}
+.card{border-radius:18px;padding:12px;background:var(--panel);border:1px solid var(--line);cursor:pointer;
+  transition:transform .45s var(--ease),box-shadow .45s var(--ease);animation:rise .7s var(--ease) both}
+.card:hover{transform:translateY(-5px) scale(1.02);box-shadow:var(--shadow)}
+.card:active{transform:scale(.98)}
+.cover{height:108px;border-radius:12px;margin-bottom:10px;display:flex;align-items:flex-end;padding:10px;color:#fff;font-weight:600;font-size:13px;text-shadow:0 1px 8px rgba(0,0,0,.25)}
+.name{font-size:14px;font-weight:600}
+.meta{font-size:12px;color:var(--muted);margin-top:2px}
+#tiles{display:none}
+#tiles.show{display:block;animation:fade .5s var(--ease)}
+.back{display:inline-block;margin-bottom:14px;color:var(--accent);cursor:pointer;font-size:14px;background:none;border:0}
+.tile{border-radius:14px;overflow:hidden;background:var(--panel);border:1px solid var(--line);
+  transition:transform .4s var(--ease),box-shadow .4s var(--ease);animation:rise .6s var(--ease) both;cursor:grab}
+.tile:hover{transform:translateY(-4px);box-shadow:var(--shadow)}
+.thumb{height:100px;display:flex;align-items:center;justify-content:center;font-size:12px;color:#fff;position:relative}
+.thumb.font{background:var(--tilebg);color:var(--text);font-size:40px;font-family:Georgia,"Times New Roman",serif}
+.thumb.sw{display:grid;grid-template-columns:repeat(4,1fr)}
+.play{width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.35);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);display:grid;place-items:center;font-size:12px;transition:transform .3s var(--ease)}
+.tile:hover .play{transform:scale(1.2)}
+.tinfo{padding:9px 11px;font-size:12px}
+.tinfo b{display:block;font-size:13px;margin-bottom:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tinfo span{color:var(--muted)}
+.empty{color:var(--muted);font-size:14px;padding:30px 0}
+.hint{position:sticky;bottom:0;float:right;font-size:12px;color:var(--muted);padding-top:14px}
+.newcard,.newtile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:170px;border:1.5px dashed var(--chip-h);background:transparent;color:var(--muted);box-shadow:none}
+.newcard:hover,.newtile:hover{color:var(--accent);border-color:var(--accent)}
+.plus{font-size:30px;font-weight:300;line-height:1}
+.nameinput{width:100%;font:inherit;font-size:14px;padding:8px 10px;border-radius:10px;border:1px solid var(--accent);background:var(--tilebg);color:var(--text);outline:0}
+.newcard.editing,.newtile.editing{padding:12px}
+@keyframes rise{from{opacity:0;transform:translateY(16px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+@media (max-width:720px){
+  aside{display:none}
+  main{padding:10px}
+  .chips{display:none}
+  .desk{padding:18px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+</style>
+</head>
+<body>
+<aside class="glass">
+  <h1>Vault</h1>
+  <div class="nav active" data-f="all">Desk</div>
+  <div class="nav" data-f="image">Images</div>
+  <div class="nav" data-f="video">Video</div>
+  <div class="nav" data-f="audio">Audio</div>
+  <div class="nav" data-f="font">Fonts</div>
+  <div class="nav" data-f="code">Code</div>
+  <div class="sp"></div>
+  <button class="theme" id="theme">Switch theme</button>
+</aside>
+<main>
+  <div class="top glass">
+    <input id="q" placeholder="Search files, projects, sites">
+    <div class="chips" id="chips">
+      <button class="chip" data-f="image">Image</button>
+      <button class="chip" data-f="video">Video</button>
+      <button class="chip" data-f="font">Font</button>
+    </div>
+  </div>
+  <section class="desk glass">
+    <div id="projects">
+      <h2>Your projects</h2>
+      <p class="sub">Everything you download lands here, sorted for you.</p>
+      <div class="grid" id="pgrid"></div>
+    </div>
+    <div id="tiles">
+      <button class="back" id="back">&#8249; All projects</button>
+      <h2 id="ptitle"></h2>
+      <p class="sub" id="psub"></p>
+      <div class="grid" id="tgrid"></div>
+    </div>
+    <div class="hint">Drag any tile onto a page or into Premiere</div>
+  </section>
+</main>
+<script>
+var projects=[
+ {n:"Travel Reel",c:"linear-gradient(135deg,#ff9a6b,#ff5e7e)",f:[["beach_clip.mp4","video","Videvo"],["Playfair Display","font","Google Fonts"],["sunset palette","color","Coolors"],["drone_shot.mp4","video","Pexels"],["cover_ref.jpg","image","Unsplash"],["ocean_loop.wav","audio","Freesound"]]},
+ {n:"Client: Aroma",c:"linear-gradient(135deg,#6bd3ff,#4b6bff)",f:[["logo_v3.png","image","client share"],["Inter","font","Google Fonts"],["brand palette","color","Coolors"],["intro_ref.mp4","video","YouTube"],["voiceover.wav","audio","Drive"],["lower_third.mov","video","Motion Array"]]},
+ {n:"Portfolio Site",c:"linear-gradient(135deg,#7be495,#1fa2a6)",f:[["hero.webp","image","Unsplash"],["Space Grotesk","font","Google Fonts"],["scroll.js","code","GitHub"],["tailwind palette","color","tailwindcss.com"],["cursor_demo.mp4","video","CodePen"],["icons.svg","image","GitHub"]]},
+ {n:"Short Film",c:"linear-gradient(135deg,#b388ff,#5b3fd6)",f:[["rain_ambience.wav","audio","Freesound"],["Bebas Neue","font","Google Fonts"],["grade_ref.jpg","image","Pinterest"],["lut_teal.cube","other","Dropbox"],["title_card.png","image","Canva"],["score_ref.mp3","audio","YouTube"]]},
+ {n:"Unsorted",c:"linear-gradient(135deg,#9aa0a6,#5f6368)",f:[["untitled.png","image","unknown"],["notes.pdf","document","Drive"],["clip(3).mp4","video","Reddit"]]}
+];
+var tc={video:"linear-gradient(135deg,#2c3e50,#4ca1af)",image:"linear-gradient(135deg,#ee9ca7,#c9a0dc)",audio:"linear-gradient(135deg,#667eea,#764ba2)",code:"linear-gradient(135deg,#232526,#414345)",document:"linear-gradient(135deg,#8e9eab,#2c3e50)",other:"linear-gradient(135deg,#8e9eab,#5f7080)"};
+var filter="all",query="",current=null;
+var pgrid=document.getElementById('pgrid'),tgrid=document.getElementById('tgrid');
+function match(f){
+  var okType=filter==="all"||f[1]===filter;
+  var q=query.toLowerCase();
+  return okType&&(!q||f[0].toLowerCase().indexOf(q)>-1||f[2].toLowerCase().indexOf(q)>-1);
+}
+function renderProjects(){
+  pgrid.innerHTML='';
+  var shown=0;
+  projects.forEach(function(p,i){
+    var n=p.f.filter(match).length;
+    if(!n)return;
+    shown++;
+    var d=document.createElement('div');d.className='card';d.tabIndex=0;d.style.animationDelay=(i*70)+'ms';
+    d.innerHTML='<div class="cover" style="background:'+p.c+'">'+p.n+'</div><div class="name">'+p.n+'</div><div class="meta">'+n+' file'+(n>1?'s':'')+'</div>';
+    d.onclick=function(){openProject(p)};
+    d.onkeydown=function(e){if(e.key==='Enter')openProject(p)};
+    pgrid.appendChild(d);
+  });
+  if(!shown){pgrid.innerHTML='<div class="empty">No files match. Clear the search or pick another type.</div>'}
+}
+function tile(f,i){
+  var name=f[0],type=f[1],src=f[2],thumb;
+  if(type==="font")thumb='<div class="thumb font">Aa</div>';
+  else if(type==="color")thumb='<div class="thumb sw"><i style="background:#ff6b6b"></i><i style="background:#ffd93d"></i><i style="background:#6bcb77"></i><i style="background:#4d96ff"></i></div>';
+  else if(type==="video"||type==="audio")thumb='<div class="thumb" style="background:'+tc[type]+'"><div class="play">&#9654;</div></div>';
+  else thumb='<div class="thumb" style="background:'+(tc[type]||tc.other)+'">'+type+'</div>';
+  var d=document.createElement('div');d.className='tile';d.style.animationDelay=(i*60)+'ms';
+  d.innerHTML=thumb+'<div class="tinfo"><b>'+name+'</b><span>From '+src+'</span></div>';
+  return d;
+}
+function renderTiles(){
+  tgrid.innerHTML='';
+  var list=current.f.filter(match);
+  document.getElementById('psub').textContent=list.length+' file'+(list.length===1?'':'s')+', sorted automatically';
+  if(!list.length){tgrid.innerHTML='<div class="empty">No files in this project match.</div>';return}
+  list.forEach(function(f,i){tgrid.appendChild(tile(f,i))});
+}
+function openProject(p){
+  current=p;
+  document.getElementById('projects').style.display='none';
+  document.getElementById('tiles').classList.add('show');
+  document.getElementById('ptitle').textContent=p.n;
+  renderTiles();
+}
+function closeProject(){
+  current=null;
+  document.getElementById('tiles').classList.remove('show');
+  document.getElementById('projects').style.display='block';
+  renderProjects();
+}
+function refresh(){current?renderTiles():renderProjects()}
+document.getElementById('back').onclick=closeProject;
+document.getElementById('q').oninput=function(e){query=e.target.value;refresh()};
+function setFilter(f){
+  filter=f;
+  document.querySelectorAll('.nav').forEach(function(n){n.classList.toggle('active',n.dataset.f===f)});
+  document.querySelectorAll('.chip').forEach(function(c){c.classList.toggle('on',c.dataset.f===f)});
+  refresh();
+}
+document.querySelectorAll('.nav').forEach(function(n){n.onclick=function(){setFilter(n.dataset.f)}});
+document.querySelectorAll('.chip').forEach(function(c){c.onclick=function(){setFilter(filter===c.dataset.f?'all':c.dataset.f)}});
+document.getElementById('theme').onclick=function(){
+  var r=document.documentElement;
+  var dark=r.getAttribute('data-theme')==='dark'||(!r.getAttribute('data-theme')&&matchMedia('(prefers-color-scheme: dark)').matches);
+  r.setAttribute('data-theme',dark?'light':'dark');
+};
+var grads=["linear-gradient(135deg,#ffb36b,#ff7a59)","linear-gradient(135deg,#6be0c3,#2b9fd6)","linear-gradient(135deg,#f08ad0,#a05bd6)","linear-gradient(135deg,#ffd86b,#f2994a)","linear-gradient(135deg,#8fa6ff,#5b6bd6)"];
+var stack=[];
+function esc(s){return s.replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function nodeCount(n){var c=n.f.filter(match).length;(n.d||[]).forEach(function(s){c+=nodeCount(s)});return c}
+function folderLabel(n){var c=nodeCount(n);return c?c+' file'+(c>1?'s':''):'Empty'}
+function newFolderUI(host,list,after){
+  host.classList.add('editing');
+  host.innerHTML='<input class="nameinput" placeholder="Folder name" maxlength="40" aria-label="Folder name">';
+  var inp=host.querySelector('input');inp.focus();
+  var done=false;
+  function finish(save){
+    if(done)return;done=true;
+    var v=inp.value.trim();
+    if(save&&v){list.push({n:v,c:grads[list.length%grads.length],f:[],d:[]})}
+    after();
+  }
+  inp.onkeydown=function(e){if(e.key==='Enter')finish(true);if(e.key==='Escape')finish(false)};
+  inp.onblur=function(){finish(true)};
+  inp.onclick=function(e){e.stopPropagation()};
+}
+function renderProjects(){
+  pgrid.innerHTML='';
+  var plain=(!query&&filter==='all'),shown=0;
+  projects.forEach(function(p,i){
+    if(!plain&&!nodeCount(p))return;
+    shown++;
+    var d=document.createElement('div');d.className='card';d.tabIndex=0;d.style.animationDelay=(i*60)+'ms';
+    d.innerHTML='<div class="cover" style="background:'+p.c+'">'+esc(p.n)+'</div><div class="name">'+esc(p.n)+'</div><div class="meta">'+folderLabel(p)+'</div>';
+    d.onclick=function(){openProject(p)};
+    d.onkeydown=function(e){if(e.key==='Enter')openProject(p)};
+    pgrid.appendChild(d);
+  });
+  if(plain){
+    var nc=document.createElement('div');nc.className='card newcard';nc.tabIndex=0;
+    nc.innerHTML='<div class="plus">+</div><div class="name">New folder</div>';
+    var start=function(){if(nc.querySelector('input'))return;newFolderUI(nc,projects,renderProjects)};
+    nc.onclick=start;nc.onkeydown=function(e){if(e.key==='Enter')start()};
+    pgrid.appendChild(nc);
+  }else if(!shown){pgrid.innerHTML='<div class="empty">No files match. Clear the search or pick another type.</div>'}
+}
+function renderTiles(){
+  var cur=stack[stack.length-1];
+  document.getElementById('ptitle').textContent=stack.map(function(s){return s.n}).join(' / ');
+  document.getElementById('back').textContent='\u2039 '+(stack.length>1?stack[stack.length-2].n:'All projects');
+  var list=cur.f.filter(match),subs=(cur.d||[]).filter(function(s){return (!query&&filter==='all')||nodeCount(s)});
+  document.getElementById('psub').textContent=subs.length+' folder'+(subs.length===1?'':'s')+', '+list.length+' file'+(list.length===1?'':'s');
+  tgrid.innerHTML='';
+  subs.forEach(function(s,i){
+    var d=document.createElement('div');d.className='tile';d.tabIndex=0;d.style.animationDelay=(i*60)+'ms';d.style.cursor='pointer';
+    d.innerHTML='<div class="thumb" style="background:'+s.c+'">Folder</div><div class="tinfo"><b>'+esc(s.n)+'</b><span>'+folderLabel(s)+'</span></div>';
+    d.onclick=function(){stack.push(s);renderTiles()};
+    d.onkeydown=function(e){if(e.key==='Enter'){stack.push(s);renderTiles()}};
+    tgrid.appendChild(d);
+  });
+  list.forEach(function(f,i){tgrid.appendChild(tile(f,i+subs.length))});
+  if(!query&&filter==='all'){
+    var nt=document.createElement('div');nt.className='tile newtile';nt.tabIndex=0;
+    nt.innerHTML='<div class="plus">+</div><div class="name">New folder</div>';
+    var start=function(){if(nt.querySelector('input'))return;if(!cur.d)cur.d=[];newFolderUI(nt,cur.d,renderTiles)};
+    nt.onclick=start;nt.onkeydown=function(e){if(e.key==='Enter')start()};
+    tgrid.appendChild(nt);
+  }else if(!subs.length&&!list.length){tgrid.innerHTML='<div class="empty">No files in this folder match.</div>'}
+}
+function openProject(p){
+  stack=[p];
+  document.getElementById('projects').style.display='none';
+  document.getElementById('tiles').classList.add('show');
+  renderTiles();
+}
+function closeProject(){
+  stack.pop();
+  if(stack.length){renderTiles();return}
+  document.getElementById('tiles').classList.remove('show');
+  document.getElementById('projects').style.display='block';
+  renderProjects();
+}
+function refresh(){stack.length?renderTiles():renderProjects()}
+renderProjects();
+</script>
+</body>
+</html>
