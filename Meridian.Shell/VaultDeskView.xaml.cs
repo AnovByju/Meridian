@@ -12,6 +12,9 @@ public sealed partial class VaultDeskView : UserControl
     private const int PageSize = 60;
     private readonly ObservableCollection<VaultDeskProjectCard> _projects = new();
     private readonly ObservableCollection<VaultDeskTileModel> _files = new();
+    private readonly ObservableCollection<VaultDeskProjectCard> _projectTiles = new();
+    private static readonly VaultDeskProjectCard NewFolderCard = new("New Folder", 0, false, IsCreate: true);
+    private VaultFileType? _fileType;
     private readonly VaultDeskMediaPreview _media = new();
     private VaultDownloadCatalog? _catalog;
     private CancellationTokenSource? _pending;
@@ -24,7 +27,7 @@ public sealed partial class VaultDeskView : UserControl
     public VaultDeskView()
     {
         InitializeComponent();
-        ProjectGrid.ItemsSource = _projects;
+        ProjectGrid.ItemsSource = _projectTiles;
         FolderSidebar.ItemsSource = _projects;
         FileGrid.ItemsSource = _files;
     }
@@ -42,7 +45,7 @@ public sealed partial class VaultDeskView : UserControl
     {
         _isOpen = true;
         _catalog = catalog;
-        if (showFolders) _project = null;
+        if (showFolders) { _project = null; _fileType = null; TypeRail.SelectedIndex = 0; }
         return RefreshAsync();
     }
 
@@ -121,27 +124,46 @@ public sealed partial class VaultDeskView : UserControl
         if (sender is FrameworkElement anchor) RecentRequested?.Invoke(anchor);
     }
 
-    private async void OnNewFolderClick(object sender, RoutedEventArgs e)
+    private async void OnNewFolderClick(object sender, RoutedEventArgs e) => await CreateFolderAsync(NewFolderRequested);
+
+    private async Task CreateFolderAsync(Func<Task<VaultProject?>>? create)
     {
-        if (NewFolderRequested is { } create && await create() is { } folder && _isOpen)
+        if (create is not null && await create() is { } folder && _isOpen)
             await NavigateToFolderAsync(folder.Name);
     }
 
-    private Task NavigateToFolderAsync(string? name)
+    private Task NavigateToFolderAsync(string? name, bool clearFilter = false)
     {
+        var changed = _project != name || (clearFilter && _fileType is not null);
+        var backwards = name is null;
         _project = name;
-        return LoadAsync(append: false);
+        if (clearFilter) { _fileType = null; TypeRail.SelectedIndex = 0; }
+        return LoadAsync(append: false, motion: changed ? (backwards ? -1 : 1) : 0);
     }
 
-    private void OnProjectsClick(object sender, RoutedEventArgs e)
+    private void OnProjectsClick(object sender, RoutedEventArgs e) => _ = NavigateToFolderAsync(null);
+
+    private async void OnProjectClick(object sender, ItemClickEventArgs e)
     {
-        _ = NavigateToFolderAsync(null);
+        if (e.ClickedItem is VaultDeskProjectCard project)
+            await HandleProjectCardAsync(project, NewFolderRequested);
     }
 
-    private void OnProjectClick(object sender, ItemClickEventArgs e)
+    private Task HandleProjectCardAsync(VaultDeskProjectCard card, Func<Task<VaultProject?>>? create) =>
+        card.IsCreate ? CreateFolderAsync(create) : NavigateToFolderAsync(card.Name);
+
+    private void OnTypeClick(object sender, ItemClickEventArgs e)
     {
-        if (e.ClickedItem is not VaultDeskProjectCard project) return;
-        _ = NavigateToFolderAsync(project.Name);
+        if (e.ClickedItem is ListViewItem { Tag: string tag })
+            _ = tag == "Desk" ? NavigateToFolderAsync(null, clearFilter: true) :
+                Enum.TryParse<VaultFileType>(tag, out var type) ? SelectTypeAsync(type) : Task.CompletedTask;
+    }
+
+    private Task SelectTypeAsync(VaultFileType type)
+    {
+        if (_fileType == type) return Task.CompletedTask;
+        _fileType = type;
+        return LoadAsync(append: false, motion: 2);
     }
 
     private void OnMoreClick(object sender, RoutedEventArgs e)
@@ -149,7 +171,26 @@ public sealed partial class VaultDeskView : UserControl
         if (_project is not null && _pending is null) _ = LoadAsync(append: true);
     }
 
-    private async Task LoadAsync(bool append)
+    private void PresentDeskMotion(UIElement element, int motion)
+    {
+        if (MotionAllowed?.Invoke() != true || motion == 0) return;
+        MotionTokens.RevealChromeOpacity(element, .84f, TimeSpan.FromMilliseconds(motion == 2 ? 140 : 190));
+        if (motion == 2) return;
+        try
+        {
+            Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetIsTranslationEnabled(element, true);
+            var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(element);
+            var compositor = visual.Compositor;
+            var glide = compositor.CreateVector3KeyFrameAnimation();
+            glide.Duration = TimeSpan.FromMilliseconds(190);
+            glide.InsertKeyFrame(0, new System.Numerics.Vector3(10 * motion, 0, 0));
+            glide.InsertKeyFrame(1, System.Numerics.Vector3.Zero,
+                compositor.CreateCubicBezierEasingFunction(new(.22f, 1), new(.36f, 1)));
+            visual.Properties.StartAnimation("Translation", glide);
+        }
+        catch { }
+    }
+    private async Task LoadAsync(bool append, int motion = 0)
     {
         if (!_isOpen || _draggingFile || _catalog is not { } catalog) return;
         _pending?.Cancel();
@@ -164,18 +205,17 @@ public sealed partial class VaultDeskView : UserControl
             MoreButton.Visibility = Visibility.Collapsed;
         }
 
+        var type = _fileType;
         var showingProjects = project is null;
-        var switchSurface = ProjectGrid.Visibility == Visibility.Visible != showingProjects;
         ProjectGrid.Visibility = showingProjects ? Visibility.Visible : Visibility.Collapsed;
         FileGrid.Visibility = showingProjects ? Visibility.Collapsed : Visibility.Visible;
-        ProjectsButton.IsEnabled = !showingProjects;
+        ProjectsButton.IsEnabled = !showingProjects || type is not null;
+        FooterHint.Visibility = showingProjects && type is null ? Visibility.Visible : Visibility.Collapsed;
         DeleteFolderButton.IsEnabled = false;
         FolderSidebar.SelectedItem = _projects.FirstOrDefault(card => card.Name == project);
-        if (switchSurface && MotionAllowed?.Invoke() == true)
-            MotionTokens.RevealChromeOpacity(showingProjects ? ProjectGrid : FileGrid, .88f, TimeSpan.FromMilliseconds(138));
-        Section.Text = project ?? "Projects";
+        Section.Text = project ?? "Your projects";
         MoreButton.IsEnabled = false;
-        Status.Text = showingProjects ? "Choose a project to see its files." : "Loading project...";
+        Status.Text = showingProjects ? "Everything you download lands here, sorted for you." : "Loading files...";
         try
         {
             if (!append)
@@ -186,6 +226,21 @@ public sealed partial class VaultDeskView : UserControl
                 {
                     _projects.Clear();
                     foreach (var card in cards) _projects.Add(card);
+                }
+                if (showingProjects)
+                {
+                    var counts = type is { } fileType
+                        ? await Task.Run(() => catalog.CountDeskFilesByProject(fileType), tokenSource.Token)
+                        : null;
+                    if (!IsCurrent(tokenSource)) return;
+                    _projectTiles.Clear();
+                    foreach (var card in cards)
+                        if (counts is null) _projectTiles.Add(card);
+                        else if (counts.TryGetValue(card.Name, out var count) && count > 0)
+                            _projectTiles.Add(card with { Count = count });
+                    if (counts is null) _projectTiles.Add(NewFolderCard);
+                    else if (_projectTiles.Count == 0) Status.Text = "No projects with matching files.";
+                    else Status.Text = $"{TypeLabel(type!.Value)} in your projects.";
                 }
                 var selected = _projects.FirstOrDefault(card => card.Name == project);
                 FolderSidebar.SelectedItem = selected;
@@ -201,9 +256,9 @@ public sealed partial class VaultDeskView : UserControl
                 DeleteFolderButton.IsEnabled = _projects.Any(card => card.Name == project && card.ProjectId is not null);
             }
 
-            if (project is not null)
+            if (!showingProjects)
             {
-                var results = await Task.Run(() => catalog.ReadDeskProject(project, PageSize + 1, offset), tokenSource.Token);
+                var results = await Task.Run(() => catalog.ReadDeskProject(project!, PageSize + 1, offset, type), tokenSource.Token);
                 if (!IsCurrent(tokenSource)) return;
                 var existing = new HashSet<string>(_files.Select(tile => tile.Item.FullPath), StringComparer.OrdinalIgnoreCase);
                 foreach (var item in results.Take(PageSize))
@@ -212,10 +267,10 @@ public sealed partial class VaultDeskView : UserControl
                 _offset = offset + Math.Min(results.Count, PageSize);
                 var more = results.Count > PageSize;
                 MoreButton.Visibility = more ? Visibility.Visible : Visibility.Collapsed;
-                Status.Text = _files.Count == 0 ? "No files in this project yet." :
-                    $"{_files.Count} {(_files.Count == 1 ? "file" : "files")}{(more ? " shown" : "")}  ·  Drag a preview to an app or to the page below.";
+                Status.Text = _files.Count == 0 ? (type is null ? "No files in this project yet." : "No files match this type.") : "";
                 if (!append && _files.Count > 0) FileGrid.ScrollIntoView(_files[0]);
             }
+            if (!append) PresentDeskMotion(showingProjects ? ProjectGrid : FileGrid, motion);
         }
         catch (OperationCanceledException) when (tokenSource.IsCancellationRequested) { }
         catch (Exception ex)
@@ -234,6 +289,36 @@ public sealed partial class VaultDeskView : UserControl
             tokenSource.Dispose();
         }
     }
+
+    internal async Task<bool> VerifyVaultReferenceDeskForTestAsync()
+    {
+        await NavigateToFolderAsync(null);
+        if (_catalog is not { } catalog) return false;
+        var card = _projectTiles.LastOrDefault();
+        var requested = false;
+        if (card is not { IsCreate: true }) return false;
+        await HandleProjectCardAsync(card, () => { requested = true; return Task.FromResult<VaultProject?>(null); });
+        await SelectTypeAsync(VaultFileType.Image);
+        var counts = catalog.CountDeskFilesByProject(VaultFileType.Image);
+        var narrowed = _projectTiles.Count == counts.Count &&
+            _projectTiles.All(tile => counts.TryGetValue(tile.Name, out var count) && count == tile.Count);
+        var filtered = _fileType == VaultFileType.Image && ProjectGrid.Visibility == Visibility.Visible && narrowed;
+        if (_projectTiles.FirstOrDefault() is { } project)
+        {
+            var expected = catalog.ReadDeskProject(project.Name, PageSize, 0, VaultFileType.Image);
+            await HandleProjectCardAsync(project, () => throw new InvalidOperationException("Not a create tile."));
+            filtered = filtered && FileGrid.Visibility == Visibility.Visible &&
+                _files.Select(x => x.Item.FullPath).SequenceEqual(expected.Select(x => x.FullPath));
+        }
+        await NavigateToFolderAsync(null, clearFilter: true);
+        return requested && filtered && ProjectGrid.Visibility == Visibility.Visible;
+    }
+    private static string TypeLabel(VaultFileType type) => type switch
+    {
+        VaultFileType.Image => "Images",
+        VaultFileType.Font => "Fonts",
+        _ => type.ToString()
+    };
 
     private bool IsCurrent(CancellationTokenSource source) =>
         _isOpen && ReferenceEquals(_pending, source) && !source.IsCancellationRequested;
@@ -292,9 +377,10 @@ public sealed partial class VaultDeskView : UserControl
         NewFolderButton.IsEnabled;
 }
 
-public sealed record VaultDeskProjectCard(string Name, int Count, bool IsActive, string? ProjectId = null)
+public sealed record VaultDeskProjectCard(string Name, int Count, bool IsActive, string? ProjectId = null, bool IsCreate = false)
 {
-    public string Details => $"{Count} {(Count == 1 ? "file" : "files")}{(IsActive ? "  ·  Active" : "")}";
+    public string Glyph => IsCreate ? "\uE710" : "\uE8B7";
+    public string Details => IsCreate ? "" : $"{Count} {(Count == 1 ? "file" : "files")}{(IsActive ? "  ·  Active" : "")}";
 }
 
 internal sealed record VaultDeskTileModel(VaultDownloadEntry Item, VaultDeskMediaPreview Media,

@@ -22,25 +22,34 @@
             <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions><ColumnDefinition x:Name="RailColumn" Width="184" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-        <Grid Grid.ColumnSpan="2" ColumnSpacing="8">
+        <Grid Grid.Column="1" ColumnSpacing="8" Padding="5,1,3,0">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
             <StackPanel Spacing="3">
-                <TextBlock Text="Vault Desk" FontSize="22" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level1" />
-                <TextBlock x:Name="Section" Text="Projects" FontSize="13"
+
+                <TextBlock x:Name="Section" Text="Your projects" FontSize="24" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level1"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                 <Button Content="Recent" Click="OnRecentClick" Style="{StaticResource VaultToolbarButton}" AutomationProperties.Name="Recent downloads and active project" />
                 <Button x:Name="SearchListButton" Content="File List" Click="OnListClick" Style="{StaticResource VaultToolbarButton}" />
+                <Button Style="{StaticResource VaultToolbarButton}" AutomationProperties.Name="Vault actions">
+                    <FontIcon Glyph="&#xE712;" FontSize="13" />
+                    <Button.Flyout>
+                        <MenuFlyout>
+                            <MenuFlyoutItem Text="Paste image" Click="OnPasteImageClick" />
+                            <MenuFlyoutItem x:Name="DeleteFolderButton" Text="Delete folder…" IsEnabled="False" Click="OnDeleteProjectClick" />
+                        </MenuFlyout>
+                    </Button.Flyout>
+                </Button>
                 <Button Content="Done" Click="OnDoneClick" Style="{StaticResource VaultToolbarButton}" AutomationProperties.Name="Close Vault Desk" />
             </StackPanel>
         </Grid>
-        <Grid x:Name="VaultRail" Grid.Row="1" Grid.RowSpan="3" Padding="8" RowSpacing="6" CornerRadius="15"
+        <Grid x:Name="VaultRail" Grid.Row="0" Grid.RowSpan="4" Padding="8" RowSpacing="6" CornerRadius="15"
               Background="{ThemeResource VaultGlassCard}" BorderBrush="{ThemeResource VaultGlassInnerRim}" BorderThickness="1">
-            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
             <Grid ColumnSpacing="5">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                <TextBlock Text="Folders" FontWeight="SemiBold" Padding="8,0" VerticalAlignment="Center" FontSize="12" />
+                <TextBlock Text="Vault" FontWeight="SemiBold" Padding="8,0" VerticalAlignment="Center" FontSize="12" />
                 <Button x:Name="CloseRailButton" Grid.Column="1" Click="OnRailToggleClick" Width="30" Padding="0"
                         Style="{StaticResource VaultToolbarButton}" AutomationProperties.Name="Hide Vault sidebar">
                     <FontIcon Glyph="&#xE8A0;" FontSize="13" />
@@ -50,11 +59,23 @@
                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" AutomationProperties.Name="Back to folders">
                 <StackPanel Orientation="Horizontal" Spacing="7"><FontIcon Glyph="&#xE72B;" FontSize="12" /><TextBlock Text="All Folders" /></StackPanel>
             </Button>
-            <Button x:Name="NewFolderButton" Grid.Row="2" Click="OnNewFolderClick" Style="{StaticResource VaultToolbarButton}"
+            <Button x:Name="NewFolderButton" Grid.Row="3" Click="OnNewFolderClick" Style="{StaticResource VaultToolbarButton}"
                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" AutomationProperties.Name="New Folder">
                 <StackPanel Orientation="Horizontal" Spacing="7"><SymbolIcon Symbol="Add" /><TextBlock Text="New Folder" /></StackPanel>
             </Button>
-            <ListView x:Name="FolderSidebar" Grid.Row="3" SelectionMode="Single" IsItemClickEnabled="True" ItemClick="OnProjectClick"
+                        <StackPanel Grid.Row="2" Spacing="1">
+                <TextBlock Text="File Types" FontWeight="SemiBold" Margin="8,6,0,2" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <ListView x:Name="TypeRail" SelectionMode="Single" SelectedIndex="0" IsItemClickEnabled="True"
+                          ItemClick="OnTypeClick" AutomationProperties.Name="Vault file types" Background="Transparent">
+                    <ListViewItem Tag="Desk" Content="▤  Desk" AutomationProperties.Name="Desk" />
+                    <ListViewItem Tag="Image" Content="▧  Images" AutomationProperties.Name="Images" />
+                    <ListViewItem Tag="Video" Content="▷  Video" AutomationProperties.Name="Video" />
+                    <ListViewItem Tag="Audio" Content="♫  Audio" AutomationProperties.Name="Audio" />
+                    <ListViewItem Tag="Font" Content="Aa  Fonts" AutomationProperties.Name="Fonts" />
+                    <ListViewItem Tag="Code" Content="‹›  Code" AutomationProperties.Name="Code" />
+                </ListView>
+            </StackPanel>
+            <ListView x:Name="FolderSidebar" Grid.Row="4" SelectionMode="Single" IsItemClickEnabled="True" ItemClick="OnProjectClick"
                       AutomationProperties.Name="Vault folders" Background="Transparent"
                       ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                 <ListView.ItemTemplate>
@@ -68,7 +89,7 @@
                 </ListView.ItemTemplate>
             </ListView>
         </Grid>
-        <Button x:Name="OpenRailButton" Grid.Row="1" Click="OnRailToggleClick"
+        <Button x:Name="OpenRailButton" Grid.Row="0" Click="OnRailToggleClick"
                 Width="32" Padding="0" VerticalAlignment="Top" Visibility="Collapsed"
                 Style="{StaticResource VaultToolbarButton}" AutomationProperties.Name="Show Vault sidebar">
             <FontIcon Glyph="&#xE8A0;" FontSize="13" />
@@ -77,13 +98,9 @@
             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
             <TextBlock x:Name="Status" TextWrapping="Wrap" FontSize="12" VerticalAlignment="Center"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.LiveSetting="Polite" />
-            <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6">
-                <Button Content="Paste image" Click="OnPasteImageClick" Style="{StaticResource VaultToolbarButton}" />
-                <Button x:Name="DeleteFolderButton" Content="Delete Folder…" Click="OnDeleteProjectClick"
-                        Style="{StaticResource VaultToolbarButton}" IsEnabled="False" />
-            </StackPanel>
+
         </Grid>
-        <Grid Grid.Row="2" Grid.Column="1">
+        <Grid x:Name="DeskCardPanel" Grid.Row="2" Grid.Column="1" Padding="5,0,3,3">
             <GridView x:Name="ProjectGrid" SelectionMode="None" IsItemClickEnabled="True" ItemClick="OnProjectClick"
                       AutomationProperties.Name="Vault projects" ScrollViewer.HorizontalScrollMode="Disabled">
                 <GridView.ItemTemplate>
@@ -94,7 +111,7 @@
                             <Grid x:Name="TabSpotTarget" RowSpacing="6">
                                 <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                                 <Border Grid.RowSpan="2" local:SpotlightHook.Enabled="True" IsHitTestVisible="False" Opacity="0" />
-                                <FontIcon Glyph="&#xE8B7;" FontSize="36" HorizontalAlignment="Center"
+                                <FontIcon Glyph="{Binding Glyph}" FontSize="36" HorizontalAlignment="Center"
                                           VerticalAlignment="Center" Foreground="{ThemeResource VaultGlassIcon}" />
                                 <Grid Grid.Row="1" ColumnSpacing="9" Padding="12,3,12,11">
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
@@ -116,6 +133,9 @@
                 </GridView.ItemTemplate>
             </GridView>
         </Grid>
+        <TextBlock x:Name="FooterHint" Grid.Row="3" Grid.Column="1" Margin="0,0,6,2"
+                   HorizontalAlignment="Right" Text="Select + New Folder to create a folder here."
+                   FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
         <Button x:Name="MoreButton" Grid.Row="3" Grid.Column="1" Content="Show more" Click="OnMoreClick" CornerRadius="8"
                 HorizontalAlignment="Center" Visibility="Collapsed" Padding="10,5" MinHeight="30" Background="{ThemeResource VaultGlassAction}" BorderBrush="{ThemeResource VaultGlassInnerRim}" />
     </Grid>

@@ -630,6 +630,7 @@ internal static class SelfTestRunner
             var audioEntry = deskCatalog.Record(fixtureAudio, null, DateTimeOffset.UtcNow, project.Name);
             var videoEntry = deskCatalog.Record(fixtureVideo, null, DateTimeOffset.UtcNow, project.Name);
             var vaultDesk = await window.OpenVaultDeskForTestAsync();
+            Record("VaultReferenceDeskFiltersAndNewFolderTile", await vaultDesk.VerifyVaultReferenceDeskForTestAsync());
             Record("VaultNativeSidebarCanCloseAndReopen", vaultDesk.VerifyNativeVaultSidebarForTest());
             Record("VaultDeskProjectsAndUnsortedAreVisualCards", vaultDesk.ProjectsForTest.Any(
                        card => card.Name == project.Name && card.Count >= 6) &&

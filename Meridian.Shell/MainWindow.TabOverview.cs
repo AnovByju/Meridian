@@ -141,6 +141,8 @@ public sealed partial class MainWindow
             AddressBar.IsSuggestionListOpen = false;
             AddressBrowsingContent.Visibility = Visibility.Collapsed;
             TabOverviewSearchBox.Visibility = Visibility.Visible;
+            CenterOverviewSearchText();
+            DispatcherQueue.TryEnqueue(CenterOverviewSearchText);
             TabOverviewSearchBox.Text = "";
             RefreshOverviewTiles();
             TabOverviewOverlay.Visibility = Visibility.Visible;
@@ -185,6 +187,24 @@ public sealed partial class MainWindow
     }
 
     private void OnOverviewGridSizeChanged(object sender, SizeChangedEventArgs e) => UpdateOverviewCardLayout();
+
+    private void CenterOverviewSearchText()
+    {
+        if (!IsTabOverviewOpen) return;
+        TabOverviewSearchBox.ApplyTemplate();
+        CenterParts(TabOverviewSearchBox);
+
+        static void CenterParts(DependencyObject parent)
+        {
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+            {
+                var child = VisualTreeHelper.GetChild(parent, i);
+                if (child is FrameworkElement { Name: "ContentElement" or "PlaceholderTextContentPresenter" } element)
+                    element.VerticalAlignment = VerticalAlignment.Center;
+                else CenterParts(child);
+            }
+        }
+    }
 
     private void UpdateOverviewCardLayout()
     {

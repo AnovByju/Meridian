@@ -574,6 +574,11 @@
                             </Style>
                         </GridView.ItemContainerStyle>
                         <GridView.Resources>
+                            <Thickness x:Key="GridViewItemSelectedBorderThickness">0</Thickness>
+                            <SolidColorBrush x:Key="GridViewItemSelectedBorderBrush" Color="Transparent" />
+                            <SolidColorBrush x:Key="GridViewItemSelectedPointerOverBorderBrush" Color="Transparent" />
+                            <SolidColorBrush x:Key="GridViewItemSelectedPressedBorderBrush" Color="Transparent" />
+                            <SolidColorBrush x:Key="GridViewItemSelectedInnerBorderBrush" Color="Transparent" />
                             <DataTemplate x:Key="OverviewPageTile">
                                 <Grid Margin="6,5">
                                     <Grid.RowDefinitions>
