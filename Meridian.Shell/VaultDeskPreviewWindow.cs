@@ -113,10 +113,13 @@ internal sealed class VaultDeskPreviewWindow : Window
                   check.originalCards = document.querySelectorAll('#pgrid .card:not(.newcard)').length === 5;
                   check.glass = getComputedStyle(document.querySelector('.desk')).backdropFilter.includes('blur');
                   check.noThemeSwitch = !document.querySelector("#theme");
+                  check.sidebarOnly = document.querySelectorAll(".vault-rail button").length === 6 &&
+                      !document.querySelector(".chips") && !document.querySelector("#psub");
+                  check.folderHint = document.querySelector("#folder-hint").textContent.includes("New folder");
 
-                  document.querySelector('.chip[data-f=font]').click();
+                  document.querySelector('.nav[data-f=font]').click();
                   check.filter = document.querySelectorAll('#pgrid .card').length === 4;
-                  document.querySelector('.chip[data-f=font]').click();
+                  document.querySelector('.nav[data-f=all]').click();
                   document.querySelector('#pgrid .card').click();
                   check.tiles = document.querySelectorAll('#tgrid .tile:not(.newtile)').length === 6;
                   check.videoPoster = !!document.querySelector('[data-type=video] svg path');

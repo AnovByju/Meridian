@@ -116,27 +116,30 @@ body{background:radial-gradient(85vw 70vh at 12% 0%,var(--chip),transparent),var
 .cover::before{content:"";width:38px;height:25px;border-radius:5px;background:var(--chip-h);box-shadow:inset 0 0 0 1px var(--line);clip-path:polygon(0 0,42% 0,51% 22%,100% 22%,100% 100%,0 100%)}
 @media(max-width:720px){.top{display:none}}
 
+.vault-rail{width:204px;border-radius:16px;padding:12px 8px;overflow:auto;gap:3px}
+.vault-rail h1,.vault-rail h2{margin:0;padding:7px 11px;color:var(--muted);font-size:12px;font-weight:650;line-height:1.25}
+.vault-rail h2{margin-top:10px}
+.vault-rail .nav{border:0;display:flex;align-items:center;gap:10px;text-align:left;color:var(--text);background:transparent;font:inherit;font-size:13px;padding:7px 10px;border-radius:8px;width:100%}
+.vault-rail .nav:hover{background:var(--chip)}
+.vault-rail .nav.active{background:var(--chip-h);box-shadow:none;color:var(--text);font-weight:650}
+.vault-rail .nav svg{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:1.45;stroke-linecap:round;stroke-linejoin:round}
+.vault-rail .nav.active svg{color:var(--accent)}
+@media(max-width:720px){.vault-rail{display:flex;width:132px;margin:10px 0 10px 10px}.vault-rail .nav{gap:6px;padding:6px}.grid{grid-template-columns:repeat(auto-fill,minmax(min(170px,100%),1fr))}}
+
 </style>
 </head>
 <body>
-<aside class="glass">
+<aside class="glass vault-rail" aria-label="Vault sidebar">
   <h1>Vault</h1>
-  <div class="nav active" data-f="all">Desk</div>
-  <div class="nav" data-f="image">Images</div>
-  <div class="nav" data-f="video">Video</div>
-  <div class="nav" data-f="audio">Audio</div>
-  <div class="nav" data-f="font">Fonts</div>
-  <div class="nav" data-f="code">Code</div>
-  <div class="sp"></div>
+  <button type="button" class="nav active" data-f="all" aria-pressed="true"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14v10H3z M3 9h14 M8 9v6"/></svg><span>Desk</span></button>
+  <h2>File Types</h2>
+  <button type="button" class="nav" data-f="image" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4h14v12H3z M3 13l4-4 4 4 2-2 4 4 M12 7h1"/></svg><span>Images</span></button>
+  <button type="button" class="nav" data-f="video" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4h14v12H3z M8 7l5 3-5 3z"/></svg><span>Video</span></button>
+  <button type="button" class="nav" data-f="audio" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 8v4 M7 6v8 M10 4v12 M13 6v8 M16 8v4"/></svg><span>Audio</span></button>
+  <button type="button" class="nav" data-f="font" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 15l4-10 4 10 M4.5 11h5 M13 15v-5m0 2q4-4 4 1v2"/></svg><span>Fonts</span></button>
+  <button type="button" class="nav" data-f="code" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 6l-4 4 4 4 M13 6l4 4-4 4 M11 5l-2 10"/></svg><span>Code</span></button>
 </aside>
 <main>
-  <div class="top glass">
-    <div class="chips" id="chips">
-      <button class="chip" data-f="image">Image</button>
-      <button class="chip" data-f="video">Video</button>
-      <button class="chip" data-f="font">Font</button>
-    </div>
-  </div>
   <section class="desk glass">
     <div id="projects">
       <h2>Your projects</h2>
@@ -146,7 +149,6 @@ body{background:radial-gradient(85vw 70vh at 12% 0%,var(--chip),transparent),var
     <div id="tiles">
       <button class="back" id="back">&#8249; All projects</button>
       <h2 id="ptitle"></h2>
-      <p class="sub" id="psub"></p>
       <div class="grid" id="tgrid"></div>
     </div>
     <div class="hint" id="folder-hint">Select <strong>+ New folder</strong> to create a folder here.</div>
@@ -223,7 +225,6 @@ function tile(f,i){
 function renderTiles(){
   tgrid.innerHTML='';
   var list=current.f.filter(match);
-  document.getElementById('psub').textContent=list.length+' file'+(list.length===1?'':'s')+', sorted automatically';
   if(!list.length){tgrid.innerHTML='<div class="empty">No files in this project match.</div>';return}
   list.forEach(function(f,i){tgrid.appendChild(tile(f,i))});
 }
@@ -245,12 +246,10 @@ document.getElementById('back').onclick=closeProject;
 function setVaultQuery(value){query=value;refresh()}
 function setFilter(f){
   filter=f;
-  document.querySelectorAll('.nav').forEach(function(n){n.classList.toggle('active',n.dataset.f===f)});
-  document.querySelectorAll('.chip').forEach(function(c){c.classList.toggle('on',c.dataset.f===f)});
+  document.querySelectorAll('.nav').forEach(function(n){n.classList.toggle('active',n.dataset.f===f);n.setAttribute('aria-pressed',String(n.dataset.f===f))});
   refresh();
 }
 document.querySelectorAll('.nav').forEach(function(n){n.onclick=function(){setFilter(n.dataset.f)}});
-document.querySelectorAll('.chip').forEach(function(c){c.onclick=function(){setFilter(filter===c.dataset.f?'all':c.dataset.f)}});
 var grads=["linear-gradient(135deg,#ffb36b,#ff7a59)","linear-gradient(135deg,#6be0c3,#2b9fd6)","linear-gradient(135deg,#f08ad0,#a05bd6)","linear-gradient(135deg,#ffd86b,#f2994a)","linear-gradient(135deg,#8fa6ff,#5b6bd6)"];
 var stack=[];
 function esc(s){return s.replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
@@ -296,7 +295,6 @@ function renderTiles(){
   document.getElementById('ptitle').textContent=stack.map(function(s){return s.n}).join(' / ');
   document.getElementById('back').textContent='\u2039 '+(stack.length>1?stack[stack.length-2].n:'All projects');
   var list=cur.f.filter(match),subs=(cur.d||[]).filter(function(s){return (!query&&filter==='all')||nodeCount(s)});
-  document.getElementById('psub').textContent=subs.length+' folder'+(subs.length===1?'':'s')+', '+list.length+' file'+(list.length===1?'':'s');
   tgrid.innerHTML='';
   subs.forEach(function(s,i){
     var d=document.createElement('div');d.className='tile';d.tabIndex=0;d.style.animationDelay=(i*60)+'ms';d.style.cursor='pointer';
