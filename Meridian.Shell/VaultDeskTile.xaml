@@ -18,8 +18,7 @@
                     PointerEntered="OnPreviewEnter" PointerExited="OnPreviewExit" PointerCanceled="OnPreviewExit">
                 <Grid>
                     <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="4">
-                        <FontIcon x:Name="FallbackIcon" FontSize="25" HorizontalAlignment="Center"
-                                  Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <local:MeridianFileIcon x:Name="FallbackIcon" Width="43" Height="50" HorizontalAlignment="Center" />
                         <TextBlock x:Name="PreviewNote" FontSize="11" HorizontalAlignment="Center"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </StackPanel>

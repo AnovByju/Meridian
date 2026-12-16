@@ -65,6 +65,7 @@ public sealed partial class MainWindow
     {
         VaultTransferProgress? progress;
         lock (_vaultTransferProgressGate) progress = _vaultTransferProgress.Values.FirstOrDefault();
+        UpdateToolbarDownloadRing(progress);
         if (_downloadsPopupOpen) RefreshPopupActiveDownloads();
         SidebarDownloadProgressPanel.Visibility = progress is null ? Visibility.Collapsed : Visibility.Visible;
         if (progress is null)
@@ -84,6 +85,42 @@ public sealed partial class MainWindow
         SidebarDownloadProgressBar.Value = percent ?? 0;
         SidebarDownloadProgressBar.Visibility = percent is null ? Visibility.Collapsed : Visibility.Visible;
     }
+
+    private void UpdateToolbarDownloadRing(VaultTransferProgress? transfer)
+    {
+        var percent = transfer is null ? null : VaultTransferPercent(transfer.Received, transfer.Total);
+        // A known-size paused transfer keeps its last arc. An unknown-size paused
+        // transfer has no arc to draw; don't spin as if it were still receiving.
+        var visible = transfer is not null && (percent.HasValue || !transfer.Paused);
+        var brush = DownloadProgressAccent();
+        DownloadsProgressRing.Foreground = brush;
+        SidebarDownloadProgressBar.Foreground = brush;
+        DownloadsProgressRing.IsIndeterminate = !percent.HasValue;
+        DownloadsProgressRing.Value = percent ?? 0;
+        DownloadsProgressRing.IsActive = visible;
+        DownloadsProgressRing.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        var status = transfer?.Paused == true ? "Paused" : "Downloading";
+        var amount = percent is { } p ? $", {(p / 100d).ToString("P0", CultureInfo.CurrentCulture)}" : "";
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(DownloadsButton,
+            transfer is null ? "Downloads" : $"Downloads, {status}: {transfer.FileName}{amount}");
+    }
+
+    private Microsoft.UI.Xaml.Media.Brush DownloadProgressAccent() =>
+        _isHighContrast
+            ? DownloadPopupBrush("SystemControlHighlightAccentBrush")
+            : RootGrid.ActualTheme == ElementTheme.Dark ? DownloadProgressDark : DownloadProgressLight;
+
+    private static readonly Microsoft.UI.Xaml.Media.SolidColorBrush DownloadProgressLight =
+        new(Windows.UI.Color.FromArgb(255, 0, 111, 226));
+    private static readonly Microsoft.UI.Xaml.Media.SolidColorBrush DownloadProgressDark =
+        new(Windows.UI.Color.FromArgb(255, 77, 159, 255));
+
+    internal bool ToolbarDownloadRingAtForTest(int percent) =>
+        DownloadsProgressRing.IsActive && !DownloadsProgressRing.IsIndeterminate &&
+        DownloadsProgressRing.Visibility == Visibility.Visible && DownloadsProgressRing.Value == percent;
+
+    internal bool ToolbarDownloadRingClearedForTest =>
+        !DownloadsProgressRing.IsActive && DownloadsProgressRing.Visibility == Visibility.Collapsed;
 
     internal static int? VaultTransferPercent(long received, long? total) =>
         total is > 0 ? (int)Math.Clamp(Math.Floor(100d * Math.Max(0, received) / total.Value), 0, 100) : null;

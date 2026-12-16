@@ -254,7 +254,7 @@
         <StackPanel x:Name="RightToolbarItems" Orientation="Horizontal" Spacing="2">
             <Button x:Name="DownloadsButton" Width="34" Height="34" Padding="0" Background="Transparent" BorderThickness="0" CornerRadius="17" Visibility="Collapsed" AutomationProperties.Name="Downloads" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
                 <Grid>
-                    <ProgressRing x:Name="DownloadsProgressRing" Width="26" Height="26" IsActive="False" Visibility="Collapsed" />
+                    <ProgressRing x:Name="DownloadsProgressRing" Width="26" Height="26" IsActive="False" IsIndeterminate="True" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" Visibility="Collapsed" />
                     <FontIcon Glyph="&#xE896;" FontSize="14" />
                 </Grid>
                 <Button.Flyout>
@@ -271,8 +271,8 @@
                         </Flyout.FlyoutPresenterStyle>
                         <Border x:Name="DownloadsPopupSurface" CornerRadius="15" Padding="10" BorderThickness="1"
                                 Background="{ThemeResource MeridianDownloadsSurface}" BorderBrush="{ThemeResource MeridianDownloadsRim}">
-                            <StackPanel x:Name="DownloadsPopupContent" Width="352" Spacing="6">
-                            <Grid ColumnSpacing="7" Margin="2,1,2,0">
+                            <StackPanel x:Name="DownloadsPopupContent" Width="352" Spacing="5">
+                            <Grid ColumnSpacing="8" Margin="3,1,3,1">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
@@ -280,9 +280,14 @@
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="Downloads" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center"
                                            AutomationProperties.HeadingLevel="Level1" />
-                                <TextBox x:Name="DownloadsSearchBox" Grid.Column="1" PlaceholderText="Search"
-                                         AutomationProperties.Name="Search downloads" FontSize="12" MinHeight="28" Padding="8,3"
-                                         CornerRadius="8" TextChanged="OnDownloadsPopupSearchChanged" />
+                                <Grid Grid.Column="1">
+                                    <TextBox x:Name="DownloadsSearchBox" PlaceholderText="Search"
+                                             AutomationProperties.Name="Search downloads" FontSize="12" MinHeight="28"
+                                             Padding="26,3,7,3" CornerRadius="8" TextChanged="OnDownloadsPopupSearchChanged" />
+                                    <FontIcon Glyph="&#xE721;" FontSize="11" Margin="9,0,0,0"
+                                              HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False"
+                                              Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </Grid>
                                 <Button x:Name="ClearDownloadsButton" Grid.Column="2" Content="Clear" Click="OnClearDownloadsClick"
                                         FontSize="12" Padding="6,4" Background="Transparent" BorderThickness="0" CornerRadius="8"
                                         Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
@@ -290,7 +295,7 @@
                             </Grid>
                             <TextBlock x:Name="DownloadsEmptyText" Text="No downloads yet." Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                        FontSize="12" Margin="5,5,5,8" Visibility="Collapsed" />
-                            <ScrollViewer x:Name="DownloadsList" MaxHeight="260" VerticalScrollMode="Enabled" VerticalScrollBarVisibility="Auto"
+                            <ScrollViewer x:Name="DownloadsList" MaxHeight="318" VerticalScrollMode="Enabled" VerticalScrollBarVisibility="Auto"
                                           IsVerticalScrollChainingEnabled="False" IsTabStop="True" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled"
                                           AutomationProperties.Name="Recent downloads">
                                 <StackPanel Spacing="1">
@@ -301,17 +306,6 @@
                                     <StackPanel x:Name="DownloadsPopupRows" Spacing="1" />
                                 </StackPanel>
                             </ScrollViewer>
-                            <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" />
-                            <Grid>
-                                <Button HorizontalAlignment="Left" Padding="7,4" CornerRadius="8" Background="Transparent" BorderThickness="0"
-                                        AutomationProperties.Name="Choose Vault project" ToolTipService.ToolTip="Choose Vault project">
-                                    <TextBlock x:Name="VaultProjectCaption" Text="Vault project: Unsorted"
-                                               MaxWidth="122" FontSize="11" TextTrimming="CharacterEllipsis" />
-                                    <Button.Flyout>
-                                        <MenuFlyout x:Name="VaultProjectMenu" Opening="OnVaultProjectMenuOpening" />
-                                    </Button.Flyout>
-                                </Button>
-                            </Grid>
                             </StackPanel>
                         </Border>
                     </Flyout>
@@ -763,7 +757,13 @@
                                 <TextBlock Text="History" FontSize="14" />
                             </StackPanel>
                         </Button>
-                        <Button x:Name="SidebarDownloadsButton" Click="OnSidebarDownloadsClick" AllowDrop="True" DragOver="OnSidebarVaultImageDragOver" Drop="OnSidebarVaultImageDrop" Height="30" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="8,0" Background="Transparent" BorderThickness="0" CornerRadius="8" AutomationProperties.Name="Downloads" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
+                        <Button x:Name="SidebarDownloadsButton" Click="OnSidebarDownloadsClick" AllowDrop="True" DragOver="OnSidebarVaultImageDragOver" Drop="OnSidebarVaultImageDrop" Height="30" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="8,0" Background="Transparent" BorderThickness="0" CornerRadius="8" AutomationProperties.Name="Downloads" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit" AutomationProperties.HelpText="Opens Vault. Right-click to choose the download project.">
+                            <Button.ContextFlyout>
+                                <MenuFlyout x:Name="VaultProjectMenu" Opening="OnVaultProjectMenuOpening"
+                                            MenuFlyoutPresenterStyle="{StaticResource MeridianContextMenuPresenterStyle}">
+                                    <MenuFlyoutItem x:Name="VaultProjectCaption" IsEnabled="False" Text="Vault project: Unsorted" />
+                                </MenuFlyout>
+                            </Button.ContextFlyout>
                             <Grid ColumnSpacing="10">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />

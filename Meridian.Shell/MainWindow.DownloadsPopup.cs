@@ -40,7 +40,6 @@ public sealed partial class MainWindow
         _downloadsPopupOpen = true;
         if (RootGrid.ActualWidth > 0) DownloadsPopupContent.Width = Math.Clamp(RootGrid.ActualWidth - 42, 188, 352);
         UpdateDownloadsPopupPalette();
-        RefreshVaultProjectLabel();
         DownloadsSearchBox.Text = "";
         RenderDownloadsPopup();
         _ = RefreshDownloadsPopupHistoryAsync();
@@ -187,24 +186,10 @@ public sealed partial class MainWindow
         }
     }
 
-    private static Border BuildDownloadPopupBadge(string fileName)
+    private static MeridianFileIcon BuildDownloadPopupBadge(string fileName) => new()
     {
-        var ext = Path.GetExtension(fileName).TrimStart('.').ToUpperInvariant();
-        if (ext.Length == 0 || ext.Length > 5) ext = "FILE";
-        var badge = new Border { Width = 26, Height = 30, CornerRadius = new CornerRadius(5), VerticalAlignment = VerticalAlignment.Center };
-        var systemColors = new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast;
-        var tint = ext switch { "ZIP" or "RAR" or "7Z" => Color.FromArgb(255, 255, 177, 58),
-            "PDF" => Color.FromArgb(255, 248, 142, 125), "MP3" or "WAV" or "FLAC" => Color.FromArgb(255, 202, 151, 243),
-            "MP4" or "MOV" or "WEBM" => Color.FromArgb(255, 118, 201, 173), _ => Color.FromArgb(255, 123, 180, 242) };
-        badge.Background = systemColors ? DownloadPopupBrush("ControlFillColorSecondaryBrush") : new SolidColorBrush(tint);
-        badge.Child = new TextBlock
-        {
-            Text = ext, FontSize = 8, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            Foreground = systemColors ? DownloadPopupBrush("TextFillColorPrimaryBrush") : new SolidColorBrush(Color.FromArgb(255, 28, 28, 31)),
-            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
-        };
-        return badge;
-    }
+        FileName = fileName, Width = 29, Height = 34, VerticalAlignment = VerticalAlignment.Center
+    };
 
     private UIElement BuildDownloadPopupRow(DownloadPopupRow row)
     {
@@ -275,7 +260,7 @@ public sealed partial class MainWindow
         Store.Downloads.Clear();
         UpdateDownloadsIndicator();
     }
-    internal async Task<(bool Opened, bool Search, bool SidebarVault, bool Dates, bool KeepsFiles, bool Theme, bool Scroll)> VerifyDownloadsPopupForTestAsync()
+    internal async Task<(bool Opened, bool Search, bool SidebarVault, bool Dates, bool KeepsFiles, bool Theme, bool Scroll, bool Icons)> VerifyDownloadsPopupForTestAsync()
     {
         static bool Invoke(Button button)
         {
@@ -289,7 +274,7 @@ public sealed partial class MainWindow
         await RefreshDownloadsPopupHistoryAsync();
         var fixture = _downloadPopupHistory.FirstOrDefault(row => row.Item.FileName == "meridian-test.txt");
         var source = ActiveTab;
-        bool open = false, search = false, vault = false, keepsFiles = false, themes = true, scroll = false;
+        bool open = false, search = false, vault = false, keepsFiles = false, themes = true, scroll = false, icons = true;
         var originalTheme = RootGrid.RequestedTheme;
         try
         {
@@ -303,7 +288,16 @@ public sealed partial class MainWindow
                 var openedThisTheme = _downloadsPopupOpen && !IsVaultListOpen && DownloadsPopupRows.Children.Count > 0;
                 themes &= openedThisTheme;
                 open |= openedThisTheme;
-                if (!openedThisTheme) continue;
+                if (!openedThisTheme) { icons = false; continue; }
+                static bool HasDecodedIcon(DependencyObject target)
+                {
+                    if (target is MeridianFileIcon { IsDecodedForTest: true }) return true;
+                    for (var j = 0; j < VisualTreeHelper.GetChildrenCount(target); j++)
+                        if (HasDecodedIcon(VisualTreeHelper.GetChild(target, j))) return true;
+                    return false;
+                }
+                for (int retry = 0; retry < 20 && !HasDecodedIcon(DownloadsPopupRows); retry++) await Task.Delay(40);
+                icons &= HasDecodedIcon(DownloadsPopupRows);
                 DownloadsSearchBox.Text = "meridian-test.txt";
                 await Task.Delay(30);
                 search |= DownloadPopupRows(DownloadsSearchBox.Text).Count == 1 && DownloadsPopupRows.Children.Count == 2;
@@ -316,12 +310,12 @@ public sealed partial class MainWindow
                     var hasOverflow = DownloadsList.ScrollableHeight >= 72 &&
                         DownloadsList.VerticalScrollMode == ScrollMode.Enabled && !DownloadsList.IsVerticalScrollChainingEnabled;
                     var headerY = DownloadsSearchBox.TransformToVisual(DownloadsPopupSurface).TransformPoint(new Windows.Foundation.Point()).Y;
-                    var footerY = VaultProjectCaption.TransformToVisual(DownloadsPopupSurface).TransformPoint(new Windows.Foundation.Point()).Y;
                     DownloadsList.ChangeView(null, 72, null, disableAnimation: true);
                     for (int retry = 0; retry < 15 && DownloadsList.VerticalOffset <= 60; retry++) await Task.Delay(40);
                     scroll = hasOverflow && DownloadsList.VerticalOffset > 60 &&
                         Math.Abs(headerY - DownloadsSearchBox.TransformToVisual(DownloadsPopupSurface).TransformPoint(new Windows.Foundation.Point()).Y) < 1 &&
-                        Math.Abs(footerY - VaultProjectCaption.TransformToVisual(DownloadsPopupSurface).TransformPoint(new Windows.Foundation.Point()).Y) < 1;
+                        DownloadsPopupContent.FindName("VaultProjectCaption") is null &&
+                        ReferenceEquals(SidebarDownloadsButton.ContextFlyout, VaultProjectMenu);
                     DownloadsList.ChangeView(null, 0, null, disableAnimation: true);
                 }
                 DownloadsFlyout.Hide();
@@ -360,7 +354,7 @@ public sealed partial class MainWindow
                     DownloadPopupDateLabel(LocalDate(saturday.AddDays(-1)), saturday) == "Yesterday" &&
                     DownloadPopupDateLabel(LocalDate(saturday.AddDays(-3)), saturday) == "Earlier this week" &&
                     DownloadPopupDateLabel(LocalDate(saturday.AddDays(-10)), saturday) == "Earlier";
-        return (open, search, vault, dates, keepsFiles, themes, scroll);
+        return (open, search, vault, dates, keepsFiles, themes, scroll, icons);
     }
 
     private sealed record DownloadPopupActiveView(Grid Root, TextBlock Detail, ProgressBar Progress, Button Pause, FontIcon PauseGlyph, Button Cancel);
@@ -421,6 +415,7 @@ public sealed partial class MainWindow
         ToolTipService.SetToolTip(name, fileName);
         data.Children.Add(name);
         var progress = new ProgressBar { Minimum = 0, Maximum = 100, Height = 4 };
+        progress.Foreground = DownloadProgressAccent();
         AutomationProperties.SetName(progress, $"Download progress: {fileName}");
         data.Children.Add(progress);
         var detail = new TextBlock { FontSize = 11, Foreground = DownloadPopupBrush("TextFillColorSecondaryBrush") };

@@ -28,6 +28,9 @@ public sealed partial class MainWindow
     private void PopulateVaultProjectMenu()
     {
         VaultProjectMenu.Items.Clear();
+        RefreshVaultProjectLabel();
+        VaultProjectMenu.Items.Add(VaultProjectCaption);
+        VaultProjectMenu.Items.Add(new MenuFlyoutSeparator());
         try
         {
             var active = VaultCatalog.GetActiveProject();

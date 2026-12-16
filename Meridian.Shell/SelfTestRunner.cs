@@ -559,6 +559,7 @@ internal static class SelfTestRunner
                 Record("VaultShowsIndicatorsDuringDownloadBeforeFiling", window.VaultTransferIndicatorsVisibleForTest);
                 await WaitUntilAsync(() => window.VaultTransferProgressVisibleForTest("vault-project.txt", 50), 3500);
                 Record("VaultSidebarDisplaysRealHalfDownload", window.VaultTransferProgressVisibleForTest("vault-project.txt", 50));
+                Record("DownloadsToolbarRingDisplaysRealHalfDownload", window.ToolbarDownloadRingAtForTest(50));
                 Record("DownloadsPopupDisplaysRealHalfDownload", await window.VerifyActiveDownloadsPopupForTestAsync("vault-project.txt", 50));
                 window.SetVaultProjectForTest(null);
             }
@@ -566,6 +567,7 @@ internal static class SelfTestRunner
 
             await WaitUntilAsync(() => window.Store.Downloads.Count > projectCountBefore, 9000);
             Record("VaultClearsDownloadIndicatorsAfterCompletion", !window.VaultTransferIndicatorsVisibleForTest);
+            Record("DownloadsToolbarRingClearsAfterCompletion", window.ToolbarDownloadRingClearedForTest);
             var projectDownload = window.Store.Downloads.Count > projectCountBefore ? window.Store.Downloads[0] : null;
             var projectRoute = projectDownload is { Status: "Saved to Vault" } &&
                 Path.GetDirectoryName(projectDownload.FilePath) == projectFolder &&
@@ -815,6 +817,12 @@ internal static class SelfTestRunner
             Record("DownloadsToolbarOpensPopupInBothThemes", downloadPopup.Opened && downloadPopup.Theme);
             Record("DownloadsPopupFiltersAndGroups", downloadPopup.Search && downloadPopup.Dates);
             Record("DownloadsPopupScrollsInsideTheList", downloadPopup.Scroll);
+            Record("FileIconPackRendersInBothThemes", downloadPopup.Icons);
+            Record("FileIconPackMapsAliasesAndUnknownExtensions", new (string File, string Icon)[]
+            {
+                ("Brand-Guidelines.pdf","pdf"), ("Footage-Pack.zip","zip"), ("Interview-Cut.mp4","mp4"),
+                ("Meridian-Setup.exe","exe"), ("photo.JPEG","jpg"), ("page.htm","html"), ("README","file"), ("data.xyz","file")
+            }.All(item => MeridianFileIcon.ResolveStem(item.File) == item.Icon));
             Record("DownloadsPopupLeavesVaultInSidebar", downloadPopup.SidebarVault);
             Record("DownloadsPopupDismissLeavesFileAndVaultRecord", downloadPopup.KeepsFiles);
             var captionPieces = MainWindow.KeepCaptionOutsideAddress(

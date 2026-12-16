@@ -30,15 +30,7 @@ public sealed partial class VaultDeskTile : UserControl
         FileName.Text = Path.GetFileName(item.FullPath);
         ToolTipService.SetToolTip(FileName, FileName.Text);
         FileKind.Text = item.FileType is VaultFileType.Unknown ? "Other" : item.FileType.ToString();
-        FallbackIcon.Glyph = item.FileType switch
-        {
-            VaultFileType.Image => "\uEB9F",
-            VaultFileType.Video => "\uE714",
-            VaultFileType.Audio => "\uE8D6",
-            VaultFileType.Font => "\uE8D2",
-            VaultFileType.Code => "\uE943",
-            _ => "\uE8A5"
-        };
+        FallbackIcon.FileName = FileName.Text;
         var canPreview = VaultDeskMediaPreview.CanPreview(item);
         PreviewNote.Text = canPreview ? "Hover to preview" : FileKind.Text;
         PreviewButton.Visibility = canPreview ? Visibility.Visible : Visibility.Collapsed;
@@ -58,6 +50,7 @@ public sealed partial class VaultDeskTile : UserControl
             {
                 Artwork.Source = visual.Artwork;
                 Artwork.Visibility = Visibility.Visible;
+                FallbackIcon.Visibility = Visibility.Collapsed;
             }
 
             if (visual.Swatches.Count > 0)
@@ -72,6 +65,7 @@ public sealed partial class VaultDeskTile : UserControl
                     Swatches.Children.Add(patch);
                 }
                 Swatches.Visibility = Visibility.Visible;
+                FallbackIcon.Visibility = Visibility.Collapsed;
                 FileKind.Text = "Palette";
             }
             if (visual.Note is { Length: > 0 } note && visual.Artwork is null && visual.Swatches.Count == 0)
@@ -92,6 +86,7 @@ public sealed partial class VaultDeskTile : UserControl
         _model = null;
         _visualRequest?.Cancel();
         _visualRequest = null;
+        FallbackIcon.Visibility = Visibility.Visible;
         Artwork.Source = null;
         Artwork.Visibility = Visibility.Collapsed;
         Swatches.Visibility = Visibility.Collapsed;

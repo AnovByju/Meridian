@@ -73,7 +73,7 @@ public sealed partial class MainWindow : Window
     internal bool ChromeUsesBundledTypefaceForTest =>
         AddressBar.FontFamily.Source.Contains("#Inter 18pt", StringComparison.Ordinal) &&
         NewTabButton.FontFamily.Source.Contains("#Inter 18pt", StringComparison.Ordinal);
-    internal bool DownloadsFlyoutHasCompactPanelForTest => DownloadsFlyout.FlyoutPresenterStyle is not null && DownloadsList.MaxHeight == 260;
+    internal bool DownloadsFlyoutHasCompactPanelForTest => DownloadsFlyout.FlyoutPresenterStyle is not null && DownloadsList.MaxHeight == 318;
     internal bool ToolbarChromeHasNoTabDivider =>
         Grid.GetRowSpan(ToolbarGlassSurface) == 2 &&
         ToolbarGlassSurface.BorderThickness.Bottom == 0;
@@ -2327,8 +2327,7 @@ public sealed partial class MainWindow : Window
         var active = count > 0;
         UpdateToolbarCustomizationVisibility();
         var visibility = active ? Visibility.Visible : Visibility.Collapsed;
-        DownloadsProgressRing.IsActive = active;
-        DownloadsProgressRing.Visibility = visibility;
+        // The ring follows the selected transfer snapshot, not just the active count.
         UpdateActiveVaultTransferPresentation();
         SidebarDownloadingBadge.Visibility = visibility;
         SidebarDownloadingCount.Text = count.ToString(System.Globalization.CultureInfo.CurrentCulture);

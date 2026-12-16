@@ -42,6 +42,9 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <Content Include="Assets\Vault\vault_desk.html" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\FileIcons\svg\*.svg;Assets\FileIcons\png-2x\*.png"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <EmbeddedResource Include="Assets\FileIcons\icon-map.json" LogicalName="Meridian.FileIcons.IconMap" />
     <Content Include="Assets\Logo\Meridian.ico">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
