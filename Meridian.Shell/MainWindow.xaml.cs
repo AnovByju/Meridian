@@ -2947,7 +2947,7 @@ internal sealed partial class BrowserTab : INotifyPropertyChanged
             : new SolidColorBrush(Windows.UI.Color.FromArgb(255, 29, 38, 53));
         SelectedOutlineBrush = new SolidColorBrush(highContrast
             ? new Windows.UI.ViewManagement.UISettings().GetColorValue(Windows.UI.ViewManagement.UIColorType.Foreground)
-            : dark ? Color.FromArgb(255, 145, 155, 170) : Color.FromArgb(255, 111, 117, 126));
+            : dark ? Color.FromArgb(255, 77, 159, 255) : Color.FromArgb(255, 0, 90, 188));
         Changed(nameof(SelectedOutlineBrush));
         Changed(nameof(SelectedBrush));
         Changed(nameof(UnselectedBrush));

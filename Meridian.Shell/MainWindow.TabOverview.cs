@@ -831,6 +831,30 @@ public sealed partial class MainWindow
         }
     }
 
+    internal bool VerifyOverviewBlueSelectionForTest()
+    {
+        if (_isHighContrast) return true;
+        SetTabOverviewOpen(true, select: null, surfaceMotion: true);
+        try
+        {
+            RootGrid.UpdateLayout();
+            var item = ActiveTab is { } active ? TabOverviewGrid.ContainerFromItem(active) : null;
+            if (item is null) return false;
+            return FindRim(item) is { BorderBrush: LinearGradientBrush rim, Background: LinearGradientBrush wash } &&
+                rim.GradientStops.Count == 3 && rim.GradientStops.All(s => s.Color.B > s.Color.R + 45) &&
+                wash.GradientStops.All(s => s.Color.A <= 26);
+        }
+        finally { SetTabOverviewOpen(false, select: null, surfaceMotion: true); }
+
+        static Border? FindRim(DependencyObject parent)
+        {
+            if (parent is Border { Name: "OverviewSelectionRim" } rim) return rim;
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+                if (FindRim(VisualTreeHelper.GetChild(parent, i)) is { } child) return child;
+            return null;
+        }
+    }
+
     private async Task OpenNewTabFromOverviewAsync()
     {
         if (!IsTabOverviewOpen) return;

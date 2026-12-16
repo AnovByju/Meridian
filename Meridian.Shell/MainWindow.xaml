@@ -613,7 +613,7 @@
                                             <Image x:Name="OverviewPreviewImage" Source="{Binding PreviewImage}" Stretch="UniformToFill" />
                                         </Grid>
                                     </Border>
-                                    <Border Grid.Row="1" CornerRadius="10" BorderThickness="2" BorderBrush="{ThemeResource AccentFillColorDefaultBrush}" Visibility="{Binding SelectedVisibility}" IsHitTestVisible="False" />
+                                    <Border Grid.Row="1" CornerRadius="10" BorderThickness="2" x:Name="OverviewSelectionRim" BorderBrush="{ThemeResource MeridianSelectionRim}" Background="{ThemeResource MeridianSelectionWash}" Visibility="{Binding SelectedVisibility}" IsHitTestVisible="False" />
                                     <Button Grid.Row="1" Content="{Binding OverviewStackLabel}" Visibility="{Binding OverviewStackVisibility}" Tag="{Binding}" Click="OnOverviewStackClick"
                                             HorizontalAlignment="Right" VerticalAlignment="Top" Margin="7" Padding="8,3" CornerRadius="12" FontSize="11"
                                             AutomationProperties.Name="Expand or collapse duplicate tabs" />

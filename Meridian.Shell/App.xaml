@@ -7,12 +7,56 @@
         <ResourceDictionary>
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Default">
+                    <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#4D9FFF" />
+                    <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="#66B0FF" />
+                    <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="#368DF5" />
+                    <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="#92C8FF" />
+                    <SolidColorBrush x:Key="AccentTextFillColorSecondaryBrush" Color="#92C8FF" />
+                    <SolidColorBrush x:Key="AccentTextFillColorTertiaryBrush" Color="#4D9FFF" />
+                    <SolidColorBrush x:Key="AccentFillColorSelectedTextBackgroundBrush" Color="#316EBB" />
+                    <SolidColorBrush x:Key="TextControlSelectionHighlightColor" Color="#316EBB" />
+                    <SolidColorBrush x:Key="SystemControlHighlightAccentBrush" Color="#4D9FFF" />
+                    <SolidColorBrush x:Key="FocusStrokeColorOuterBrush" Color="#4D9FFF" />
+                    <LinearGradientBrush x:Key="MeridianSelectionRim" StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Offset="0" Color="#FF93CEFF" /><GradientStop Offset="0.52" Color="#FF4D9FFF" /><GradientStop Offset="1" Color="#EF0A7AF5" />
+                    </LinearGradientBrush>
+                    <LinearGradientBrush x:Key="MeridianSelectionWash" StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Offset="0" Color="#1887BDFF" /><GradientStop Offset="1" Color="#060A84FF" />
+                    </LinearGradientBrush>
                     <SolidColorBrush x:Key="MeridianMenuRim" Color="#75DAEDFF" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#005FC8" />
+                    <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="#006DDF" />
+                    <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="#0054B6" />
+                    <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="#005FC8" />
+                    <SolidColorBrush x:Key="AccentTextFillColorSecondaryBrush" Color="#005FC8" />
+                    <SolidColorBrush x:Key="AccentTextFillColorTertiaryBrush" Color="#005FC8" />
+                    <SolidColorBrush x:Key="AccentFillColorSelectedTextBackgroundBrush" Color="#B7D9FF" />
+                    <SolidColorBrush x:Key="TextControlSelectionHighlightColor" Color="#B7D9FF" />
+                    <SolidColorBrush x:Key="SystemControlHighlightAccentBrush" Color="#005FC8" />
+                    <SolidColorBrush x:Key="FocusStrokeColorOuterBrush" Color="#005FC8" />
+                    <LinearGradientBrush x:Key="MeridianSelectionRim" StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Offset="0" Color="#FF258EFF" /><GradientStop Offset="0.52" Color="#FF006ADB" /><GradientStop Offset="1" Color="#FF0056B9" />
+                    </LinearGradientBrush>
+                    <LinearGradientBrush x:Key="MeridianSelectionWash" StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Offset="0" Color="#150A84FF" /><GradientStop Offset="1" Color="#041B7EFA" />
+                    </LinearGradientBrush>
                     <SolidColorBrush x:Key="MeridianMenuRim" Color="#F4FFFFFF" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="HighContrast">
+                    <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+                    <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+                    <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+                    <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="AccentTextFillColorSecondaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="AccentTextFillColorTertiaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="AccentFillColorSelectedTextBackgroundBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+                    <SolidColorBrush x:Key="TextControlSelectionHighlightColor" Color="{ThemeResource SystemColorHighlightColor}" />
+                    <SolidColorBrush x:Key="SystemControlHighlightAccentBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+                    <SolidColorBrush x:Key="FocusStrokeColorOuterBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="MeridianSelectionRim" Color="{ThemeResource SystemColorHighlightColor}" />
+                    <SolidColorBrush x:Key="MeridianSelectionWash" Color="Transparent" />
                     <SolidColorBrush x:Key="MeridianMenuRim" Color="{ThemeResource SystemColorWindowTextColor}" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
