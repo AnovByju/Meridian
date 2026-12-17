@@ -40,6 +40,8 @@ public sealed partial class MainWindow
         {
             if (DownloadsStatusGlyph.Glyph == "\uE73E") DownloadsStatusGlyph.Foreground = DownloadCompletionAccent();
         };
+        DownloadsFlyout.Opened += (_, _) => QueueDownloadsPageFrost();
+        DownloadsPopupSurface.SizeChanged += (_, _) => QueueDownloadsPageFrost();
         Closed += (_, _) => StopDownloadsBackdrop();
         LoadDownloadsClearState();
         foreach (var key in Store.GetSetting(DownloadsDismissedSetting).Split(',', StringSplitOptions.RemoveEmptyEntries).Take(300))
@@ -150,8 +152,11 @@ public sealed partial class MainWindow
         var theme = RootGrid.ActualTheme;
         bool dark = theme == ElementTheme.Dark;
         var highContrast = _isHighContrast || IsDownloadsBackdropHighContrast();
-        ApplyPopupRustGlass(DownloadsPopupSurface, theme, highContrast, strongerBackdrop: true);
-        ApplyUtilityPopupAcrylic(DownloadsFlyout, DownloadsPopupSurface, theme, highContrast);
+        if (highContrast || !OpticalGlassAllowed() || !HasDownloadsPageFrost)
+        {
+            ApplyPopupRustGlass(DownloadsPopupSurface, theme, highContrast, strongerBackdrop: true);
+            ApplyUtilityPopupAcrylic(DownloadsFlyout, DownloadsPopupSurface, theme, highContrast);
+        }
         if (highContrast)
         {
             _downloadsPageAccent = null;
@@ -229,12 +234,34 @@ public sealed partial class MainWindow
                 _downloadsBackdropEffectsAllowed = effects;
                 _downloadsBackdropHighContrast = highContrast;
                 UpdateDownloadsPopupPalette();
+                QueueDownloadsPageFrost();
             };
         }
         _downloadsBackdropWatch.Start();
     }
 
-    private void StopDownloadsBackdrop() => _downloadsBackdropWatch?.Stop();
+    private long _downloadsFrostRevision;
+    private bool HasDownloadsPageFrost => DownloadsPopupSurface.Background is ImageBrush;
+    private async void QueueDownloadsPageFrost()
+    {
+        var revision = ++_downloadsFrostRevision;
+        if (!_downloadsPopupOpen || !OpticalGlassAllowed()) return;
+        // Wait for the native flyout and any changing row height to settle.
+        await Task.Delay(75);
+        if (revision != _downloadsFrostRevision || !_downloadsPopupOpen) return;
+        var dark = DownloadsPopupSurface.ActualTheme == ElementTheme.Dark;
+        var tone = UtilityDesktopAcrylicBackdrop.DownloadsGlassTone(dark, GetDownloadsBackdropTint(dark));
+        await SetOpticalGlassAsync(DownloadsPopupSurface,
+            () => _downloadsPopupOpen && revision == _downloadsFrostRevision && OpticalGlassAllowed(),
+            downloadsTone: tone);
+    }
+
+    private void StopDownloadsBackdrop()
+    {
+        ++_downloadsFrostRevision;
+        _downloadsBackdropWatch?.Stop();
+        if (HasDownloadsPageFrost) DownloadsPopupSurface.ClearValue(Border.BackgroundProperty);
+    }
     private void OnDownloadsPopupClosed(object sender, object args)
     {
         _downloadsPopupOpen = false;
@@ -645,7 +672,7 @@ public sealed partial class MainWindow
             (Math.Min(foregroundLuminance, backgroundLuminance) + .05);
     }
 
-    internal async Task<(bool Opened, bool Search, bool SidebarDownloads, bool Dates, bool KeepsFiles, bool Theme, bool Scroll, bool Icons, bool GlassHeader, bool CompactHeader, bool PersistentUndo, bool RowsReadableAndDraggable)> VerifyDownloadsPopupForTestAsync()
+    internal async Task<(bool Opened, bool Search, bool SidebarDownloads, bool Dates, bool KeepsFiles, bool Theme, bool Scroll, bool Icons, bool GlassHeader, bool CompactHeader, bool PersistentUndo, bool RowsReadableAndDraggable, bool PageFrost)> VerifyDownloadsPopupForTestAsync()
     {
         static bool Invoke(Button button)
         {
@@ -660,6 +687,7 @@ public sealed partial class MainWindow
         var fixture = _downloadPopupHistory.FirstOrDefault(row => row.Item.FileName == "meridian-test.txt");
         var source = ActiveTab;
         bool open = false, search = false, sidebarDownloads = false, keepsFiles = false, themes = true, scroll = false, icons = true, glassHeader = true, compactHeader = true, rowsReadableAndDraggable = true;
+        var pageFrost = true;
         var sidebarWasOpen = IsSidebarVisible;
         var originalTheme = RootGrid.RequestedTheme;
         try
@@ -680,7 +708,7 @@ public sealed partial class MainWindow
                     (dark ? ChromeLuminance(wallpaperTone) < .12 : ChromeLuminance(wallpaperTone) > .53);
                 glassHeader &= _isHighContrast
                     ? DownloadsSearchChrome.Background is SolidColorBrush && ClearDownloadsButton.Background is SolidColorBrush
-                    : (OpticalGlassAllowed() ? DownloadsPopupSurface.Background is PopupGaussianBrush || DownloadsFlyout.SystemBackdrop is UtilityDesktopAcrylicBackdrop && DownloadsPopupSurface.Background is SolidColorBrush : DownloadsPopupSurface.Background is SolidColorBrush) &&
+                    : (OpticalGlassAllowed() ? DownloadsPopupSurface.Background is PopupGaussianBrush or ImageBrush || DownloadsFlyout.SystemBackdrop is UtilityDesktopAcrylicBackdrop && DownloadsPopupSurface.Background is SolidColorBrush : DownloadsPopupSurface.Background is SolidColorBrush) &&
                       DownloadsSearchChrome.Background is LinearGradientBrush { GradientStops.Count: 2 } &&
                       DownloadsSearchChrome.CornerRadius.TopLeft >= 9 &&
                       ClearDownloadsButton.Background is LinearGradientBrush { GradientStops.Count: 2 } &&
@@ -691,6 +719,12 @@ public sealed partial class MainWindow
                 // Opening fires before the native Flyout has arranged its template.
                 // Finish its asynchronous catalog render before measuring test-only rows.
                 await RefreshDownloadsPopupHistoryAsync();
+                if (OpticalGlassAllowed())
+                {
+                    for (int attempt = 0; attempt < 25 && !HasDownloadsPageFrost; attempt++)
+                        await Task.Delay(65);
+                    pageFrost &= HasDownloadsPageFrost;
+                }
                 var defaultLayout = DownloadsSearchRow.Visibility == Visibility.Collapsed &&
                     DownloadsPopoverPointer.Visibility == Visibility.Visible;
                 SetDownloadsSearchVisible(true, focus: false);
@@ -826,7 +860,7 @@ public sealed partial class MainWindow
             Store.SetSetting(DownloadsClearStateSetting, savedState);
             LoadDownloadsClearState();
         }
-        return (open, search, sidebarDownloads, dates, keepsFiles, themes, scroll, icons, glassHeader, compactHeader, persistentUndo, rowsReadableAndDraggable);
+        return (open, search, sidebarDownloads, dates, keepsFiles, themes, scroll, icons, glassHeader, compactHeader, persistentUndo, rowsReadableAndDraggable, pageFrost);
     }
     private sealed record DownloadPopupActiveView(Grid Root, TextBlock Detail, ProgressBar Progress, Button Pause, FontIcon PauseGlyph, Button Cancel);
     private readonly Dictionary<long, DownloadPopupActiveView> _downloadPopupActiveViews = [];

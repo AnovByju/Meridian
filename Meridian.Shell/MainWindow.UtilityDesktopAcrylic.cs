@@ -165,6 +165,7 @@ public sealed partial class MainWindow
             return;
         var effectsAllowed = !highContrast && OpticalGlassAllowed();
         var downloadsGlass = ReferenceEquals(flyout, DownloadsFlyout);
+        if (downloadsGlass && effectsAllowed && HasDownloadsPageFrost) return;
         var dark = theme == ElementTheme.Dark;
         var pageTint = downloadsGlass && effectsAllowed ? GetDownloadsBackdropTint(dark) : null;
         native.Material.Configure(theme, _utilityPopupAcrylicStrength,

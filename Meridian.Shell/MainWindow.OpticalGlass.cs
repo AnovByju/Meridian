@@ -176,8 +176,9 @@ public sealed partial class MainWindow
             var w = Math.Max(1, (int)Math.Round(pw * ratio));
             var h = Math.Max(1, (int)Math.Round(ph * ratio));
             var corner = panel.CornerRadius.TopLeft;
+            var tintStrength = _glassTintStrength;
             var pixels = await Task.Run(() => downloadsTone is { } tone
-                    ? DrawDownloadsFrost(source, (int)sw, (int)sh, w, h, pw, ph, bounds.X, bounds.Y, vw, vh, tone, dark)
+                    ? DrawDownloadsFrost(source, (int)sw, (int)sh, w, h, pw, ph, bounds.X, bounds.Y, vw, vh, tone, dark, tintStrength)
                     : DrawOpticalRim(source, (int)sw, (int)sh, w, h,
                         pw, ph, bounds.X, bounds.Y, vw, vh, corner, dark, addressMenu));
             if (!Current()) return;
@@ -198,7 +199,7 @@ public sealed partial class MainWindow
                     Stretch = Stretch.Fill,
                     // Let a thin layer of the live page show through the frosted capture
                     // on Downloads only. Other surfaces retain their existing material.
-                    Opacity = downloadsTone.HasValue ? .94 : 1
+                    Opacity = downloadsTone.HasValue ? .99 : 1
                 };
             }
         }
@@ -211,7 +212,7 @@ public sealed partial class MainWindow
 
     internal static byte[] DrawDownloadsFrost(byte[] source, int sw, int sh, int w, int h,
         double panelWidth, double panelHeight, double left, double top, double sourceWidth, double sourceHeight,
-        Windows.UI.Color tone, bool dark)
+        Windows.UI.Color tone, bool dark, int tintStrength)
     {
         // An aggressively reduced frame + soft 5-sample kernel resolves broad page colors,
         // never legible text. Outside the viewport, blend with the existing chrome paint.
@@ -235,7 +236,7 @@ public sealed partial class MainWindow
                     sum += weights[kx + 2] * weights[ky + 2] * (int)Sample(px, py, c);
                 }
                 var page = sum / 256.0;
-                var wash = dark ? .60 : .64;
+                var wash = (dark ? .65 : .68) - (Math.Clamp(tintStrength, 0, 100) - 50) * .003;
                 var upper = Math.Max(0, 1 - (y + .5) / h / .26);
                 var cornerLight = upper * upper * (1 - (x + .5) / w);
                 // Cap the brightest dark swirls and the darkest light swirls for text contrast.
