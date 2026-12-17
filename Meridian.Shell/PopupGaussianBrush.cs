@@ -25,21 +25,36 @@ public sealed class PopupGaussianBrush : XamlCompositionBrushBase
         return value <= .5f ? clearer + (middle - clearer) * (2 * value) : middle + (.10f - middle) * (2 * value - 1);
     }
 
+    // A connected Windows backdrop can still return *opaque* black for its
+    // first frames. A stable tinted base bounds the result at either extreme
+    // instead of relying on the source alpha to detect an unpainted frame.
+    internal float LiveBackdropContribution => BackdropContribution * .58f;
     internal Windows.UI.Color OpticalTint
     {
         get
         {
             if (FallbackColor.R >= 128)
                 return UseStrongerBackdrop ? Windows.UI.Color.FromArgb(255, 255, 255, 255) : FallbackColor;
-            if (UseAddressTint) return Windows.UI.Color.FromArgb(255, 13, 15, 18);
-            if (UseStrongerBackdrop) return Windows.UI.Color.FromArgb(255, 11, 12, 14);
-
-            // A clearer dark menu can sit over a white page. Darken only the
-            // tint used at the clear end so light text still has contrast.
-            var level = Math.Clamp(TintStrength, 0, 50) / 50d;
-            byte Channel(byte neutral) => (byte)Math.Round(15 + (neutral - 15) * level);
-            return Windows.UI.Color.FromArgb(255, Channel(FallbackColor.R), Channel(FallbackColor.G), Channel(FallbackColor.B));
+            return UseAddressTint
+                ? Windows.UI.Color.FromArgb(255, 48, 51, 56)
+                : Windows.UI.Color.FromArgb(255, 49, 51, 55);
         }
+    }
+
+    internal static bool VerifyFirstPaintTintForTest()
+    {
+        foreach (var tint in new[] { 0, 50, 100 })
+        foreach (var flags in new[] { (false, false), (true, false), (true, true) })
+        {
+            var dark = new PopupGaussianBrush { TintStrength = tint, UseStrongerBackdrop = flags.Item1,
+                UseAddressTint = flags.Item2, FallbackColor = Windows.UI.Color.FromArgb(255, 44, 45, 47) };
+            var a = dark.LiveBackdropContribution;
+            // Same blend used by the compositor, with worst-case black and white samples.
+            var darkest = (1 - a) * dark.OpticalTint.R;
+            var brightest = a * 255 + (1 - a) * dark.OpticalTint.B;
+            if (darkest < 35 || brightest > 108 || a <= 0) return false;
+        }
+        return true;
     }
 
     internal bool IsGaussianActive => CompositionBrush is CompositionEffectBrush;
@@ -69,8 +84,8 @@ public sealed class PopupGaussianBrush : XamlCompositionBrushBase
             var tint = new ArithmeticCompositeEffect
             {
                 Source1 = coveredBackdrop,
-                Source1Amount = BackdropContribution,
-                Source2Amount = 1 - BackdropContribution,
+                Source1Amount = LiveBackdropContribution,
+                Source2Amount = 1 - LiveBackdropContribution,
                 Source2 = new ColorSourceEffect { Color = OpticalTint },
                 MultiplyAmount = 0
             };

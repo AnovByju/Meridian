@@ -897,6 +897,8 @@ internal static class SelfTestRunner
                     await WaitUntilAsync(() => !imageEngine.NativeDownloadsPanelOpenForTest, 1200);
                 }
                 Record("ImageSaveClosesStrayNativeDownloadPanel", saved && !imageEngine.NativeDownloadsPanelOpenForTest);
+                var contextImage = await imageEngine.VerifyContextImageSaveAsync(window.Store, () => window.DownloadsRootForTest);
+                Record("SaveImageAsContextCommandWritesPng", contextImage.Pass, contextImage.Detail);
             }
             Record("FileIconPackMapsAliasesAndUnknownExtensions", new (string File, string Icon)[]
             {
@@ -959,7 +961,7 @@ internal static class SelfTestRunner
             {
                 var ext = await window.ExtensionService.InstallFromFolderAsync(testExtDir);
                 await window.UpdateExtensionsButtonVisibilityAsync();
-                Record("ExtensionsButtonShownWhenInstalled", window.IsExtensionsButtonVisible);
+                Record("ExtensionsButtonHiddenWhenInstalled", !window.IsExtensionsButtonVisible);
                 await NavigateAndWaitAsync(window.ActiveTab!, pageA);
                 await WaitUntilAsync(() => (window.ActiveTab?.Engine.State.Title ?? "").StartsWith("[EXT] "), 3000);
                 var extTitle = window.ActiveTab?.Engine.State.Title ?? "";
@@ -973,8 +975,8 @@ internal static class SelfTestRunner
                 Record("ExtensionRemovedCleanly", afterRemove.All(x => x.Id != ext.Id));
                 await window.UpdateExtensionsButtonVisibilityAsync();
                 Record(
-                    "ExtensionsButtonMatchesInstalledState",
-                    window.IsExtensionsButtonVisible == (afterRemove.Count > 0),
+                    "ExtensionsButtonStaysHiddenAfterRemoval",
+                    !window.IsExtensionsButtonVisible,
                     $"installed={afterRemove.Count}");
             }
             else
@@ -1356,7 +1358,7 @@ internal static class SelfTestRunner
             Record("AddressDropdownExpandsSymmetricallyWithoutOverflowing", MainWindow.AddressMenuWidth(430, 1200) == 503 &&
                 MainWindow.AddressMenuWidth(760, 1200) == 889 && MainWindow.AddressMenuWidth(420, 430) == 414 && MainWindow.AddressMenuWidth(300, 430, 160) == 304);
 
-            Record("ToolbarRightClickOffersCustomization", window.ToolbarRightClickOffersCustomizationForTest);
+            Record("ToolbarRightClickOmitsCustomization", window.ToolbarRightClickOmitsCustomizationForTest);
             Record("RightToolbarHasNoDividersAfterCustomization", window.VerifyToolbarHasNoDividersForTest());
             var toolbar = window.VerifyToolbarCustomizationForTest();
             Record("ToolbarCustomizationNormalizesLayout", toolbar.Model);
@@ -1481,7 +1483,7 @@ internal static class SelfTestRunner
         return bytes / (1024.0 * 1024.0);
     }
 
-    private sealed class LoopbackServer : IDisposable
+    internal sealed class LoopbackServer : IDisposable
     {
         private readonly HttpListener _listener = new();
         private readonly int _port;

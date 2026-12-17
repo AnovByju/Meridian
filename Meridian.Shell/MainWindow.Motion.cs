@@ -113,7 +113,11 @@ public sealed partial class MainWindow
         var physicallyVisible = SidebarPanel.Visibility == Visibility.Visible;
         var useMotion = animate && SidebarPanel.XamlRoot is not null && (AllowsBrowserMotion() || (_isSelfTest && verifyAnimatedPath)) &&
             (open || physicallyVisible);
-        if (open) CloseAddressSuggestionsForSidebar();
+        if (open)
+        {
+            CloseAddressSuggestionsForSidebar();
+            SidebarGlass.Refresh(SidebarPanel);
+        }
         _sidebarTargetOpen = open;
         UpdateToolbarCustomizationVisibility();
         _sidebarExitKeepsLayout = useMotion && !open && (_appliedVerticalTabs || _sidebarDocked);
@@ -134,7 +138,11 @@ public sealed partial class MainWindow
         {
             // Keep the painted material and its hit targets at their final geometry.
             // Animate native opacity only; never move XAML's click targets.
-            var from = open && !physicallyVisible ? 0.94 : SidebarPanel.Opacity;
+            var from = open ? 1 : SidebarPanel.Opacity;
+            if (open)
+                MotionTokens.RevealChromeOpacity(SidebarSurfaceRoot, .90f, SidebarOpenMotion);
+            else
+                MotionTokens.StopChromeOpacity(SidebarSurfaceRoot);
             _sidebarFade?.Stop();
             SidebarPanel.Opacity = from;
             SidebarPanel.Visibility = Visibility.Visible;
@@ -232,6 +240,7 @@ public sealed partial class MainWindow
         _sidebarFade?.Stop();
         _sidebarFade = null;
         SidebarPanel.Opacity = 1;
+        MotionTokens.StopChromeOpacity(SidebarSurfaceRoot);
         SidebarPanel.IsHitTestVisible = _sidebarTargetOpen;
         SidebarPanel.Visibility = _sidebarTargetOpen ? Visibility.Visible : Visibility.Collapsed;
         ApplyTabOrganization();

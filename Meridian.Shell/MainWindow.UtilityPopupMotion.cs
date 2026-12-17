@@ -26,15 +26,24 @@ public sealed partial class MainWindow
         _utilityMotionSurfaces.Add(flyout, surface);
         flyout.Opening += (_, _) =>
         {
-            MotionTokens.StopChromeOpacity(surface);
-            flyout.AreOpenCloseAnimationsEnabled = AllowsBrowserMotion();
+            StopUtilityReveal(surface);
+            // WinUI's native opening transition can blend against an unpainted
+            // popup target. Start fully painted; animate the controls instead.
+            flyout.AreOpenCloseAnimationsEnabled = false;
         };
         flyout.Opened += (_, _) =>
         {
-            if (AllowsBrowserMotion())
-                MotionTokens.RevealChromeOpacity(surface, .92f, UtilityPopupReveal);
+            if (AllowsBrowserMotion() && surface is Border { Child: FrameworkElement controls })
+                MotionTokens.RevealChromeOpacity(controls, .90f, UtilityPopupReveal);
         };
-        flyout.Closed += (_, _) => MotionTokens.StopChromeOpacity(surface);
+        flyout.Closed += (_, _) => StopUtilityReveal(surface);
+    }
+
+    private static void StopUtilityReveal(FrameworkElement surface)
+    {
+        MotionTokens.StopChromeOpacity(surface);
+        if (surface is Border { Child: FrameworkElement controls })
+            MotionTokens.StopChromeOpacity(controls);
     }
 
     private void RegisterContextPopupMotion(MenuFlyout menu)
@@ -45,11 +54,11 @@ public sealed partial class MainWindow
         menu.Opening += (_, _) =>
         {
             ResetContextPopupMotion(slot);
-            menu.AreOpenCloseAnimationsEnabled = AllowsBrowserMotion();
+            menu.AreOpenCloseAnimationsEnabled = false;
         };
         menu.Opened += (_, _) =>
         {
-            if (!AllowsBrowserMotion()) return;
+            if (!AllowsBrowserMotion() || menu.SystemBackdrop is not null) return;
             // Use the menu's real XAML item parentage, not position or an
             // arbitrary open popup (Chrome can have several XamlRoots).
             foreach (var item in menu.Items)
@@ -85,7 +94,7 @@ public sealed partial class MainWindow
     private void StopUtilityPopupMotion()
     {
         foreach (var (_, surface) in _utilityMotionSurfaces)
-            MotionTokens.StopChromeOpacity(surface);
+            StopUtilityReveal(surface);
         foreach (var (_, slot) in _contextMotionSurfaces)
             ResetContextPopupMotion(slot);
     }

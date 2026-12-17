@@ -12,6 +12,26 @@ public sealed partial class MainWindow
     private (BrowserTab Tab, Uri Uri, double X, double Y, double Width, double Height)? _addressPageFrost;
     private long _addressPageFrostSerial;
     private bool _addressPageFrostReady;
+    private (BrowserTab Tab, Uri Uri, double Width, double Height, int Tint)? _searchBitmapSpec;
+    private long _searchBitmapRevision;
+
+    private bool HasCurrentSearchBitmap(Border panel) =>
+        _searchBitmapSpec is { } spec && ReferenceEquals(spec.Tab, ActiveTab) &&
+        spec.Tab.Engine.State.Uri == spec.Uri && panel.Background is ImageBrush;
+
+    private async void QueueWebsiteSearchFrost(Border panel)
+    {
+        if (_isHighContrast || !OpticalGlassAllowed() || ActiveTab is not { } tab ||
+            tab.Engine.State is not { IsLoading: false, Uri: { } uri } || IsOwnStartPageDocument(uri)) return;
+        var spec = (tab, uri, Math.Round(panel.ActualWidth), Math.Round(panel.ActualHeight), _glassTintStrength);
+        if (_searchBitmapSpec == spec) return;
+        _searchBitmapSpec = spec;
+        var revision = ++_searchBitmapRevision;
+        await SetOpticalGlassAsync(panel, () => revision == _searchBitmapRevision &&
+            _opticalPopup is { IsOpen: true, Child: Border child } && ReferenceEquals(panel, child));
+        if (revision == _searchBitmapRevision && panel.Background is not ImageBrush) _searchBitmapSpec = null;
+    }
+
 
     private bool AddressFrostDocumentIsCurrent() =>
         _addressPageFrost is { } current && ReferenceEquals(current.Tab, ActiveTab) &&
@@ -52,7 +72,7 @@ public sealed partial class MainWindow
             ActiveTab is not { } tab || tab.Engine.State is not { IsLoading: false, Uri: { } uri } ||
             !IsOwnStartPageDocument(uri) || WebViewHost.ActualWidth < 1 || WebViewHost.ActualHeight < 1)
         {
-            ClearStartPageSearchFrost();
+            if (_addressPageFrost is not null) ClearStartPageSearchFrost();
             return;
         }
         var bounds = panel.TransformToVisual(WebViewHost)
@@ -114,6 +134,8 @@ public sealed partial class MainWindow
 
     private void ClearStartPageSearchFrost()
     {
+        _searchBitmapSpec = null;
+        ++_searchBitmapRevision;
         if (_addressPageFrost is not { } prior) return;
         _addressPageFrost = null;
         _addressPageFrostReady = false;

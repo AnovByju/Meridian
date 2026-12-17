@@ -143,7 +143,7 @@ internal sealed class PrivateBrowsingWindow : Window
         page.Details.Foreground = PrivateBrush(201, 205, 221, 67, 74, 92, foreground: true);
     }
 
-    internal async Task<CoreWebView2?> AddTabAsync(Uri? initial = null)
+    internal async Task<CoreWebView2?> AddTabAsync(Uri? initial = null, bool activate = true)
     {
         if (_closing) return null;
         // Do not create/attach a browser surface while showing the native landing page.
@@ -177,9 +177,12 @@ internal sealed class PrivateBrowsingWindow : Window
         _pages.Add(tab, page);
         _pageSlot.Children.Add(host);
         _tabs.TabItems.Add(tab);
-        _tabs.SelectedItem = tab;
+        if (activate || _tabs.SelectedItem is null)
+        {
+            _tabs.SelectedItem = tab;
+            FocusAddress();
+        }
         SyncVisiblePage();
-        FocusAddress();
         return initial is not null && CanNavigate(initial) ? await NavigatePageAsync(page, initial) : null;
     }
 
@@ -247,6 +250,11 @@ internal sealed class PrivateBrowsingWindow : Window
                 }
                 if (ReferenceEquals(Selected, page)) SyncAddress();
             };
+            await Engine.MiddleClickRoute.AttachAsync(core, uri =>
+            {
+                if (!_closing && !page.Closed && CanNavigate(uri)) _ = AddTabAsync(uri, activate: false);
+            });
+            if (_closing || page.Closed) return null;
             core.NewWindowRequested += (sender, e) =>
             {
                 e.Handled = true;

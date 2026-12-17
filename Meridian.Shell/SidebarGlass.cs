@@ -35,9 +35,9 @@ internal static class SidebarGlass
     }
 
 
-    internal static void Refresh(Border panel)
+    internal static void Refresh(Border panel, bool discardOpticalFrame = false)
     {
-        if (Panels.TryGetValue(panel, out var material)) material.Refresh();
+        if (Panels.TryGetValue(panel, out var material)) material.Refresh(discardOpticalFrame);
     }
 
     internal static void SetPageTint(Border panel, Color? tint)
@@ -109,7 +109,7 @@ internal static class SidebarGlass
             if (panel.IsLoaded) Refresh();
         });
 
-        internal void Refresh()
+        internal void Refresh(bool discardOpticalFrame = false)
         {
             var dark = panel.ActualTheme == ElementTheme.Dark;
             var highContrast = false;
@@ -132,7 +132,7 @@ internal static class SidebarGlass
                 if (UseTransparency)
                 {
                     var recipe = (dark, TintStrength, PageTint);
-                    if (_paneRecipe != recipe || !IsSingleTranslucentPane(panel.Background))
+                    if (discardOpticalFrame || _paneRecipe != recipe || !IsSingleTranslucentPane(panel.Background))
                     {
                         _paneRecipe = recipe;
                         panel.Background = CreateSinglePaneFill(dark, TintStrength, PageTint);

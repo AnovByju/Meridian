@@ -368,6 +368,11 @@
                 <Border x:Name="ToolbarTabGroupGlow" CornerRadius="16" Opacity="0" IsHitTestVisible="False"
                         local:SpotlightHook.Enabled="True" />
             </Grid>
+            <Button x:Name="PictureInPictureButton" Click="OnPictureInPictureClick" Width="34" Height="34" Padding="0" Background="Transparent" BorderThickness="0" CornerRadius="17" Visibility="Collapsed" AutomationProperties.Name="Picture-in-Picture" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
+                <FontIcon Glyph="&#xE8A7;" FontSize="14" />
+            </Button>
+        </StackPanel>
+    </Border>
             <Button x:Name="ExtensionsButton" Click="OnExtensionsButtonClick" Width="34" Height="34" Padding="0"
                     Background="Transparent" BorderThickness="0" CornerRadius="17" Visibility="Collapsed"
                     AutomationProperties.Name="Extensions" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
@@ -402,11 +407,6 @@
                             </Flyout>
                         </Button.Flyout>
             </Button>
-            <Button x:Name="PictureInPictureButton" Click="OnPictureInPictureClick" Width="34" Height="34" Padding="0" Background="Transparent" BorderThickness="0" CornerRadius="17" Visibility="Collapsed" AutomationProperties.Name="Picture-in-Picture" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
-                <FontIcon Glyph="&#xE8A7;" FontSize="14" />
-            </Button>
-        </StackPanel>
-    </Border>
     <Button x:Name="HistoryFlyoutHost" Visibility="Collapsed" IsTabStop="False">
         <Button.Flyout>
             <Flyout x:Name="HistoryFlyout" Placement="RightEdgeAlignedTop" Opening="OnHistoryPopupOpening" Closed="OnHistoryPopupClosed">
@@ -594,6 +594,9 @@
                     <Border x:Name="TabSpotTarget" Loaded="OnStyledContextTargetLoaded" CornerRadius="15" Padding="0" Height="30" Width="{Binding TabWidth}" Background="Transparent" PointerEntered="OnTabPillPointerEntered" PointerExited="OnTabPillPointerExited" PointerPressed="OnTabPillPointerPressed" Tag="{Binding}">
                         <Border.ContextFlyout>
                             <MenuFlyout MenuFlyoutPresenterStyle="{StaticResource MeridianContextMenuPresenterStyle}">
+                                <MenuFlyoutItem Text="Add to Favorites" Click="OnAddTabToFavoritesClick" Tag="{Binding}" />
+                                <MenuFlyoutItem Text="Add to Reading List" Click="OnAddTabToReadingListClick" Tag="{Binding}" />
+                                <MenuFlyoutSeparator />
                                 <MenuFlyoutItem Text="Duplicate" Click="OnTabDuplicateClick" Tag="{Binding}" />
                                 <MenuFlyoutItem Text="{Binding PinMenuText}" Click="OnTabPinClick" Tag="{Binding}" />
                                 <MenuFlyoutItem Text="{Binding MuteMenuText}" Click="OnTabMuteClick" Tag="{Binding}" />

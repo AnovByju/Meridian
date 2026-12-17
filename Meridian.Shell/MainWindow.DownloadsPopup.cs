@@ -35,7 +35,6 @@ public sealed partial class MainWindow
     {
         if (_downloadsPopupInitialized) return;
         _downloadsPopupInitialized = true;
-        InitializeUtilityPopupBackdrops();
         DownloadsStatusGlyph.ActualThemeChanged += (_, _) =>
         {
             if (DownloadsStatusGlyph.Glyph == "\uE73E") DownloadsStatusGlyph.Foreground = DownloadCompletionAccent();
@@ -192,8 +191,7 @@ public sealed partial class MainWindow
         var highContrast = _isHighContrast || IsDownloadsBackdropHighContrast();
         if (highContrast || !OpticalGlassAllowed() || !HasDownloadsPageFrost)
         {
-            ApplyPopupRustGlass(DownloadsPopupSurface, theme, highContrast, bevel: false, strongerBackdrop: true);
-            ApplyUtilityPopupAcrylic(DownloadsFlyout, DownloadsPopupSurface, theme, highContrast);
+            ApplyPopupRustGlass(DownloadsPopupSurface, theme, highContrast, bevel: false, pageFrostFirstPaint: true);
         }
         if (highContrast)
         {
@@ -289,9 +287,6 @@ public sealed partial class MainWindow
 
     private async Task RefreshUtilityPageFrostAsync(Border surface, Func<bool> isCurrent)
     {
-        if (!isCurrent() || !OpticalGlassAllowed()) return;
-        // Let the native flyout settle before sampling the active tab beneath it.
-        await Task.Delay(75);
         if (!isCurrent() || !OpticalGlassAllowed()) return;
         var dark = surface.ActualTheme == ElementTheme.Dark;
         var tone = UtilityDesktopAcrylicBackdrop.DownloadsGlassTone(dark, GetUtilityBackdropTint(dark));
@@ -750,7 +745,7 @@ public sealed partial class MainWindow
                     (dark ? ChromeLuminance(wallpaperTone) < .12 : ChromeLuminance(wallpaperTone) > .53);
                 glassHeader &= _isHighContrast
                     ? DownloadsSearchChrome.Background is SolidColorBrush && ClearDownloadsButton.Background is SolidColorBrush
-                    : (OpticalGlassAllowed() ? DownloadsPopupSurface.Background is PopupGaussianBrush or ImageBrush || DownloadsFlyout.SystemBackdrop is UtilityDesktopAcrylicBackdrop && DownloadsPopupSurface.Background is SolidColorBrush : DownloadsPopupSurface.Background is SolidColorBrush) &&
+                    : (OpticalGlassAllowed() ? DownloadsPopupSurface.Background is SolidColorBrush or ImageBrush : DownloadsPopupSurface.Background is SolidColorBrush) &&
                       DownloadsSearchChrome.Background is LinearGradientBrush { GradientStops.Count: 2 } &&
                       DownloadsSearchChrome.CornerRadius.TopLeft >= 9 &&
                       ClearDownloadsButton.Background is LinearGradientBrush { GradientStops.Count: 2 } &&

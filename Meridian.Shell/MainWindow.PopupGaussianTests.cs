@@ -31,12 +31,10 @@ public sealed partial class MainWindow
                     actual = VisualTreeHelper.GetOpenPopupsForXamlRoot(root)
                         .Where(p => p.IsOpen && p.Child is not null)
                         .Select(p => FindPresenter(p.Child)).FirstOrDefault(p => p is not null);
-                    if (actual?.Background is PopupGaussianBrush { IsGaussianActive: true } effect &&
-                        effect.FallbackColor.R == (appearance == ElementTheme.Dark ? 44 : 244)) break;
+                    if (actual is not null && HasGlass(actual, appearance)) break;
                     await Task.Delay(40);
                 }
-                if (actual is not { Background: PopupGaussianBrush { IsGaussianActive: true } material } ||
-                    material.FallbackColor.R != (appearance == ElementTheme.Dark ? 44 : 244) ||
+                if (actual is null || !HasGlass(actual, appearance) ||
                     menu.Items.Count != 1 || !ReferenceEquals(menu.Items[0], command)) return false;
                 if (appearance == ElementTheme.Dark)
                 {
@@ -56,6 +54,11 @@ public sealed partial class MainWindow
             menu.Hide();
             RootGrid.RequestedTheme = theme;
         }
+
+        static bool HasGlass(MenuFlyoutPresenter presenter, ElementTheme appearance) =>
+            presenter.Background is ImageBrush { Opacity: > .75 and < .95 } ||
+            presenter.Background is PopupGaussianBrush { IsGaussianActive: true } effect &&
+                effect.FallbackColor.R == (appearance == ElementTheme.Dark ? 44 : 244);
 
         static MenuFlyoutPresenter? FindPresenter(DependencyObject node)
         {

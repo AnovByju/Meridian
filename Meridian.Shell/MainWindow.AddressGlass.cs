@@ -30,7 +30,6 @@ public sealed partial class MainWindow
     {
         PrepareNativeAddressPaint();
         RootGrid.ActualThemeChanged += (_, _) => PrepareNativeAddressPaint();
-        RootGrid.Loaded += (_, _) => RegisterAcrylicMenuOwner();
         AddressBar.Loaded += (_, _) => ObserveOpticalPopup();
         AddressBar.GotFocus += (_, _) => PrepareNativeAddressPaint();
         RootGrid.LayoutUpdated += (_, _) =>
@@ -41,23 +40,23 @@ public sealed partial class MainWindow
             try
             {
                 foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(root))
-                    if (popup.IsOpen && popup.Child is { } child) SetMenuPresenterAppearance(child, AddressMenuTheme, 0, popup);
+                    if (popup.IsOpen && popup.Child is { } child) SetMenuPresenterAppearance(child, AddressMenuTheme, 0);
             }
             catch (Exception) { /* A native popup may be closing during the layout pass. */ }
         };
     }
 
-    private void SetMenuPresenterAppearance(DependencyObject node, ElementTheme theme, int depth, Popup? popup = null)
+    private void SetMenuPresenterAppearance(DependencyObject node, ElementTheme theme, int depth)
     {
         if (depth > 4) return;
         if (node is MenuFlyoutPresenter presenter)
         {
             if (presenter.RequestedTheme != theme) presenter.RequestedTheme = theme;
-            if (!ApplyContextDesktopAcrylic(presenter, theme, popup)) ApplyContextGlassTint(presenter, theme);
+            ApplyContextGlassTint(presenter, theme);
             return;
         }
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
-            SetMenuPresenterAppearance(VisualTreeHelper.GetChild(node, i), theme, depth + 1, popup);
+            SetMenuPresenterAppearance(VisualTreeHelper.GetChild(node, i), theme, depth + 1);
     }
 
     private void ApplyAddressMenuMaterial(Border panel)
@@ -85,7 +84,7 @@ public sealed partial class MainWindow
             {
                 panel.Background = CreateSearchGlassOverStartPage(dark, _glassTintStrength);
             }
-            else if (transparent)
+            else if (transparent && !HasCurrentSearchBitmap(panel))
             {
                 var fallback = AddressFrostTone(dark);
                 if (panel.Background is not PopupGaussianBrush brush || brush.FallbackColor != fallback ||
@@ -98,7 +97,7 @@ public sealed partial class MainWindow
                     };
                 }
             }
-            else
+            else if (!transparent)
             {
                 panel.Background = CreateAddressFirstPaint(dark, translucency: false);
             }
@@ -151,6 +150,7 @@ public sealed partial class MainWindow
 
     private bool HasExpectedAddressPaint(Border panel) => OpticalGlassAllowed() && !_isHighContrast
         ? panel.Background is PopupGaussianBrush { UseStrongerBackdrop: true, UseAddressTint: true } ||
+          HasCurrentSearchBitmap(panel) ||
           _addressPageFrostReady && AddressFrostDocumentIsCurrent() && panel.Background is LinearGradientBrush
         : panel.Background is LinearGradientBrush or SolidColorBrush;
 
@@ -305,6 +305,7 @@ public sealed partial class MainWindow
             {
                 if (panel.Child is ListView rows) SizeVisibleSearchRows(rows);
                 QueueStartPageSearchFrost(panel);
+                QueueWebsiteSearchFrost(panel);
                 if (panel.Opacity < 1) panel.Opacity = 1;
                 RevealAddressResults(panel);
             }

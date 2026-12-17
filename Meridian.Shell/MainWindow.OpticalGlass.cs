@@ -114,101 +114,119 @@ public sealed partial class MainWindow
         catch { return false; }
     }
 
-    private async Task SetOpticalGlassAsync(Border panel, Func<bool> visible, bool addressMenu = false,
-        Windows.UI.Color? downloadsTone = null, bool sidebarGlass = false)
+    private sealed record FrostFrame(byte[] Pixels, int Width, int Height);
+    private (BrowserTab Tab, Uri Uri)? _warmFrostDocument;
+    private Task<FrostFrame?>? _warmFrost;
+
+    private void PrimePageFrost(BrowserTab tab)
     {
-        var tab = ActiveTab;
-        var uri = tab?.Engine.State.Uri;
-        if (tab is null || uri is null || !OpticalGlassAllowed()) return;
-        bool Current() => visible() && ActiveTab == tab && tab.Engine.State.Uri == uri;
-        var locked = false;
+        if (OpticalGlassAllowed() && ReferenceEquals(tab, ActiveTab) &&
+            tab.Engine.State is { IsLoading: false, Uri: { } uri })
+            _ = RequestPageFrost(tab, uri);
+    }
+
+    private Task<FrostFrame?> RequestPageFrost(BrowserTab tab, Uri uri)
+    {
+        if (_warmFrostDocument == (tab, uri) && _warmFrost is { } existing &&
+            (!existing.IsCompletedSuccessfully || existing.Result is not null)) return existing;
+        _warmFrostDocument = (tab, uri);
+        return _warmFrost = CapturePageFrostAsync(tab, uri);
+    }
+
+    private void InvalidatePageFrost(BrowserTab tab)
+    {
+        if (_warmFrostDocument is not { } current || !ReferenceEquals(tab, current.Tab)) return;
+        _warmFrostDocument = null;
+        _warmFrost = null;
+    }
+
+    private async Task<FrostFrame?> CapturePageFrostAsync(BrowserTab tab, Uri uri)
+    {
+        bool Current() => ReferenceEquals(tab, ActiveTab) &&
+            tab.Engine.State is { IsLoading: false, Uri: { } actual } && actual == uri &&
+            _warmFrostDocument == (tab, uri) && OpticalGlassAllowed();
+        if (!Current() || !await _opticalCapture.WaitAsync(500)) return null;
         try
         {
-            await Task.Delay(addressMenu ? 178 : 75);
-            if (!Current() || !(locked = await _opticalCapture.WaitAsync(900))) return;
-            if (!Current()) return;
-            for (var attempt = 0; attempt < 8 && panel.ActualHeight < 8; attempt++)
-            {
-                await Task.Delay(45);
-                if (!Current()) return;
-            }
-            var bounds = panel.TransformToVisual(WebViewHost).TransformPoint(new Point(0, 0));
-            var pw = panel.ActualWidth;
-            var ph = panel.ActualHeight;
-            var vw = WebViewHost.ActualWidth;
-            var vh = WebViewHost.ActualHeight;
-            // Docked webpages start to the right of the sidebar. Borrow the
-            // adjoining edge when there is no page directly under the pane.
-            var sourceX = sidebarGlass ? Math.Clamp(bounds.X, 0, Math.Max(0, vw - pw)) : bounds.X;
-            if (!double.IsFinite(bounds.X + bounds.Y) || Math.Min(Math.Min(pw, ph), Math.Min(vw, vh)) < 8 ||
-                sourceX >= vw || bounds.Y >= vh || sourceX + pw <= 0 || bounds.Y + ph <= 0)
-            {
-                if (_isSelfTest) Diagnostics.Log("INFO", $"Optical glass empty bounds: {panel.Name} ({pw:F0}x{ph:F0}) at ({bounds.X:F0},{bounds.Y:F0}), host {vw:F0}x{vh:F0}.");
-                return;
-            }
-
-            // Use the active WebView only. This frame stays in memory and is abandoned
-            // if the panel closes or the tab navigates while capture is pending.
+            if (!Current()) return null;
+            // Keep only a tiny, unreadable color frame from the active WebView.
+            // No desktop capture, disk write, or reuse across tabs or documents.
             var bytes = await tab.Engine.CapturePreviewAsync();
-            if (!Current() || bytes.Length == 0)
-            {
-                if (_isSelfTest) Diagnostics.Log("INFO", $"Optical glass capture rejected: {panel.Name}, current={Current()}, nonempty={bytes.Length > 0}.");
-                return;
-            }
+            if (!Current() || bytes.Length == 0) return null;
             using var data = new InMemoryRandomAccessStream();
             await data.WriteAsync(bytes.AsBuffer());
             data.Seek(0);
             var decoder = await BitmapDecoder.CreateAsync(data);
-            if (decoder.PixelWidth == 0 || decoder.PixelHeight == 0) return;
-            // These full panels should carry page color, not a second readable page.
-            var backdropLimit = downloadsTone.HasValue ? 46.0 :
-                ReferenceEquals(panel, TabOverviewRefraction) ? 24.0 : 480.0;
-            var scale = Math.Min(1, backdropLimit / Math.Max(decoder.PixelWidth, decoder.PixelHeight));
+            if (decoder.PixelWidth == 0 || decoder.PixelHeight == 0) return null;
+            var scale = Math.Min(1, 54.0 / Math.Max(decoder.PixelWidth, decoder.PixelHeight));
             var sw = (uint)Math.Max(1, Math.Round(scale * decoder.PixelWidth));
             var sh = (uint)Math.Max(1, Math.Round(scale * decoder.PixelHeight));
             var decoded = await decoder.GetPixelDataAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore,
                 new BitmapTransform { ScaledWidth = sw, ScaledHeight = sh, InterpolationMode = BitmapInterpolationMode.Fant },
                 ExifOrientationMode.IgnoreExifOrientation, ColorManagementMode.DoNotColorManage);
+            return Current() ? new FrostFrame(decoded.DetachPixelData(), (int)sw, (int)sh) : null;
+        }
+        catch { return null; }
+        finally { _opticalCapture.Release(); }
+    }
+
+    private async Task SetOpticalGlassAsync(FrameworkElement panel, Func<bool> visible,
+        Windows.UI.Color? downloadsTone = null, bool sidebarGlass = false)
+    {
+        if (ActiveTab is not { } tab || tab.Engine.State.Uri is not { } uri || !OpticalGlassAllowed()) return;
+        bool Current() => visible() && ActiveTab == tab && tab.Engine.State.Uri == uri;
+        try
+        {
             if (!Current()) return;
+            var frame = await RequestPageFrost(tab, uri);
+            if (frame is null || !Current()) return;
+            for (var attempt = 0; attempt < 8 && panel.ActualHeight < 8; attempt++)
+            {
+                await Task.Delay(18);
+                if (!Current()) return;
+            }
+            var bounds = panel.TransformToVisual(WebViewHost).TransformPoint(new Point());
+            var pw = panel.ActualWidth;
+            var ph = panel.ActualHeight;
+            var vw = WebViewHost.ActualWidth;
+            var vh = WebViewHost.ActualHeight;
+            var sourceX = sidebarGlass ? Math.Clamp(bounds.X, 0, Math.Max(0, vw - pw)) : bounds.X;
+            if (!double.IsFinite(bounds.X + bounds.Y) || Math.Min(Math.Min(pw, ph), Math.Min(vw, vh)) < 8 ||
+                sourceX >= vw || bounds.Y >= vh || sourceX + pw <= 0 || bounds.Y + ph <= 0) return;
 
             var dark = panel.ActualTheme == ElementTheme.Dark;
-            var source = decoded.DetachPixelData();
-            var ratio = Math.Min(1, (downloadsTone.HasValue ? 84 : 480) / Math.Max(pw, ph));
+            // This tiny raster uses the same shared frost for Search, Downloads,
+            // History, and the dock. Avoid a delayed PNG encoder/decoder roundtrip.
+            var ratio = Math.Min(1, 66 / Math.Max(pw, ph));
             var w = Math.Max(1, (int)Math.Round(pw * ratio));
             var h = Math.Max(1, (int)Math.Round(ph * ratio));
-            var corner = panel.CornerRadius.TopLeft;
-            var tintStrength = _glassTintStrength;
-            var pixels = await Task.Run(() => downloadsTone is { } tone
-                    ? DrawDownloadsFrost(source, (int)sw, (int)sh, w, h, pw, ph, sourceX, bounds.Y, vw, vh, tone, dark, tintStrength)
-                    : DrawOpticalRim(source, (int)sw, (int)sh, w, h,
-                        pw, ph, bounds.X, bounds.Y, vw, vh, corner, dark, addressMenu));
+            var tone = downloadsTone ?? UtilityDesktopAcrylicBackdrop.DownloadsGlassTone(dark, GetUtilityBackdropTint(dark));
+            var pixels = DrawDownloadsFrost(frame.Pixels, frame.Width, frame.Height, w, h, pw, ph,
+                sourceX, bounds.Y, vw, vh, tone, dark, _glassTintStrength);
             if (!Current()) return;
-            using var output = new InMemoryRandomAccessStream();
-            var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, output);
-            encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore, (uint)w, (uint)h, 96, 96, pixels);
-            await encoder.FlushAsync();
-            output.Seek(0);
-            var image = new BitmapImage();
-            await image.SetSourceAsync(output);
-            if (Current() && OpticalGlassAllowed() && dark == (panel.ActualTheme == ElementTheme.Dark) &&
-                Math.Abs(panel.ActualWidth - pw) < 2 && Math.Abs(panel.ActualHeight - ph) < 2)
+            var image = new WriteableBitmap(w, h);
+            using (var stream = image.PixelBuffer.AsStream()) stream.Write(pixels, 0, pixels.Length);
+            image.Invalidate();
+            var glass = new ImageBrush
             {
-
-                panel.Background = new ImageBrush
-                {
-                    ImageSource = image,
-                    Stretch = Stretch.Fill,
-                    // Let a thin layer of the live page show through the frosted capture
-                    // on Downloads only. Other surfaces retain their existing material.
-                    Opacity = downloadsTone.HasValue ? .99 : 1
-                };
-            }
+                ImageSource = image, Stretch = Stretch.Fill,
+                Opacity = GlassSurfaceOpacity(dark, _glassTintStrength)
+            };
+            if (panel is Border border) border.Background = glass;
+            else if (panel is Control presenter) presenter.Background = glass;
         }
         catch (Exception ex)
         {
-            Diagnostics.Log("WARN", $"Optical glass kept acrylic fallback: {ex.GetType().Name}");
+            Diagnostics.Log("INFO", $"Frost panel retained its first paint ({ex.GetType().Name}).");
         }
-        finally { if (locked) _opticalCapture.Release(); }
+    }
+
+    internal static double GlassSurfaceOpacity(bool dark, int strength)
+    {
+        var amount = Math.Clamp(strength, 0, 100) / 100d;
+        // Mix the blurred frame with actual live pixels; the very high-contrast
+        // solid fallback is handled before this path, not stacked underneath.
+        return dark ? .82 + .12 * amount : .78 + .14 * amount;
     }
 
     internal static byte[] DrawDownloadsFrost(byte[] source, int sw, int sh, int w, int h,
@@ -237,12 +255,15 @@ public sealed partial class MainWindow
                     sum += weights[kx + 2] * weights[ky + 2] * (int)Sample(px, py, c);
                 }
                 var page = sum / 256.0;
-                var wash = (dark ? .65 : .68) - (Math.Clamp(tintStrength, 0, 100) - 50) * .003;
+                var wash = .83 - (Math.Clamp(tintStrength, 0, 100) - 50) * .0025;
+                // Compress the source smoothly into a readable range. Clamping
+                // after a large mix previously turned many bright patches into
+                // the same tone, hiding the detail that makes the blur visible.
+                var frosted = dark ? 36 + page * (46d / 255) : 198 + page * (54d / 255);
                 var upper = Math.Max(0, 1 - (y + .5) / h / .26);
                 var cornerLight = upper * upper * (1 - (x + .5) / w);
-                // Cap the brightest dark swirls and the darkest light swirls for text contrast.
-                var color = tint[c] + (page - tint[c]) * wash + (dark ? 11 : 15) * cornerLight;
-                pixels[index + c] = (byte)Math.Clamp(color, dark ? 20 : 191, dark ? 84 : 254);
+                var color = tint[c] + (frosted - tint[c]) * wash + (dark ? 4 : 8) * cornerLight;
+                pixels[index + c] = (byte)Math.Clamp(color, dark ? 35 : 194, dark ? 82 : 254);
             }
             pixels[index + 3] = 255;
         }

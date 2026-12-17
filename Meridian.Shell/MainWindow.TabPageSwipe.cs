@@ -24,10 +24,10 @@ public sealed partial class MainWindow
 
     private static float GetTabPageSwipeStart(double width, int oldIndex, int newIndex)
     {
-        // A page to the right travels right into its resting place. The reverse
-        // transition travels left. Distance does not depend on skipped tab count.
+        // A tab to the right enters from the right and moves left into place.
+        // A tab to the left enters from the left. History keeps its own direction.
         if (oldIndex < 0 || newIndex < 0 || oldIndex == newIndex || !double.IsFinite(width) || width < 100) return 0;
-        return Math.Sign(oldIndex - newIndex) * (float)Math.Clamp(width * 0.095, 38, 105);
+        return Math.Sign(newIndex - oldIndex) * (float)Math.Clamp(width * 0.095, 38, 105);
     }
 
     private static float GetHistoryPageSwipeStart(double width, HistorySwipeDirection direction)
@@ -36,8 +36,8 @@ public sealed partial class MainWindow
         var distance = (float)Math.Clamp(width * 0.065, 30, 76);
         return direction switch
         {
-            HistorySwipeDirection.Back => -distance,     // rightward gesture
-            HistorySwipeDirection.Forward => distance,  // leftward gesture
+            HistorySwipeDirection.Back => distance,      // incoming page enters from the right
+            HistorySwipeDirection.Forward => -distance,  // incoming page enters from the left
             _ => 0
         };
     }
@@ -120,10 +120,10 @@ public sealed partial class MainWindow
         PageSwitchEaseStart.Y == 0 && PageSwitchEaseEnd.Y == 1 &&
         HistorySwipeEaseStart.Y == 0 && HistorySwipeEaseEnd.Y == 1 &&
         HistorySwipeEaseStart.X > PageSwitchEaseStart.X &&
-        GetTabPageSwipeStart(1200, 0, 1) < 0 && GetTabPageSwipeStart(1200, 1, 0) > 0 &&
+        GetTabPageSwipeStart(1200, 0, 1) > 0 && GetTabPageSwipeStart(1200, 1, 0) < 0 &&
         GetTabPageSwipeStart(double.NaN, 0, 1) == 0 &&
-        GetHistoryPageSwipeStart(1200, HistorySwipeDirection.Back) < 0 &&
-        GetHistoryPageSwipeStart(1200, HistorySwipeDirection.Forward) > 0 &&
+        GetHistoryPageSwipeStart(1200, HistorySwipeDirection.Back) > 0 &&
+        GetHistoryPageSwipeStart(1200, HistorySwipeDirection.Forward) < 0 &&
         GetHistoryPageSwipeStart(0, HistorySwipeDirection.Back) == 0;
 
     private void StopTabPageSwipe()

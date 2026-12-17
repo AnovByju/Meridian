@@ -23,13 +23,11 @@ public sealed partial class MainWindow
     {
         try
         {
-            var items = await ExtensionService.ListAsync();
-            ExtensionsButton.Visibility = items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-            UpdateToolbarCustomizationVisibility();
+            // Refresh the service without surfacing a toolbar shortcut.
+            await ExtensionService.ListAsync();
         }
         catch (Exception ex)
         {
-            ExtensionsButton.Visibility = Visibility.Collapsed;
             StartupWarningBar.Message = $"Unable to load extensions: {ex.Message}";
             StartupWarningBar.IsOpen = true;
         }
@@ -60,7 +58,6 @@ public sealed partial class MainWindow
             var menuItems = items.Select(x => new ExtensionMenuItem(x.Id, x.Name, x.IsEnabled, x.DefaultPopup)).ToList();
             ExtensionsMenuList.ItemsSource = menuItems;
             ExtensionsMenuEmptyText.Visibility = menuItems.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            ExtensionsButton.Visibility = menuItems.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
         catch (Exception ex)
         {
@@ -205,8 +202,7 @@ public sealed partial class MainWindow
 
     internal async Task ShowExtensionsManagerAsync(FrameworkElement? target = null, nint ownerHwnd = 0)
     {
-        var anchor = target ?? (ExtensionsButton.IsLoaded && ExtensionsButton.ActualHeight > 0
-            ? ExtensionsButton : SidebarButton);
+        var anchor = target ?? SidebarButton;
         if (anchor.XamlRoot is not { } xamlRoot) return;
         var rootWidth = xamlRoot.Size.Width;
         var title = new TextBlock { Text = "Manage Extensions", FontSize = 15,
@@ -234,12 +230,10 @@ public sealed partial class MainWindow
             Child = layout, RequestedTheme = anchor.ActualTheme };
         var flyout = new Flyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight,
             Content = surface, FlyoutPresenterStyle = DownloadsFlyout.FlyoutPresenterStyle };
-        InitializeUtilityPopupBackdrop(flyout, surface, ownerHwnd);
         RegisterUtilityPopupMotion(flyout, surface);
         void Paint()
         {
             ApplyPopupRustGlass(surface, anchor.ActualTheme, _isHighContrast, strongerBackdrop: true);
-            ApplyUtilityPopupAcrylic(flyout, surface, anchor.ActualTheme, _isHighContrast);
         }
         Paint();
         surface.Loaded += (_, _) => Paint();

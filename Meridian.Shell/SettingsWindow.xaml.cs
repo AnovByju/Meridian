@@ -200,8 +200,19 @@ public sealed partial class SettingsWindow : Window
         AddSettingsControl(clearDlBtn);
 
         AddSettingsSection("Default browser");
-        var defBtn = new Button { Content = "Set as Default Browser (Windows Settings)..." };
-        defBtn.Click += (_, _) => Process.Start(new ProcessStartInfo("ms-settings:defaultapps") { UseShellExecute = true });
+        var defBtn = new Button { Content = "Make Meridian default..." };
+        defBtn.Click += async (_, _) =>
+        {
+            try
+            {
+                var registered = Microsoft.Win32.Registry.GetValue(
+                    @"HKEY_CURRENT_USER\Software\RegisteredApplications", "Meridian", null) is string;
+                var settings = new Uri(registered ? "ms-settings:defaultapps?registeredAppUser=Meridian" : "ms-settings:defaultapps");
+                if (!await Windows.System.Launcher.LaunchUriAsync(settings) && registered)
+                    await Windows.System.Launcher.LaunchUriAsync(new Uri("ms-settings:defaultapps"));
+            }
+            catch (Exception ex) { Diagnostics.Log("WARN", $"Could not open Default Apps: {ex.GetType().Name}"); }
+        };
         AddSettingsControl(defBtn);
     }
 

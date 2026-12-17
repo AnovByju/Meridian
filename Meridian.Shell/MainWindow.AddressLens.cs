@@ -24,13 +24,16 @@ public sealed partial class MainWindow
         public bool? Dark { get; set; }
     }
 
-    private void ApplyPopupRustGlass(Border panel, ElementTheme theme, bool highContrast = false, bool bevel = true, bool strongerBackdrop = false)
+    private void ApplyPopupRustGlass(Border panel, ElementTheme theme, bool highContrast = false, bool bevel = true, bool strongerBackdrop = false, bool pageFrostFirstPaint = false)
     {
-        var binding = _tintPopupBindings.GetOrCreateValue(panel);
-        binding.Theme = theme;
-        binding.HighContrast = highContrast;
-        binding.Bevel = bevel;
-        binding.Stronger = strongerBackdrop;
+        if (!pageFrostFirstPaint)
+        {
+            var binding = _tintPopupBindings.GetOrCreateValue(panel);
+            binding.Theme = theme;
+            binding.HighContrast = highContrast;
+            binding.Bevel = bevel;
+            binding.Stronger = strongerBackdrop;
+        }
         panel.RequestedTheme = theme;
         var dark = theme == ElementTheme.Dark;
         try { highContrast |= new AccessibilitySettings().HighContrast; } catch { }
@@ -45,7 +48,13 @@ public sealed partial class MainWindow
             return;
         }
 
-        if (panel.Background is not PopupGaussianBrush glass || !glass.FallbackColor.Equals(neutral) || glass.UseStrongerBackdrop != strongerBackdrop || glass.TintStrength != _glassTintStrength)
+        if (pageFrostFirstPaint)
+        {
+            var first = UtilityDesktopAcrylicBackdrop.UtilityPopupNeutral(dark);
+            if (panel.Background is not SolidColorBrush fill || fill.Color != first)
+                panel.Background = new SolidColorBrush(first);
+        }
+        else if (panel.Background is not PopupGaussianBrush glass || !glass.FallbackColor.Equals(neutral) || glass.UseStrongerBackdrop != strongerBackdrop || glass.TintStrength != _glassTintStrength)
             panel.Background = new PopupGaussianBrush { FallbackColor = neutral, UseStrongerBackdrop = strongerBackdrop, TintStrength = _glassTintStrength };
         var rim = new LinearGradientBrush { StartPoint = new Point(.08, 0), EndPoint = new Point(.91, 1) };
         rim.GradientStops.Add(new GradientStop { Offset = 0, Color = Color.FromArgb(dark ? (byte)176 : (byte)247, 255, 255, 255) });

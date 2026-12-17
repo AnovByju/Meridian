@@ -21,9 +21,7 @@ public sealed partial class MainWindow
             {
                 _sidebarFrostRequest = null;
                 ++_sidebarFrostRevision;
-                if (SidebarPanel.Background is ImageBrush)
-                    SidebarPanel.Background = null;
-                SidebarGlass.Refresh(SidebarPanel);
+                SidebarGlass.Refresh(SidebarPanel, discardOpticalFrame: true);
             }
             return;
         }
@@ -40,12 +38,9 @@ public sealed partial class MainWindow
         if (SidebarPanel.Background is ImageBrush &&
             (old is null || !ReferenceEquals(old.Value.Tab, tab) || old.Value.Uri != uri || old.Value.Theme != theme))
         {
-            SidebarPanel.Background = null;
-            SidebarGlass.Refresh(SidebarPanel);
+            SidebarGlass.Refresh(SidebarPanel, discardOpticalFrame: true);
         }
         bool Current() => _sidebarFrostRevision == revision && IsSidebarVisible && OpticalGlassAllowed();
-        await Task.Delay(75);
-        if (!Current()) return;
         await SetOpticalGlassAsync(SidebarPanel, Current,
             downloadsTone: UtilityDesktopAcrylicBackdrop.DownloadsGlassTone(dark, tone), sidebarGlass: true);
         if (Current() && SidebarPanel.Background is not ImageBrush) _sidebarFrostRequest = null;
@@ -64,7 +59,7 @@ public sealed partial class MainWindow
             var frost = SidebarPanel.Background is ImageBrush;
             var noBacking = RootGrid.FindName("SidebarDockBacking") is null &&
                 SidebarSurfaceRoot.FindName("SidebarOpticalHost") is null;
-            var extensionsOutside = !SidebarFooterActions.Children.Contains(ExtensionsButton) && RightToolbarItems.Children.Contains(ExtensionsButton);
+            var extensionsOutside = !SidebarFooterActions.Children.Contains(ExtensionsButton) && !RightToolbarItems.Children.Contains(ExtensionsButton);
             result = $"{(frost && noBacking && extensionsOutside ? "PASS" : "FAIL")}: frost={frost}; oneSurface={noBacking}; extensionsOutside={extensionsOutside}";
         }
         catch (Exception ex) { result = $"FAIL: {ex.GetType().Name}"; }

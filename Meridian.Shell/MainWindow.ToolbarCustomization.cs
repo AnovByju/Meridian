@@ -1,8 +1,6 @@
-using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
 
 namespace Meridian.Shell;
 
@@ -10,9 +8,7 @@ public sealed partial class MainWindow
 {
     private ToolbarLayout _toolbarLayout = ToolbarLayout.Default;
     private bool _toolbarEditorOpen;
-    private bool _toolbarEditorQueued;
-    private MenuFlyout? _toolbarCaptionMenu;
-    private ContentDialog? _toolbarDialog;
+    private Window? _toolbarEditorWindow;
 
     private void InitializeToolbarCustomization()
     {
@@ -21,126 +17,17 @@ public sealed partial class MainWindow
         TitleBarGrid.SizeChanged += (_, _) => UpdateToolbarCustomizationVisibility();
         LeftToolbarItems.SizeChanged += (_, _) => UpdateTitleBarInsets();
 
-        // The address editor keeps its own editing menu. Both button groups
-        // and the native drag areas provide the toolbar customization entry.
-        foreach (var target in new FrameworkElement[] { LeftToolbarItems, RightActionsPill, DragRegionLeft, DragRegionRight })
-            target.ContextFlyout = CreateToolbarContextMenu();
-
-        RegisterToolbarCaptionMenu();
+        Closed += (_, _) => _toolbarEditorWindow?.Close();
     }
 
-    private MenuFlyout CreateToolbarContextMenu()
-    {
-        var menu = new MenuFlyout { MenuFlyoutPresenterStyle = (Style)Application.Current.Resources["MeridianContextMenuPresenterStyle"] };
-        var item = new MenuFlyoutItem { Text = "Customize Toolbar…" };
-        item.Click += (_, _) => OpenToolbarEditorAfterMenuCloses(menu);
-        menu.Items.Add(item);
-        InitializeContextMenuAcrylic(menu);
-        return menu;
-    }
-
-    private const uint ToolbarCaptionRightButtonUp = 0x00A5;
-    private const nuint ToolbarCaptionHit = 2;
-    private const nuint ToolbarCaptionSubclassId = 0x4D54424D;
-    private ToolbarCaptionProc? _toolbarCaptionProc;
-
-    private void RegisterToolbarCaptionMenu()
-    {
-        try
-        {
-            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
-            if (hwnd == 0) return;
-            _toolbarCaptionProc = OnToolbarCaptionMessage;
-            if (!InstallToolbarCaptionProc(hwnd, _toolbarCaptionProc, ToolbarCaptionSubclassId, 0))
-            {
-                _toolbarCaptionProc = null;
-                return;
-            }
-            Closed += (_, _) =>
-            {
-                if (_toolbarCaptionProc is { } callback)
-                    UninstallToolbarCaptionProc(hwnd, callback, ToolbarCaptionSubclassId);
-            };
-        }
-        catch (Exception ex) { Diagnostics.Log("INFO", $"Toolbar caption menu unavailable: {ex.GetType().Name}"); }
-    }
-
-    private nint OnToolbarCaptionMessage(nint hwnd, uint message, nuint code, nint coordinates, nuint id, nuint data)
-    {
-        if (message == ToolbarCaptionRightButtonUp && code == ToolbarCaptionHit)
-        {
-            try
-            {
-                var raw = coordinates.ToInt64();
-                var client = new ToolbarScreenPoint { X = unchecked((short)raw), Y = unchecked((short)(raw >> 16)) };
-                if (TitleBarGrid.Visibility == Visibility.Visible &&
-                    RootGrid.XamlRoot is { RasterizationScale: > 0 } root && ToolbarScreenToClient(hwnd, ref client))
-                {
-                    var point = new Windows.Foundation.Point(client.X / root.RasterizationScale, client.Y / root.RasterizationScale);
-                    bool Contains(FrameworkElement target)
-                    {
-                        var rect = target.TransformToVisual(RootGrid).TransformBounds(
-                            new Windows.Foundation.Rect(0, 0, target.ActualWidth, target.ActualHeight));
-                        return rect.Width > 0 && rect.Height > 0 && point.X >= rect.Left && point.X < rect.Right &&
-                            point.Y >= rect.Top && point.Y < rect.Bottom;
-                    }
-
-                    if ((Contains(DragRegionLeft) || Contains(DragRegionRight)) && !Contains(AddressFieldBorder) &&
-                        RootGrid.DispatcherQueue.TryEnqueue(() =>
-                        {
-                            try { (_toolbarCaptionMenu ??= CreateToolbarContextMenu()).ShowAt(RootGrid, new FlyoutShowOptions { Position = point }); }
-                            catch (Exception ex) { Diagnostics.Log("INFO", $"Toolbar menu unavailable: {ex.GetType().Name}"); }
-                        }))
-                        return 0;
-                }
-            }
-            catch (Exception ex) { Diagnostics.Log("INFO", $"Toolbar caption hit test unavailable: {ex.GetType().Name}"); }
-        }
-        return ContinueToolbarCaptionProc(hwnd, message, code, coordinates);
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct ToolbarScreenPoint { public int X, Y; }
-    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
-    private delegate nint ToolbarCaptionProc(nint hwnd, uint message, nuint code, nint coordinates, nuint id, nuint data);
-    [DllImport("comctl32.dll", EntryPoint = "SetWindowSubclass")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool InstallToolbarCaptionProc(nint hwnd, ToolbarCaptionProc callback, nuint id, nuint data);
-    [DllImport("comctl32.dll", EntryPoint = "RemoveWindowSubclass")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool UninstallToolbarCaptionProc(nint hwnd, ToolbarCaptionProc callback, nuint id);
-    [DllImport("comctl32.dll", EntryPoint = "DefSubclassProc")]
-    private static extern nint ContinueToolbarCaptionProc(nint hwnd, uint message, nuint code, nint coordinates);
-    [DllImport("user32.dll", EntryPoint = "ScreenToClient")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool ToolbarScreenToClient(nint hwnd, ref ToolbarScreenPoint point);
-
-    internal bool ToolbarRightClickOffersCustomizationForTest =>
-        _toolbarCaptionProc is not null &&
-        LeftToolbarItems.ContextFlyout is MenuFlyout { Items.Count: 1 } leading &&
-        RightActionsPill.ContextFlyout is MenuFlyout { Items.Count: 1 } trailing &&
-        leading.Items[0] is MenuFlyoutItem { Text: "Customize Toolbar…" } &&
-        trailing.Items[0] is MenuFlyoutItem { Text: "Customize Toolbar…" };
-
-    private async void OpenToolbarEditorAfterMenuCloses(MenuFlyout menu)
-    {
-        if (_toolbarEditorOpen || _toolbarEditorQueued) return;
-        _toolbarEditorQueued = true;
-        try
-        {
-            // An invoked menu item already dismisses its native presenter.
-            // Do not hide it inside Click or the native transition can swallow
-            // the dialog's focus and leave the customization command inert.
-            for (var frame = 0; frame < 24 && menu.IsOpen; frame++)
-                await Task.Delay(25);
-            if (menu.IsOpen) menu.Hide();
-            await Task.Delay(65);
-        }
-        catch (ObjectDisposedException) { /* A closed popup no longer owns input. */ }
-        catch (COMException) { /* Windows can release the native popup first. */ }
-        finally { _toolbarEditorQueued = false; }
-        if (RootGrid.XamlRoot is not null) ShowToolbarCustomization();
-    }
+    // The editor remains accessible from Settings and the keyboard. Keep
+    // native title-bar behavior and the tab/navigation buttons' own menus.
+    internal bool ToolbarRightClickOmitsCustomizationForTest =>
+        new FrameworkElement[] { LeftToolbarItems, RightActionsPill, DragRegionLeft, DragRegionRight }
+            .All(target => target.ContextFlyout is null) &&
+        new[] { BackButton, ForwardButton, NewTabButton }.All(button =>
+            button.ContextFlyout is MenuFlyout menu && menu.Items
+                .OfType<MenuFlyoutItem>().All(item => !item.Text.StartsWith("Customize Toolbar", StringComparison.Ordinal)));
 
     internal async Task CheckToolbarAndStartPagePreviewAsync()
     {
@@ -163,26 +50,24 @@ public sealed partial class MainWindow
                     getComputedStyle(document.getElementById('bgLayer')).backgroundImage.includes('radial-gradient') &&
                     /blur/.test(getComputedStyle(document.querySelector('.privacy')).backdropFilter))()
                 """) == "true";
-            if (RightActionsPill.ContextFlyout is not MenuFlyout menu ||
-                menu.Items.FirstOrDefault() is not MenuFlyoutItem item) return;
-            menu.ShowAt(RightActionsPill);
-            await Task.Delay(180);
-            var nativeMenu = menu.IsOpen;
-            var peer = new Microsoft.UI.Xaml.Automation.Peers.MenuFlyoutItemAutomationPeer(item);
-            if (peer.GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Invoke)
-                is Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider invoke)
-                invoke.Invoke();
-            for (var step = 0; step < 48 && _toolbarDialog is null; step++) await Task.Delay(25);
-            var opened = _toolbarDialog is not null && _toolbarEditorOpen && !menu.IsOpen;
-            _toolbarDialog?.Hide(); // no toolbar preferences change in the preview
-            result = $"{(glass && nativeMenu && opened ? "PASS" : "FAIL")}: startGlass={glass}; menu={nativeMenu}; editor={opened}";
+            var cleanMenu = ToolbarRightClickOmitsCustomizationForTest;
+            ShowToolbarCustomization();
+            for (var step = 0; step < 48 && _toolbarEditorWindow is null; step++) await Task.Delay(25);
+            var opened = _toolbarEditorWindow?.AppWindow.IsVisible == true && _toolbarEditorOpen;
+            _toolbarEditorWindow?.Close();
+            result = $"{(glass && cleanMenu && opened ? "PASS" : "FAIL")}: startGlass={glass}; menuOmitsCustomize={cleanMenu}; editor={opened}";
         }
         catch (Exception ex) { result = $"FAIL: {ex.GetType().Name}: {ex.Message}"; }
         finally { File.WriteAllText(Path.Combine(RequestedDataRoot ?? Store.RootDir, "toolbar-start-preview.txt"), result); }
     }
 
-    internal async void ShowToolbarCustomization()
+    internal void ShowToolbarCustomization()
     {
+        if (_toolbarEditorWindow is { } existing)
+        {
+            existing.Activate();
+            return;
+        }
         if (_toolbarEditorOpen || RootGrid.XamlRoot is null) return;
         _toolbarEditorOpen = true;
         try
@@ -253,24 +138,61 @@ public sealed partial class MainWindow
             panel.Children.Add(order);
             panel.Children.Add(reorder);
             panel.Children.Add(reset);
-            var dialog = new ContentDialog
+            // A separate utility window cannot be painted behind the page or
+            // contend with a retiring native menu for the XAML root's dialog slot.
+            var editor = new Window { Title = "Customize Toolbar" };
+            var scroll = new ScrollViewer { Content = panel, Padding = new Thickness(20, 16, 20, 8),
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollMode = ScrollMode.Disabled };
+            var cancel = new Button { Content = "Cancel" };
+            var save = new Button { Content = "Save" };
+            if (Application.Current.Resources.TryGetValue("AccentButtonStyle", out var accent) && accent is Style style)
+                save.Style = style;
+            var commands = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8,
+                HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(20, 8, 20, 16) };
+            commands.Children.Add(cancel);
+            commands.Children.Add(save);
+            var content = new Grid { RequestedTheme = RootGrid.RequestedTheme,
+                Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(_isHighContrast
+                    ? new Windows.UI.ViewManagement.UISettings().GetColorValue(Windows.UI.ViewManagement.UIColorType.Background)
+                    : RootGrid.ActualTheme == ElementTheme.Dark
+                        ? Windows.UI.Color.FromArgb(255, 34, 35, 39) : Windows.UI.Color.FromArgb(255, 247, 248, 250)) };
+            content.RowDefinitions.Add(new RowDefinition());
+            content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            content.Children.Add(scroll);
+            Grid.SetRow(commands, 1);
+            content.Children.Add(commands);
+            var esc = new Microsoft.UI.Xaml.Input.KeyboardAccelerator { Key = Windows.System.VirtualKey.Escape };
+            esc.Invoked += (_, args) => { args.Handled = true; editor.Close(); };
+            content.KeyboardAccelerators.Add(esc);
+            editor.Content = content;
+            cancel.Click += (_, _) => editor.Close();
+            save.Click += (_, _) =>
             {
-                Title = "Customize Toolbar", XamlRoot = RootGrid.XamlRoot, PrimaryButtonText = "Save",
-                CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary,
-                Content = new ScrollViewer
-                {
-                    Content = panel, MaxHeight = 520, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                    HorizontalScrollMode = ScrollMode.Disabled
-                }
+                var hidden = toggles.Where(pair => pair.Value.IsChecked != true).Select(pair => pair.Key).ToArray();
+                var mode = (download.SelectedItem as ComboBoxItem)?.Tag as string ?? "auto";
+                SaveToolbarCustomization(new ToolbarLayout(draftOrder.ToArray(), hidden, mode));
+                editor.Close();
             };
-            dialog.Opened += (_, _) => _toolbarDialog = dialog;
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
-            var hidden = toggles.Where(pair => pair.Value.IsChecked != true).Select(pair => pair.Key).ToArray();
-            var downloadsMode = (download.SelectedItem as ComboBoxItem)?.Tag as string ?? "auto";
-            SaveToolbarCustomization(new ToolbarLayout(draftOrder.ToArray(), hidden, downloadsMode));
+            editor.Closed += (_, _) => { _toolbarEditorWindow = null; _toolbarEditorOpen = false; };
+            var owner = AppWindow;
+            var scale = RootGrid.XamlRoot.RasterizationScale;
+            var area = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(owner.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Nearest).WorkArea;
+            var width = Math.Min((int)(485 * scale), area.Width);
+            var height = Math.Min((int)(565 * scale), area.Height);
+            editor.AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(
+                Math.Clamp(owner.Position.X + (owner.Size.Width - width) / 2, area.X, area.X + area.Width - width),
+                Math.Clamp(owner.Position.Y + (owner.Size.Height - height) / 2, area.Y, area.Y + area.Height - height),
+                width, height));
+            _toolbarEditorWindow = editor;
+            editor.Activate();
         }
-        catch (Exception ex) { Diagnostics.Log("WARN", $"Toolbar customization unavailable: {ex.GetType().Name}"); }
-        finally { _toolbarDialog = null; _toolbarEditorOpen = false; }
+        catch (Exception ex)
+        {
+            _toolbarEditorWindow?.Close();
+            _toolbarEditorWindow = null;
+            _toolbarEditorOpen = false;
+            Diagnostics.Log("WARN", $"Toolbar customization unavailable: {ex.GetType().Name}");
+        }
     }
 
     private static string ToolbarActionName(string id) => id switch
@@ -323,7 +245,7 @@ public sealed partial class MainWindow
         var rasterization = TitleBarGrid.XamlRoot?.RasterizationScale ?? 1;
         var caption = UseSafariWindowButtons ? 80
             : Math.Max(0, AppWindow.TitleBar.LeftInset + AppWindow.TitleBar.RightInset) / Math.Max(1, rasterization);
-        var fixedWidth = caption + Math.Max(86, NavPill.ActualWidth) + NewTabButton.Width + (ExtensionsButton.Visibility == Visibility.Visible ? 36 : 0) + 42;
+        var fixedWidth = caption + Math.Max(86, NavPill.ActualWidth) + NewTabButton.Width + 42;
         const double sidebarWidth = 49;
         var sidebarVisible = !_sidebarTargetOpen && _toolbarLayout.Allows("sidebar", false) && (width <= 0 || width >= fixedWidth + sidebarWidth);
         var capacity = width <= 0 ? ToolbarLayout.OptionalActions.Length
@@ -343,7 +265,7 @@ public sealed partial class MainWindow
         {
             _toolbarLayout = new ToolbarLayout(["downloads", "pip", "overview", "share"], ["pip"], "always");
             ApplyToolbarCustomization();
-            var grouped = RightToolbarHasNoDividersForTest && ToolbarRightClickOffersCustomizationForTest &&
+            var grouped = RightToolbarHasNoDividersForTest && ToolbarRightClickOmitsCustomizationForTest &&
                 RightToolbarItems.Children.Count(child => child.Visibility == Visibility.Visible) >= 2;
             _toolbarLayout = new ToolbarLayout(["pip", "share", "overview", "downloads"], ["share", "pip", "overview"], "hidden");
             ApplyToolbarCustomization();

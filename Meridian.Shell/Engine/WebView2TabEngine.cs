@@ -189,6 +189,14 @@ public sealed partial class WebView2TabEngine : IBrowserTabEngine
             UpdateState(_state with { IsLoading = !args.Cancel });
         };
 
+        // SourceChanged fires when Chromium commits the address, before the
+        // document can spend time painting or loading subresources.
+        _core.SourceChanged += (_, _) =>
+        {
+            if (Uri.TryCreate(_core.Source, UriKind.Absolute, out var source) && source != _state.Uri)
+                UpdateState(_state with { Uri = source });
+        };
+
         _core.NavigationCompleted += (_, e) =>
         {
             var uri = Uri.TryCreate(_core.Source, UriKind.Absolute, out var u) ? u : null;
@@ -225,13 +233,8 @@ public sealed partial class WebView2TabEngine : IBrowserTabEngine
         _core.ProcessFailed += (_, e) =>
             Diagnostics.Log("WebView2.ProcessFailed", $"Kind={e.ProcessFailedKind} Reason={e.Reason} ExitCode={e.ExitCode}");
 
-        _core.NewWindowRequested += (_, e) =>
-        {
-            if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri)) return;
-            var args = new NewWindowRequestedEventArgs(uri, NewWindowDisposition.ForegroundTab);
-            NewWindowRequested?.Invoke(this, args);
-            e.Handled = args.Handled;
-        };
+        _core.NewWindowRequested += OnPopupRequested;
+        _core.WindowCloseRequested += (_, _) => PopupCloseRequested?.Invoke();
 
         _core.IsDefaultDownloadDialogOpenChanged += (_, _) =>
         {
@@ -539,6 +542,8 @@ public sealed partial class WebView2TabEngine : IBrowserTabEngine
         };
 
         await InstallPageGestureRouteAsync(_core);
+        await MiddleClickRoute.AttachAsync(_core, uri =>
+            NewWindowRequested?.Invoke(this, new NewWindowRequestedEventArgs(uri, NewWindowDisposition.BackgroundTab)));
         _core.WebMessageReceived += (_, e) =>
         {
             var message = e.TryGetWebMessageAsString();

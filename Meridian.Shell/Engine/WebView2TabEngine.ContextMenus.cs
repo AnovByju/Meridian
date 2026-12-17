@@ -10,6 +10,7 @@ namespace Meridian.Shell.Engine;
 public sealed partial class WebView2TabEngine
 {
     private MenuFlyout? _pageContextMenu;
+    private Action? _dismissPageContextMenu;
 
     private void InstallPageContextMenus(CoreWebView2 core)
     {
@@ -26,41 +27,96 @@ public sealed partial class WebView2TabEngine
 
         MenuFlyout? menu = null;
         Action? completeDeferral = null;
-        bool completed = false;
-        bool shown = false;
-        void Complete()
+        bool completed = false, opened = false;
+        int? selectedCommand = null;
+        ImageSaveTarget? imageTarget = null;
+        bool saveImageSelected = false;
+        var clickLocation = args.Location;
+        var originalDocument = sender.Source;
+
+        async void Complete()
         {
             if (completed) return;
             completed = true;
             _webView.Unloaded -= OnUnloaded;
             sender.NavigationStarting -= OnNavigation;
             if (menu is not null)
+            {
+                menu.Opened -= OnOpened;
                 menu.Closed -= OnClosed;
+            }
             if (ReferenceEquals(_pageContextMenu, menu))
+            {
                 _pageContextMenu = null;
-            completeDeferral?.Invoke();
+                _dismissPageContextMenu = null;
+            }
+
+            try
+            {
+                if (selectedCommand is { } command)
+                {
+                    var target = imageTarget;
+                    if (saveImageSelected && target is null)
+                        target = await TryFindContextPngAtClickAsync(sender, clickLocation, originalDocument);
+                    if (!(saveImageSelected && target is not null && await TrySaveMenuImageAsync(sender, target)))
+                        args.SelectedCommandId = command;
+                }
+            }
+            catch (Exception ex) when (ex is ObjectDisposedException or System.Runtime.InteropServices.COMException)
+            {
+                Diagnostics.Log("INFO", $"WebView menu target closed before accepting its command ({ex.GetType().Name}).");
+            }
+            finally
+            {
+                try { completeDeferral?.Invoke(); }
+                catch (Exception ex) when (ex is ObjectDisposedException or System.Runtime.InteropServices.COMException)
+                { /* The owning WebView may already have closed. */ }
+            }
         }
+
         void Dismiss()
         {
             try { menu?.Hide(); }
+            catch (Exception ex) when (ex is ObjectDisposedException or System.Runtime.InteropServices.COMException)
+            { /* The native presenter may already have closed. */ }
             finally { Complete(); }
         }
+
         void OnUnloaded(object o, RoutedEventArgs e) => Dismiss();
         void OnNavigation(CoreWebView2 o, CoreWebView2NavigationStartingEventArgs e) => Dismiss();
-        void OnClosed(object? o, object e)
+
+        void OnOpened(object? o, object e) => opened = true;
+
+        async void OnClosed(object? o, object e)
         {
-            // Preserve the selected command if WinUI closes the popup before raising Click.
-            if (!_webView.DispatcherQueue.TryEnqueue(Complete)) Complete();
+            // Native menu dismissal can precede the item's routed Click.
+            // Keep the WebView operation alive for that input turn on WinUI.
+            await Task.Delay(160);
+            Complete();
         }
-        void Select(int commandId)
+
+        void Select(int commandId, string commandName)
         {
-            if (!shown || completed) return;
-            args.SelectedCommandId = commandId;
+            if (completed || selectedCommand.HasValue) return;
+            selectedCommand = commandId;
+            saveImageSelected = commandName == "saveImageAs";
+            // Finish the WebView deferral after the host menu releases input,
+            // so commands that open a picker or another window can take focus.
+            if (!_webView.DispatcherQueue.TryEnqueue(() =>
+            {
+                try
+                {
+                    if (menu?.IsOpen == true) { menu.Hide(); return; }
+                }
+                catch (Exception ex) when (ex is ObjectDisposedException or System.Runtime.InteropServices.COMException) { }
+                Complete();
+            })) Complete();
         }
 
         try
         {
-            _pageContextMenu?.Hide();
+            _dismissPageContextMenu?.Invoke();
+            imageTarget = TryGetImageSaveTarget(sender, args);
             menu = new MenuFlyout { MenuFlyoutPresenterStyle = (Style)Application.Current.Resources["MeridianContextMenuPresenterStyle"] };
             int remaining = 300;
             if (!TryBuildWebMenu(args.MenuItems, menu.Items, Select, 0, ref remaining) || menu.Items.Count == 0)
@@ -73,36 +129,60 @@ public sealed partial class WebView2TabEngine
                 Math.Clamp(location.Y / scale, 0, Math.Max(0, _webView.ActualHeight - 1)));
 
             completeDeferral = args.GetDeferral().Complete;
+            args.Handled = true;
             _pageContextMenu = menu;
+            _dismissPageContextMenu = Dismiss;
             _webView.Unloaded += OnUnloaded;
             sender.NavigationStarting += OnNavigation;
+            menu.Opened += OnOpened;
             menu.Closed += OnClosed;
-            MainWindow.PrepareContextMenuAcrylic(menu, _webView);
+            // Keep command input in the browser's XAML root. A separate
+            // acrylic popup window can have a different activation/input
+            // state from the WebView. The shared style still supplies glass.
+            menu.ShouldConstrainToRootBounds = true;
+            menu.AreOpenCloseAnimationsEnabled = false;
             menu.ShowAt(_webView, new FlyoutShowOptions
             {
                 Position = anchor,
                 Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
                 ShowMode = FlyoutShowMode.Standard
             });
-            if (!menu.IsOpen)
-            {
-                Complete();
-                return;
-            }
-            args.Handled = true;
-            shown = true;
+            // ShowAt can finish its presenter asynchronously. Checking IsOpen on
+            // this stack can complete WebView's command before an item is clicked.
+            _ = CheckPresentedAsync();
         }
-        catch
+        catch (Exception ex)
         {
             // An unsupported runtime, model or presenter must not remove the browser menu.
+            Diagnostics.Log("INFO", $"WebView custom menu unavailable ({ex.GetType().Name}); using the native menu.");
             if (!completed) args.Handled = false;
             Dismiss();
+        }
+
+        async Task CheckPresentedAsync()
+        {
+            await Task.Delay(500);
+            if (completed) return;
+            if (selectedCommand.HasValue) { Dismiss(); return; }
+            // A menu that opened and was dismissed is not a failure: do not
+            // put another menu under the pointer after Escape or an outside click.
+            if (opened) return;
+            try
+            {
+                if (menu?.IsOpen == true) return;
+                args.Handled = false;
+                Complete();
+            }
+            catch (Exception ex) when (ex is ObjectDisposedException or System.Runtime.InteropServices.COMException)
+            {
+                Complete();
+            }
         }
     }
 
     private static bool TryBuildWebMenu(
         IEnumerable<CoreWebView2ContextMenuItem> source, IList<MenuFlyoutItemBase> target,
-        Action<int> select, int depth, ref int remaining)
+        Action<int, string> select, int depth, ref int remaining)
     {
         if (depth > 10) return false;
         string? radioGroup = null;
@@ -149,15 +229,25 @@ public sealed partial class WebView2TabEngine
             };
             CompactPageMenuRow(row);
             row.Text = label;
+            var commandName = item.Name;
+            row.Tag = commandName;
             row.IsEnabled = item.IsEnabled;
             if (accessKey is not null) row.AccessKey = accessKey;
             string shortcut = item.ShortcutKeyDescription;
             if (!string.IsNullOrWhiteSpace(shortcut)) row.KeyboardAcceleratorTextOverride = shortcut;
             int commandId = item.CommandId;
-            row.Click += (_, _) => select(commandId);
+            row.Command = new RendererMenuCommand(() => select(commandId, commandName));
+            row.Click += (_, _) => select(commandId, commandName);
             target.Add(row);
         }
         return true;
+    }
+
+    private sealed class RendererMenuCommand(Action invoke) : System.Windows.Input.ICommand
+    {
+        public event EventHandler? CanExecuteChanged { add { } remove { } }
+        public bool CanExecute(object? parameter) => true;
+        public void Execute(object? parameter) => invoke();
     }
 
     private static void CompactPageMenuRow(MenuFlyoutItemBase row)

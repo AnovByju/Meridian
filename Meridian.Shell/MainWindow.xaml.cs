@@ -134,7 +134,7 @@ public sealed partial class MainWindow : Window
     {
         SidebarButton, ProfileButton, SidebarCloseButton, SidebarStartPageButton, SidebarHistoryButton,
         SidebarDownloadsButton, BackButton, ForwardButton, AddressRefreshButton, DownloadsButton,
-        ShareButton, NewTabButton, TabOverviewButton, ExtensionsButton, SettingsButton
+        ShareButton, NewTabButton, TabOverviewButton, SettingsButton
     }.All(element => !string.IsNullOrWhiteSpace(
         Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(element)));
     private readonly bool _isSelfTest;
@@ -251,7 +251,7 @@ public sealed partial class MainWindow : Window
             SidebarButton, BackButton, ForwardButton, AddressRefreshButton, AddressZoomResetButton, DownloadsButton,
             ShareButton, NewTabButton, TabOverviewButton, ProfileButton, SidebarCloseButton,
             SidebarStartPageButton, SidebarHistoryButton, SidebarDownloadsButton, SidebarVerticalTabsButton,
-            PictureInPictureButton, ExtensionsButton, SettingsButton
+            PictureInPictureButton, SettingsButton
         })
             MotionTokens.AttachGlassButtonFeedback(button, Store);
 
@@ -545,7 +545,7 @@ public sealed partial class MainWindow : Window
             }
             else if (sec.Id == "reading_list")
             {
-                sb.Append("<h2>Reading List</h2><div class='privacy'><div>No saved Reading List items yet.</div></div>");
+                AppendStartPageReadingList(sb);
             }
             else if (sec.Id == "recently_closed")
             {
@@ -1526,14 +1526,15 @@ public sealed partial class MainWindow : Window
         UpdateVerticalTabViewport(vis);
     }
 
-    internal async Task<BrowserTab> OpenTabAsync(Uri? uri = null, bool activate = true, int? insertAtIndex = null, bool isPinned = false, long? firstPaintRevision = null)
+    internal async Task<BrowserTab> OpenTabAsync(Uri? uri = null, bool activate = true, int? insertAtIndex = null, bool isPinned = false, long? firstPaintRevision = null,
+        bool waitForPopupNavigation = false)
     {
         var factory = _registry.Get();
         var options = new TabEngineOptions(
             ProfileId: _profileId,
             Kind: ProfileKind.Persistent,
             UserDataFolder: _dataRoot,
-            InitialUri: uri ?? StartPageUri);
+            InitialUri: waitForPopupNavigation ? null : uri ?? StartPageUri);
 
         var engine = await factory.CreateAsync(options);
         var tab = new BrowserTab(engine) { IsPinned = isPinned };
@@ -1544,7 +1545,25 @@ public sealed partial class MainWindow : Window
 
         if (engine is Engine.WebView2TabEngine wv2)
         {
+            wv2.CreatePopupTabAsync = OpenPopupTabAsync;
             wv2.PagePinchGesture += (_, inward) => RouteWebViewPinch(tab, inward);
+
+            async Task<Engine.WebView2TabEngine?> OpenPopupTabAsync()
+            {
+                var index = Tabs.IndexOf(tab);
+                if (index < 0) return null;
+                var popup = await OpenTabAsync(activate: true, insertAtIndex: index + 1, waitForPopupNavigation: true);
+                if (popup.Engine is not Engine.WebView2TabEngine target)
+                {
+                    await CloseTabAsync(popup);
+                    return null;
+                }
+                void CloseOwnedPopup() =>
+                    DispatcherQueue.TryEnqueue(() => { if (Tabs.Contains(popup)) _ = CloseTabAsync(popup); });
+                target.PopupCloseRequested += CloseOwnedPopup;
+                target.CloseFailedPopup = CloseOwnedPopup;
+                return target;
+            }
             wv2.PagePrimaryClicked += (_, _) => DispatcherQueue.TryEnqueue(() => DismissOnWebpageClick(tab));
             wv2.FullScreenChanged += (_, isFs) => DispatcherQueue.TryEnqueue(() =>
             {
@@ -1570,12 +1589,18 @@ public sealed partial class MainWindow : Window
 
         engine.NavigationStarting += (_, e) => DispatcherQueue.TryEnqueue(() =>
         {
+            if (!e.Cancel) tab.PendingChromeNavigation = e.Uri;
             _automaticDraftStates.Remove(tab);
+            InvalidatePageFrost(tab);
             if (ReferenceEquals(_startPagePaintTab, tab) && !IsOwnStartPageDocument(e.Uri))
                 EndStartPageFirstPaint(_startPagePaintRevision);
             if (ReferenceEquals(ActiveTab, tab))
             {
                 CloseReaderView();
+                // Immediately place a departing Start Page back in the normal
+                // viewport. Do not allow an incoming site's header to paint
+                // under the address field while NavigationCompleted is pending.
+                if (!e.Cancel) UpdateChromeViewport(IsStartPageUri(e.Uri));
                 ResetToolbarTint();
             }
         });
@@ -1583,7 +1608,10 @@ public sealed partial class MainWindow : Window
         engine.LoadCompleted += (_, e) => DispatcherQueue.TryEnqueue(() =>
         {
             if (ReferenceEquals(ActiveTab, tab))
+            {
+                if (e.Success) PrimePageFrost(tab);
                 _ = UpdateToolbarTintAsync(tab, e.Uri, e.Success);
+            }
             if (e.Success && ReferenceEquals(ActiveTab, tab))
             {
                 _ = CheckAutomaticDraftAsync();
@@ -1602,7 +1630,7 @@ public sealed partial class MainWindow : Window
             DispatcherQueue.TryEnqueue(() =>
             {
                 var idx = Tabs.IndexOf(tab);
-                _ = OpenTabAsync(e.Uri, activate: true, insertAtIndex: idx >= 0 ? idx + 1 : null);
+                _ = OpenTabAsync(e.Uri, activate: e.Disposition != NewWindowDisposition.BackgroundTab, insertAtIndex: idx >= 0 ? idx + 1 : null);
             });
         };
 
@@ -1780,6 +1808,8 @@ public sealed partial class MainWindow : Window
         if (_closingLastTab) return;
         var idx = Tabs.IndexOf(tab);
         if (idx < 0) return;
+        var selectedBeforeClose = ActiveTab;
+        var closingSelected = ReferenceEquals(selectedBeforeClose, tab);
 
         if (tab.Engine.State.Uri is { } closedUri && !IsStartPageUri(closedUri))
         {
@@ -1802,15 +1832,17 @@ public sealed partial class MainWindow : Window
             WebViewHost.Children.Remove(surface);
 
         Tabs.Remove(tab);
+        if (!closingSelected && selectedBeforeClose is not null && Tabs.Contains(selectedBeforeClose))
+            TabStrip.SelectedItem = selectedBeforeClose;
+        else if (Tabs.Count > 0)
+            TabStrip.SelectedIndex = Math.Clamp(idx, 0, Tabs.Count - 1);
         UpdateTabStripVisibility();
         UpdateTabWidths();
+        var replacement = closingSelected ? ActiveTab : null;
         await tab.Engine.DisposeAsync();
 
-        if (Tabs.Count > 0)
-            TabStrip.SelectedIndex = Math.Clamp(idx, 0, Tabs.Count - 1);
-
-        if (IsStartPageUri(ActiveTab?.Engine.State.Uri))
-            await ActiveTab!.Engine.NavigateAsync(StartPageUri);
+        if (replacement is not null && ReferenceEquals(replacement, ActiveTab) && IsStartPageUri(replacement.Engine.State.Uri))
+            await replacement.Engine.NavigateAsync(StartPageUri);
 
         SaveCurrentSession();
     }
@@ -2051,6 +2083,7 @@ public sealed partial class MainWindow : Window
 
     private void SyncToolbarToTab(BrowserTab tab)
     {
+        PrimePageFrost(tab);
         SyncAddressZoomTab(tab);
         var s = tab.Engine.State;
         UpdateChromeForActiveTab(tab);
@@ -2077,7 +2110,14 @@ public sealed partial class MainWindow : Window
 
     private void UpdateChromeForActiveTab(BrowserTab tab)
     {
-        var isStartPage = IsStartPageUri(tab.Engine.State.Uri);
+        var state = tab.Engine.State;
+        var effective = state.IsLoading ? tab.PendingChromeNavigation ?? state.Uri : state.Uri;
+        if (!state.IsLoading) tab.PendingChromeNavigation = null;
+        UpdateChromeViewport(IsStartPageUri(effective));
+    }
+
+    private void UpdateChromeViewport(bool isStartPage)
+    {
         Grid.SetRow(WebViewHost, isStartPage ? 0 : 4);
         Grid.SetRowSpan(WebViewHost, isStartPage ? 5 : 1);
         UpdateStartPageSidebarWallpaper();
@@ -3176,6 +3216,7 @@ internal sealed partial class BrowserTab : INotifyPropertyChanged
     public IBrowserTabEngine Engine { get; }
     public DateTime LastActiveUtc { get; set; } = DateTime.UtcNow;
     public bool IsSuspended { get; set; }
+    internal Uri? PendingChromeNavigation { get; set; }
 
     private BitmapImage? _previewImage;
     internal Uri? OverviewPreviewUri { get; set; }

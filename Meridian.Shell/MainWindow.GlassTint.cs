@@ -31,13 +31,16 @@ public sealed partial class MainWindow
             if (panel.IsLoaded && !((ReferenceEquals(panel, DownloadsPopupSurface) || ReferenceEquals(panel, HistoryPopupSurface)) && panel.Background is ImageBrush))
                 ApplyPopupRustGlass(panel, binding.Theme, binding.HighContrast, binding.Bevel, binding.Stronger);
 
-        RefreshUtilityPopupAcrylicTint(value);
         if (_downloadsPopupOpen) QueueDownloadsPageFrost();
         if (_historyPopupOpen) QueueHistoryPageFrost();
         RefreshTabOverviewGlassTint();
         RefreshChromePopupAcrylic();
         PrepareNativeAddressPaint();
-        if (_opticalPopup is { Child: Border addressPanel }) ApplyAddressMenuMaterial(addressPanel);
+        if (_opticalPopup is { Child: Border addressPanel })
+        {
+            ApplyAddressMenuMaterial(addressPanel);
+            if (_opticalPopup.IsOpen) QueueWebsiteSearchFrost(addressPanel);
+        }
     }
 
     internal async Task<bool> VerifyGlassTintSurfaceResponseForTestAsync()
@@ -83,6 +86,15 @@ public sealed partial class MainWindow
         }
     }
 
+    private readonly ConditionalWeakTable<MenuFlyoutPresenter, ContextFrostSlot> _contextFrost = new();
+
+    private sealed class ContextFrostSlot
+    {
+        public ContextFrostSlot() { }
+        public (BrowserTab Tab, Uri Uri, ElementTheme Theme, int Tint)? Document;
+        public long Revision;
+    }
+
     private void ApplyContextGlassTint(MenuFlyoutPresenter presenter, ElementTheme theme)
     {
         // Only change the Rust Glass context style, not default/native menus.
@@ -90,14 +102,31 @@ public sealed partial class MainWindow
         if (!OpticalGlassAllowed() || _isHighContrast)
         {
             // Recover the native theme's solid fallback; never tint a high-contrast menu.
+            if (_contextFrost.TryGetValue(presenter, out var prior)) { ++prior.Revision; prior.Document = null; }
             if (_tintedContextMenus.Remove(presenter)) presenter.ClearValue(Control.BackgroundProperty);
             return;
         }
         var dark = theme == ElementTheme.Dark;
         var neutral = dark ? Color.FromArgb(255, 44, 45, 47) : Color.FromArgb(255, 244, 244, 245);
-        if (presenter.Background is PopupGaussianBrush current && current.TintStrength == _glassTintStrength && current.FallbackColor == neutral)
-            return;
-        presenter.Background = new PopupGaussianBrush { TintStrength = _glassTintStrength, FallbackColor = neutral };
+        if (presenter.Background is not ImageBrush &&
+            (presenter.Background is not PopupGaussianBrush current || current.TintStrength != _glassTintStrength || current.FallbackColor != neutral))
+            presenter.Background = new PopupGaussianBrush { TintStrength = _glassTintStrength, FallbackColor = neutral };
         _tintedContextMenus.GetValue(presenter, _ => new object());
+        QueueContextMenuPageFrost(presenter, theme, neutral);
+    }
+
+    private async void QueueContextMenuPageFrost(MenuFlyoutPresenter presenter, ElementTheme theme, Color fallback)
+    {
+        if (ActiveTab is not { } tab || tab.Engine.State is not { IsLoading: false, Uri: { } uri } ||
+            !presenter.IsLoaded || presenter.ActualWidth < 8 || presenter.ActualHeight < 8) return;
+        var slot = _contextFrost.GetOrCreateValue(presenter);
+        var spec = (tab, uri, theme, _glassTintStrength);
+        if (slot.Document == spec) return;
+        if (slot.Document is { } old && (old.Tab != tab || old.Uri != uri || old.Theme != theme))
+            presenter.Background = new PopupGaussianBrush { TintStrength = _glassTintStrength, FallbackColor = fallback };
+        slot.Document = spec;
+        var revision = ++slot.Revision;
+        await SetOpticalGlassAsync(presenter, () => slot.Revision == revision && presenter.IsLoaded &&
+            presenter.XamlRoot == RootGrid.XamlRoot && OpticalGlassAllowed());
     }
 }

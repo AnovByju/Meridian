@@ -146,7 +146,6 @@ public sealed partial class MainWindow
             menu.Items.Add(item);
         }
         if (items.Length == 0) menu.Items.Add(DisabledMenuLabel("No recently closed tabs"));
-        AddRecoveryCustomizeEntry(menu);
     }
 
     private async Task<BrowserTab?> ReopenRecentEntryAsync((Uri Uri, bool IsPinned, string Title, Guid Id) requested)
@@ -175,7 +174,6 @@ public sealed partial class MainWindow
         menu.Items.Clear();
         menu.Items.Add(DisabledMenuLabel(forward ? "Forward History" : "Back History"));
         menu.Items.Add(DisabledMenuLabel("Loading…"));
-        AddRecoveryCustomizeEntry(menu);
         if (ActiveTab is not { Engine: WebView2TabEngine engine } tab)
         {
             ((MenuFlyoutItem)menu.Items[1]).Text = "History is unavailable";
@@ -214,21 +212,12 @@ public sealed partial class MainWindow
                 menu.Items.Clear();
                 menu.Items.Add(DisabledMenuLabel(forward ? "Forward History" : "Back History"));
                 menu.Items.Add(DisabledMenuLabel("History could not be loaded"));
-                AddRecoveryCustomizeEntry(menu);
             }
             Diagnostics.Log("WARN", $"Could not read tab history: {ex.GetType().Name}");
         }
     }
 
     private static MenuFlyoutItem DisabledMenuLabel(string text) => new() { Text = text, IsEnabled = false };
-
-    private void AddRecoveryCustomizeEntry(MenuFlyout menu)
-    {
-        menu.Items.Add(new MenuFlyoutSeparator());
-        var customize = new MenuFlyoutItem { Text = "Customize Toolbar…" };
-        customize.Click += (_, _) => OpenToolbarEditorAfterMenuCloses(menu);
-        menu.Items.Add(customize);
-    }
 
     private static string TabHistoryLabel(string title, string url)
     {

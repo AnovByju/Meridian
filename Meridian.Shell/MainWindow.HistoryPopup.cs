@@ -180,8 +180,8 @@ public sealed partial class MainWindow
         var theme = RootGrid.ActualTheme;
         bool dark = theme == ElementTheme.Dark;
         var highContrast = _isHighContrast || IsDownloadsBackdropHighContrast();
-        ApplyPopupRustGlass(HistoryPopupSurface, theme, highContrast, bevel: false, strongerBackdrop: true);
-        ApplyUtilityPopupAcrylic(HistoryFlyout, HistoryPopupSurface, theme, highContrast);
+        if (highContrast || !OpticalGlassAllowed() || HistoryPopupSurface.Background is not ImageBrush)
+            ApplyPopupRustGlass(HistoryPopupSurface, theme, highContrast, bevel: false, pageFrostFirstPaint: true);
         static Brush Resource(string key) => (Brush)Application.Current.Resources[key];
         if (highContrast)
         {

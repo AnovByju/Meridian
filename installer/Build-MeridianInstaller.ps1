@@ -2,7 +2,7 @@ param(
  [Parameter(Mandatory)][string]$AppOutput,
  [Parameter(Mandatory)][string]$Wix,
  [Parameter(Mandatory)][string]$OutputMsi,
- [string]$Version = '1.0.1'
+ [string]$Version = '1.0.2'
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -85,6 +85,21 @@ $wxs=@"
             <RemoveFolder Id="RemoveInstallFolder" On="uninstall" />
             <RegistryValue Root="HKCU" Key="Software\Meridian\Install" Name="Location" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
           </Component>
+          <Component Id="DefaultBrowserRegistration" Guid="C5C3D6FC-D4AC-47BA-917B-43C9381FF48B">
+            <RegistryValue Root="HKCU" Key="Software\RegisteredApplications" Name="Meridian" Type="string"
+                           Value="Software\Clients\StartMenuInternet\Meridian\Capabilities" KeyPath="yes" />
+            <RegistryValue Root="HKCU" Key="Software\Clients\StartMenuInternet\Meridian" Type="string" Value="Meridian" />
+            <RegistryValue Root="HKCU" Key="Software\Clients\StartMenuInternet\Meridian\shell\open\command" Type="string" Value="&quot;[#MeridianExe]&quot;" />
+            <RegistryValue Root="HKCU" Key="Software\Clients\StartMenuInternet\Meridian\Capabilities" Name="ApplicationName" Type="string" Value="Meridian" />
+            <RegistryValue Root="HKCU" Key="Software\Clients\StartMenuInternet\Meridian\Capabilities" Name="ApplicationDescription" Type="string" Value="Open web links in Meridian." />
+            <RegistryValue Root="HKCU" Key="Software\Clients\StartMenuInternet\Meridian\Capabilities" Name="ApplicationIcon" Type="string" Value="&quot;[#MeridianExe]&quot;,0" />
+            <RegistryValue Root="HKCU" Key="Software\Clients\StartMenuInternet\Meridian\Capabilities\URLAssociations" Name="http" Type="string" Value="Meridian.Url" />
+            <RegistryValue Root="HKCU" Key="Software\Clients\StartMenuInternet\Meridian\Capabilities\URLAssociations" Name="https" Type="string" Value="Meridian.Url" />
+            <RegistryValue Root="HKCU" Key="Software\Classes\Meridian.Url" Type="string" Value="Meridian web link" />
+            <RegistryValue Root="HKCU" Key="Software\Classes\Meridian.Url" Name="URL Protocol" Type="string" Value="" />
+            <RegistryValue Root="HKCU" Key="Software\Classes\Meridian.Url\DefaultIcon" Type="string" Value="&quot;[#MeridianExe]&quot;,0" />
+            <RegistryValue Root="HKCU" Key="Software\Classes\Meridian.Url\shell\open\command" Type="string" Value="&quot;[#MeridianExe]&quot; &quot;%1&quot;" />
+          </Component>
           $tree
         </Directory>
       </Directory>
@@ -101,6 +116,7 @@ $wxs=@"
     <Feature Id="Main" Title="Meridian" Level="1">
       <ComponentRef Id="InstallLocation" />
       <ComponentRef Id="StartMenu" />
+      <ComponentRef Id="DefaultBrowserRegistration" />
       $([regex]::Matches($tree,'<Component Id="([^"]+)"') | ForEach-Object {'<ComponentRef Id="'+$_.Groups[1].Value+'" />'})
     </Feature>
   </Package>

@@ -113,6 +113,12 @@ public partial class App : Application
             else if (cmd.Contains("--startup-smoke", StringComparer.OrdinalIgnoreCase) &&
                      cmd.Contains("--toolbar-start-preview", StringComparer.OrdinalIgnoreCase))
                 _ = mainWindow.CheckToolbarAndStartPagePreviewAsync();
+            else if (cmd.Contains("--startup-smoke", StringComparer.OrdinalIgnoreCase) &&
+                     cmd.Contains("--chrome-fixes-preview", StringComparer.OrdinalIgnoreCase))
+                _ = mainWindow.CheckChromeFixesPreviewAsync();
+            else if (cmd.Contains("--startup-smoke", StringComparer.OrdinalIgnoreCase) &&
+                     cmd.Contains("--popup-first-paint-preview", StringComparer.OrdinalIgnoreCase))
+                _ = mainWindow.CheckPopupFirstPaintPreviewAsync();
             else if (TryParseLaunchUrl(cmd, out var launchUri))
                 _ = mainWindow.OpenTabAsync(launchUri, activate: true);
         }
@@ -142,8 +148,9 @@ public partial class App : Application
         uri = null;
         foreach (var a in args)
         {
-            if (a.StartsWith("--", StringComparison.Ordinal)) continue;
-            if (Uri.TryCreate(a, UriKind.Absolute, out var u) && (u.Scheme == "http" || u.Scheme == "https"))
+            var value = a.Trim('"');
+            if (value.StartsWith("--", StringComparison.Ordinal)) continue;
+            if (Uri.TryCreate(value, UriKind.Absolute, out var u) && (u.Scheme == "http" || u.Scheme == "https"))
             {
                 uri = u;
                 return true;

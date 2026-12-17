@@ -28,7 +28,7 @@
                     <LinearGradientBrush x:Key="MeridianSelectionWash" StartPoint="0,0" EndPoint="1,1">
                         <GradientStop Offset="0" Color="#1887BDFF" /><GradientStop Offset="1" Color="#060A84FF" />
                     </LinearGradientBrush>
-                    <AcrylicBrush x:Key="MeridianContextGlass" TintColor="#353638" TintOpacity="0.28" TintLuminosityOpacity="0.73" FallbackColor="#2C2D2F" />
+                    <local:PopupGaussianBrush x:Key="MeridianContextGlass" FallbackColor="#2C2D2F" />
                     <local:PopupGaussianBrush x:Key="MeridianContextGaussian" FallbackColor="#2C2D2F" />
                     <LinearGradientBrush x:Key="MeridianContextRim" StartPoint="0.08,0" EndPoint="0.91,1">
                         <GradientStop Offset="0" Color="#B0FFFFFF" />
@@ -36,7 +36,7 @@
                         <GradientStop Offset="0.68" Color="#784D4E52" />
                         <GradientStop Offset="1" Color="#85E8E9EB" />
                     </LinearGradientBrush>
-                    <AcrylicBrush x:Key="MeridianDownloadsSurface" TintColor="#242529" TintOpacity="0.72" TintLuminosityOpacity="0.90" FallbackColor="#25262A" />
+                    <SolidColorBrush x:Key="MeridianDownloadsSurface" Color="#34363C" />
                     <SolidColorBrush x:Key="MeridianDownloadsRim" Color="#526D717A" />
                     <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#18D8E4F3" />
                     <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="#2CC7D5E7" />
@@ -65,7 +65,7 @@
                     <LinearGradientBrush x:Key="MeridianSelectionWash" StartPoint="0,0" EndPoint="1,1">
                         <GradientStop Offset="0" Color="#150A84FF" /><GradientStop Offset="1" Color="#041B7EFA" />
                     </LinearGradientBrush>
-                    <AcrylicBrush x:Key="MeridianContextGlass" TintColor="#F8F8F8" TintOpacity="0.27" TintLuminosityOpacity="0.76" FallbackColor="#F4F4F5" />
+                    <local:PopupGaussianBrush x:Key="MeridianContextGlass" FallbackColor="#F4F4F5" />
                     <local:PopupGaussianBrush x:Key="MeridianContextGaussian" FallbackColor="#F4F4F5" />
                     <LinearGradientBrush x:Key="MeridianContextRim" StartPoint="0.08,0" EndPoint="0.91,1">
                         <GradientStop Offset="0" Color="#F7FFFFFF" />
@@ -73,7 +73,7 @@
                         <GradientStop Offset="0.68" Color="#704D4E52" />
                         <GradientStop Offset="1" Color="#ADE8E9EB" />
                     </LinearGradientBrush>
-                    <AcrylicBrush x:Key="MeridianDownloadsSurface" TintColor="#F8F9FB" TintOpacity="0.68" TintLuminosityOpacity="0.91" FallbackColor="#F7F8FA" />
+                    <SolidColorBrush x:Key="MeridianDownloadsSurface" Color="#F3F4F6" />
                     <SolidColorBrush x:Key="MeridianDownloadsRim" Color="#6D9AABC1" />
                     <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#163F5069" />
                     <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="#273F5069" />
