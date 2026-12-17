@@ -134,6 +134,15 @@ public sealed partial class MainWindow
         var focused = DownloadsSearchBox?.FocusState != FocusState.Unfocused;
         DownloadsSearchChrome.BorderBrush = focused ? _downloadsSearchFocusRim : _downloadsSearchIdleRim;
     }
+    private Color? GetDownloadsBackdropTint(bool dark)
+    {
+        if (ActiveTab?.Engine.State.Uri is { } uri && IsStartPageUri(uri))
+            return Store.GetBoolSetting("startpage_bg_enabled", false)
+                ? BuiltInStartPageColor(Store.GetSetting("startpage_bg", "tahoe-dunes"), dark)
+                : null;
+        return _chromePageTint;
+    }
+
     private void UpdateDownloadsPopupPalette()
     {
         // Use the resolved chrome material, not another page capture. Sample again on each open,
@@ -158,7 +167,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        var page = (ToolbarGlassSurface.Background as AcrylicBrush)?.TintColor;
+        var page = GetDownloadsBackdropTint(dark);
         var neutral = dark ? Color.FromArgb(255, 35, 38, 42) : Color.FromArgb(255, 245, 247, 249);
         var tint = Mix(neutral, page ?? neutral, .29);
         var ink = dark ? Color.FromArgb(255, 243, 246, 252) : Color.FromArgb(255, 28, 34, 43);
@@ -664,6 +673,11 @@ public sealed partial class MainWindow
                 for (int retry = 0; retry < 10 && !_downloadsPopupOpen; retry++) await Task.Delay(40);
                 var openedThisTheme = _downloadsPopupOpen && DownloadsPopupRows.Children.Count > 0;
                 themes &= openedThisTheme;
+                var dark = theme == ElementTheme.Dark;
+                var wallpaperTone = UtilityDesktopAcrylicBackdrop.DownloadsGlassTone(dark, BuiltInStartPageColor("nordic-slate", dark));
+                var neutralTone = UtilityDesktopAcrylicBackdrop.DownloadsGlassTone(dark, null);
+                glassHeader &= wallpaperTone.B > wallpaperTone.R && wallpaperTone != neutralTone &&
+                    (dark ? ChromeLuminance(wallpaperTone) < .12 : ChromeLuminance(wallpaperTone) > .53);
                 glassHeader &= _isHighContrast
                     ? DownloadsSearchChrome.Background is SolidColorBrush && ClearDownloadsButton.Background is SolidColorBrush
                     : (OpticalGlassAllowed() ? DownloadsPopupSurface.Background is PopupGaussianBrush || DownloadsFlyout.SystemBackdrop is UtilityDesktopAcrylicBackdrop && DownloadsPopupSurface.Background is SolidColorBrush : DownloadsPopupSurface.Background is SolidColorBrush) &&

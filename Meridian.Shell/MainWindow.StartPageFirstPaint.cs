@@ -17,6 +17,21 @@ public sealed partial class MainWindow
         uri is { IsFile: true } && string.Equals(uri.LocalPath,
             Path.Combine(Store.RootDir, "startpage.html"), StringComparison.OrdinalIgnoreCase);
 
+    private static Color? BuiltInStartPageColor(string id, bool dark)
+    {
+        uint color = id switch
+        {
+            "tahoe-dunes" => dark ? 0x9c8498u : 0xe6d3ec,
+            "coastal-mist" => dark ? 0x8899a3u : 0xe0eff8,
+            "alpine-glow" => dark ? 0xa08a9eu : 0xf2d8ed,
+            "nordic-slate" => dark ? 0x28364du : 0x71819a,
+            "forest-canopy" => dark ? 0x155347u : 0x68a69a,
+            "aurora-arc" => dark ? 0x272555u : 0x756d9f,
+            _ => 0u
+        };
+        return color == 0 ? null : Color.FromArgb(255, (byte)(color >> 16), (byte)(color >> 8), (byte)color);
+    }
+
     private long BeginStartPageFirstPaint()
     {
         EndStartPageFirstPaint(_startPagePaintRevision);
@@ -24,26 +39,12 @@ public sealed partial class MainWindow
         var dark = CurrentTheme == ElementTheme.Dark;
         var enabled = Store.GetBoolSetting("startpage_bg_enabled", false);
         var id = Store.GetSetting("startpage_bg", "tahoe-dunes");
-        uint color = dark ? 0x1c1c1eu : 0xf5f5f7u;
-        if (enabled)
-        {
-            // These usable colors are based on local built-in palettes. Even a
-            // custom wallpaper has an opaque fallback while its thumbnail loads.
-            color = id switch
-            {
-                "tahoe-dunes" => dark ? 0x9c8498u : 0xe6d3ec,
-                "coastal-mist" => dark ? 0x8899a3u : 0xe0eff8,
-                "alpine-glow" => dark ? 0xa08a9eu : 0xf2d8ed,
-                "nordic-slate" => dark ? 0x28364du : 0x71819a,
-                "forest-canopy" => dark ? 0x155347u : 0x68a69a,
-                "aurora-arc" => dark ? 0x272555u : 0x756d9f,
-                _ => color
-            };
-        }
+        var palette = enabled ? BuiltInStartPageColor(id, dark) : null;
+        var baseColor = palette ?? (dark ? Color.FromArgb(255, 28, 28, 30) : Color.FromArgb(255, 245, 245, 247));
         var cover = new Border
         {
             IsHitTestVisible = false,
-            Background = new SolidColorBrush(Color.FromArgb(255, (byte)(color >> 16), (byte)(color >> 8), (byte)color))
+            Background = new SolidColorBrush(baseColor)
         };
         if (enabled && StartPageManager.GetCustomBackgrounds(Store).FirstOrDefault(item => item.Id == id) is { } custom &&
             File.Exists(custom.ThumbPath))

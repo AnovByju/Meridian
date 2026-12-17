@@ -20,19 +20,23 @@ internal sealed class UtilityDesktopAcrylicBackdrop(Action changed) : SystemBack
     private bool _dark;
     private bool _ownerInputActive;
     private bool _highContrast;
+    private bool _downloadsGlass;
+    private Color? _pageTint;
     private int _strength = 50;
 
     internal bool IsActive => _targetAdded && _controller?.State == SystemBackdropState.Active;
 
-    internal void Configure(ElementTheme theme, int strength, bool ownerInputActive, bool highContrast)
+    internal void Configure(ElementTheme theme, int strength, bool ownerInputActive, bool highContrast, bool downloadsGlass = false, Color? pageTint = null)
     {
         bool dark = theme == ElementTheme.Dark;
         int bounded = Math.Clamp(strength, 0, 100);
-        if (dark == _dark && bounded == _strength && ownerInputActive == _ownerInputActive && highContrast == _highContrast) return;
+        if (dark == _dark && bounded == _strength && ownerInputActive == _ownerInputActive && highContrast == _highContrast && downloadsGlass == _downloadsGlass && pageTint == _pageTint) return;
         _dark = dark;
         _strength = bounded;
         _ownerInputActive = ownerInputActive;
         _highContrast = highContrast;
+        _downloadsGlass = downloadsGlass;
+        _pageTint = pageTint;
         ApplyAppearance();
     }
 
@@ -86,14 +90,28 @@ internal sealed class UtilityDesktopAcrylicBackdrop(Action changed) : SystemBack
         }
         var amount = _strength / 100f;
         controller.TintColor = _dark ? Color.FromArgb(255, 32, 33, 36) : Color.FromArgb(255, 247, 248, 249);
+        if (_downloadsGlass)
+            controller.TintColor = DownloadsGlassTone(_dark, _pageTint);
         controller.FallbackColor = UtilityPopupNeutral(_dark);
-        controller.TintOpacity = .17f + .36f * amount;
-        controller.LuminosityOpacity = (_dark ? .58f : .66f) + .18f * amount;
+        controller.TintOpacity = _downloadsGlass ? .12f + .29f * amount : .17f + .36f * amount;
+        controller.LuminosityOpacity = _downloadsGlass
+            ? (_dark ? .53f : .63f) + .17f * amount
+            : (_dark ? .58f : .66f) + .18f * amount;
     }
 
     // Windows fixes the Desktop Acrylic blur radius. A restrained neutral overlay
     // leaves the backdrop visible without dropping the readable tint.
     internal static byte ForegroundTintAlpha(int strength) => (byte)(29 + Math.Clamp(strength, 0, 100) * 32 / 100);
+
+    internal static Color DownloadsGlassTone(bool dark, Color? pageTint)
+    {
+        var neutral = dark ? Color.FromArgb(255, 32, 34, 38) : UtilityPopupNeutral(false);
+        if (pageTint is not { } tint) return neutral;
+        // Keep the wallpaper hue, but limit how much it can move the text's background.
+        byte Blend(byte basis, byte channel) =>
+            (byte)Math.Round(basis + (channel - basis) * (dark ? .42 : .26));
+        return Color.FromArgb(255, Blend(neutral.R, tint.R), Blend(neutral.G, tint.G), Blend(neutral.B, tint.B));
+    }
 
     internal static Color UtilityPopupNeutral(bool dark) => dark
         ? Color.FromArgb(255, 51, 52, 55) : Color.FromArgb(255, 244, 244, 245);
@@ -146,7 +164,11 @@ public sealed partial class MainWindow
         if (!_utilityPopupBackdrops.TryGetValue(flyout, out var native) || !ReferenceEquals(native.Panel, panel))
             return;
         var effectsAllowed = !highContrast && OpticalGlassAllowed();
-        native.Material.Configure(theme, _utilityPopupAcrylicStrength, effectsAllowed && IsUtilityPopupOwnerActive(native.OwnerHwnd), highContrast);
+        var downloadsGlass = ReferenceEquals(flyout, DownloadsFlyout);
+        var dark = theme == ElementTheme.Dark;
+        var pageTint = downloadsGlass && effectsAllowed ? GetDownloadsBackdropTint(dark) : null;
+        native.Material.Configure(theme, _utilityPopupAcrylicStrength,
+            effectsAllowed && IsUtilityPopupOwnerActive(native.OwnerHwnd), highContrast, downloadsGlass, pageTint);
         if (!effectsAllowed)
         {
             ApplyPopupRustGlass(panel, theme, highContrast);
@@ -154,9 +176,15 @@ public sealed partial class MainWindow
         }
 
 
-        var tone = UtilityDesktopAcrylicBackdrop.UtilityPopupNeutral(theme == ElementTheme.Dark);
+        var tone = UtilityDesktopAcrylicBackdrop.UtilityPopupNeutral(dark);
         if (native.Material.IsActive)
-            tone.A = UtilityDesktopAcrylicBackdrop.ForegroundTintAlpha(_utilityPopupAcrylicStrength);
+        {
+            if (downloadsGlass)
+                tone = UtilityDesktopAcrylicBackdrop.DownloadsGlassTone(dark, pageTint);
+            tone.A = downloadsGlass
+                ? (byte)(17 + _utilityPopupAcrylicStrength * 31 / 100)
+                : UtilityDesktopAcrylicBackdrop.ForegroundTintAlpha(_utilityPopupAcrylicStrength);
+        }
         if (panel.Background is not SolidColorBrush previous || previous.Color != tone)
             panel.Background = new SolidColorBrush(tone);
     }
