@@ -3487,24 +3487,26 @@ public sealed partial class MainWindow : Window
 
     internal async Task<bool> VerifyHoverGlowsForTestAsync()
     {
-        static Border? FindSpot(DependencyObject root)
-        {
-            if (root is Border { Name: "Glow" } layer) return layer;
-            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
-                if (FindSpot(VisualTreeHelper.GetChild(root, i)) is { } child) return child;
-            return null;
-        }
         var wasVisible = IsSidebarVisible;
         if (!wasVisible) ToggleSidebar();
         try
         {
             NewTabButton.ApplyTemplate();
             SidebarStartPageButton.ApplyTemplate();
-            await Task.Delay(90);
-            return PointerSpot.VerifyForTest(AddressHoverGlow) &&
+            var toolbar = PointerSpot.VerifyForTest(AddressHoverGlow) &&
                 PointerSpot.VerifyForTest(ToolbarTabGroupGlow) &&
-                PointerSpot.VerifyForTest(NavPillGlow) &&
-                FindSpot(SidebarStartPageButton) is { } sidebar && PointerSpot.VerifyForTest(sidebar);
+                PointerSpot.VerifyForTest(NavPillGlow);
+            SidebarStartPageButton.Focus(FocusState.Keyboard);
+            for (var i = 0; i < 20; i++)
+            {
+                await Task.Delay(30);
+                if (SearchRowDescendants(SidebarStartPageButton).OfType<ContentPresenter>()
+                    .Any(face => face.Name == "ContextButtonFace" && face.Background is LinearGradientBrush gradient &&
+                        gradient.GradientStops.Select(stop => stop.Color)
+                            .SequenceEqual(ContextMenuAppearance.CreateHighlight().GradientStops.Select(stop => stop.Color))))
+                    return toolbar;
+            }
+            return false;
         }
         finally { if (!wasVisible) ToggleSidebar(); }
     }

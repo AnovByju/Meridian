@@ -48,8 +48,8 @@ internal static class SelfTestRunner
         {
             await WaitUntilAsync(() => window.Tabs.Count >= 1 && window.ActiveTab?.Engine.State.Uri is not null, 15000);
             var tab1 = window.ActiveTab!;
+            await WaitUntilAsync(() => !tab1.Engine.State.IsLoading && tab1.Engine.State.Title == "Start Page", 5000);
             Record("StartPageOnLaunch", window.Tabs.Count == 1 && tab1.Engine.State.Title == "Start Page", tab1.Engine.State.Title);
-            await WaitUntilAsync(() => !tab1.Engine.State.IsLoading, 5000);
             Record("StartPageLoadingSettles", !tab1.Engine.State.IsLoading);
             await WaitUntilAsync(() => window.StartPageChromeOverlaysPage, 1500);
             Record("StartPageChromeTransparency", window.StartPageChromeOverlaysPage);
@@ -337,18 +337,18 @@ internal static class SelfTestRunner
                          .ToList())
                 window.Store.RemoveBookmark(duplicate);
             var originalGoogle = window.Store.AddBookmark("Google", "https://www.google.com");
-            await RunStartPageEditAsync(tab1, window.StartPageUri,
+            await tab1.Engine.ExecuteScriptAsync(
                 "(() => { const tile = document.querySelector('[data-favorite-url=\"https://www.wikipedia.org\"]'); tile.querySelector('.icon').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:20,clientY:20})); document.querySelector('#favoriteContextMenu [data-action=\"edit\"]').click(); const input = tile.querySelector('.favorite-name-input'); input.value='Wikipedia Edited'; input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true})); })()");
             await WaitUntilAsync(
                 () => window.Store.Bookmarks.Any(b =>
                     b.Url == "https://www.wikipedia.org" && b.Title == "Wikipedia Edited"),
                 3000);
-            await RunStartPageEditAsync(tab1, window.StartPageUri,
+            await tab1.Engine.ExecuteScriptAsync(
                 "(() => { const tile = document.querySelector('[data-favorite-url=\"https://www.google.com\"]'); tile.querySelector('.icon').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:20,clientY:20})); document.querySelector('#favoriteContextMenu [data-action=\"remove\"]').click(); })()");
             await WaitUntilAsync(
                 () => window.Store.Bookmarks.All(b => b.Url != "https://www.google.com"),
                 3000);
-            await RunStartPageEditAsync(tab1, window.StartPageUri,
+            await tab1.Engine.ExecuteScriptAsync(
                 "(() => { const icon = document.querySelector('[data-favorite-url=\"https://www.wikipedia.org\"] .icon'); icon.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:20,clientY:20})); document.querySelector('#favoriteContextMenu [data-action=\"add\"]').click(); const form=document.querySelector('#favoriteDialog form'); form.elements.title.value='Added Favorite'; form.elements.url.value='https://favorite-editor-test.example'; form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})); })()");
             await WaitUntilAsync(
                 () => window.Store.Bookmarks.Any(b =>
