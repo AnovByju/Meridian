@@ -592,7 +592,7 @@ internal static class SelfTestRunner
             Record("OverviewNewTabTileFollowsCardsInFullContentArea", await window.VerifyOverviewNewTabTileAsync());
             Record("OverviewUsesDedicatedSearchAndHidesDownloadsOnlyWhileOpen", await window.VerifyOverviewReferenceForTestAsync());
             Record("OverviewBackgroundThumbnailAndPointerMotion", await window.VerifyOverviewPointerDismissAndBackgroundThumbnailAsync());
-            Record("OverviewSelectionUsesMeridianBlueGlass", window.VerifyOverviewBlueSelectionForTest());
+            Record("OverviewCardsHaveNoContainerHighlight", window.VerifyOverviewUsesPlainCardsForTest());
             Record("TabStripUsesSharedRoundedTrack", window.TabStripUsesSharedTrackForTest);
 
             window.ReorderTab(0, 1);

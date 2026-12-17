@@ -711,6 +711,24 @@
                                 <Setter Property="VerticalContentAlignment" Value="Stretch" />
                                 <Setter Property="Padding" Value="0" />
                                 <Setter Property="Margin" Value="0" />
+                                <Setter Property="Background" Value="Transparent" />
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="GridViewItem">
+                                            <ListViewItemPresenter Content="{TemplateBinding Content}"
+                                                ContentTemplate="{TemplateBinding ContentTemplate}"
+                                                ContentTemplateSelector="{TemplateBinding ContentTemplateSelector}"
+                                                ContentTransitions="{TemplateBinding ContentTransitions}"
+                                                HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                                                Padding="{TemplateBinding Padding}"
+                                                Background="Transparent" PointerOverBackground="Transparent"
+                                                PressedBackground="Transparent" SelectedBackground="Transparent"
+                                                SelectedPointerOverBackground="Transparent" SelectedPressedBackground="Transparent"
+                                                SelectedBorderThickness="0" SelectionCheckMarkVisualEnabled="False" />
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
                             </Style>
                         </GridView.ItemContainerStyle>
                         <GridView.Resources>
@@ -764,7 +782,6 @@
                                             <Image x:Name="OverviewPreviewImage" Source="{Binding PreviewImage}" Stretch="UniformToFill" />
                                         </Grid>
                                     </Border>
-                                    <Border Grid.RowSpan="2" CornerRadius="12" BorderThickness="1" x:Name="OverviewSelectionRim" BorderBrush="{ThemeResource MeridianSelectionRim}" Background="{ThemeResource MeridianSelectionWash}" Visibility="{Binding SelectedVisibility}" IsHitTestVisible="False" />
                                     <Border Grid.RowSpan="2" CornerRadius="14" BorderThickness="2"
                                             BorderBrush="{ThemeResource MeridianOverviewBatchBlue}"
                                             Visibility="{Binding OverviewBatchSelectionVisibility}" IsHitTestVisible="False">

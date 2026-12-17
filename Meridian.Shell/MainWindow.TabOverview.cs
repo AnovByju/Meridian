@@ -941,38 +941,45 @@ public sealed partial class MainWindow
             RootGrid.UpdateLayout();
             UpdateOverviewCardLayout();
             var tiles = TabOverviewGrid.Items.OfType<BrowserTab>().Count();
+            var noDefaultHighlight = OverviewUsesPlainCards();
             var plus = ReferenceEquals(TabOverviewGrid.Items.LastOrDefault(), OverviewTileTemplateSelector.NewTabMarker);
             var columns = TabOverviewGrid.ItemsPanelRoot is ItemsWrapGrid panel && panel.ItemWidth > 0
                 ? (int)Math.Floor(TabOverviewGrid.ActualWidth / panel.ItemWidth) : 0;
-            result = $"{(reference && plus && tiles >= 2 && columns >= 2 && pinchAttached && pinchIn && pinchOut ? "PASS" : "FAIL")}: " +
-                $"search={reference}; cards={tiles}; plus={plus}; columns={columns}; pinchAttached={pinchAttached}; pinchIn={pinchIn}; pinchOut={pinchOut}";
+            result = $"{(reference && plus && tiles >= 2 && columns >= 2 && noDefaultHighlight && pinchAttached && pinchIn && pinchOut ? "PASS" : "FAIL")}: " +
+                $"search={reference}; cards={tiles}; plus={plus}; columns={columns}; plainCards={noDefaultHighlight}; pinchAttached={pinchAttached}; pinchIn={pinchIn}; pinchOut={pinchOut}";
         }
         catch (Exception ex) { result = $"FAIL: {ex.GetType().Name}: {ex.Message}"; }
         finally { File.WriteAllText(Path.Combine(RequestedDataRoot ?? Store.RootDir, "overview-preview.txt"), result); }
     }
 
-    internal bool VerifyOverviewBlueSelectionForTest()
+    private bool OverviewUsesPlainCards()
     {
-        if (_isHighContrast) return true;
+        var presenters = TabOverviewGrid.Items.OfType<BrowserTab>()
+            .Select(tab => TabOverviewGrid.ContainerFromItem(tab) is DependencyObject item ? FindPresenter(item) : null)
+            .Where(presenter => presenter is not null).ToArray();
+        return presenters.Length > 0 && presenters.All(p => p is not null &&
+            Clear(p.Background) && Clear(p.PointerOverBackground) && Clear(p.PressedBackground) &&
+            Clear(p.SelectedBackground) && Clear(p.SelectedPointerOverBackground) && Clear(p.SelectedPressedBackground));
+
+        static bool Clear(Brush? brush) => brush is null or SolidColorBrush { Color.A: 0 };
+        static Microsoft.UI.Xaml.Controls.Primitives.ListViewItemPresenter? FindPresenter(DependencyObject parent)
+        {
+            if (parent is Microsoft.UI.Xaml.Controls.Primitives.ListViewItemPresenter presenter) return presenter;
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+                if (FindPresenter(VisualTreeHelper.GetChild(parent, i)) is { } child) return child;
+            return null;
+        }
+    }
+
+    internal bool VerifyOverviewUsesPlainCardsForTest()
+    {
         SetTabOverviewOpen(true, select: null, surfaceMotion: true);
         try
         {
             RootGrid.UpdateLayout();
-            var item = ActiveTab is { } active ? TabOverviewGrid.ContainerFromItem(active) : null;
-            if (item is null) return false;
-            return FindRim(item) is { BorderBrush: LinearGradientBrush rim, Background: LinearGradientBrush wash } &&
-                rim.GradientStops.Count == 3 && rim.GradientStops.All(s => s.Color.B > s.Color.R + 45) &&
-                wash.GradientStops.All(s => s.Color.A <= 26);
+            return OverviewUsesPlainCards();
         }
         finally { SetTabOverviewOpen(false, select: null, surfaceMotion: true); }
-
-        static Border? FindRim(DependencyObject parent)
-        {
-            if (parent is Border { Name: "OverviewSelectionRim" } rim) return rim;
-            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
-                if (FindRim(VisualTreeHelper.GetChild(parent, i)) is { } child) return child;
-            return null;
-        }
     }
 
     private async Task OpenNewTabFromOverviewAsync()
