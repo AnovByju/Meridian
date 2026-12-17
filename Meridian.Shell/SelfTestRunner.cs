@@ -1348,8 +1348,8 @@ internal static class SelfTestRunner
                 })));
             Record("ContextMenuGaussianBrushConnectsInBothThemes", await window.VerifySharedPopupGaussianForTestAsync());
             Record("AddressDropdownFrostAndOpaqueFallback", MainWindow.VerifyAddressFrostAlphaForTest());
-            Record("AddressDropdownExpandsSymmetricallyWithoutOverflowing", MainWindow.AddressMenuWidth(430, 1200) == 567 &&
-                MainWindow.AddressMenuWidth(760, 1200) == 1003 && MainWindow.AddressMenuWidth(420, 430) == 414 && MainWindow.AddressMenuWidth(300, 430, 160) == 304);
+            Record("AddressDropdownExpandsSymmetricallyWithoutOverflowing", MainWindow.AddressMenuWidth(430, 1200) == 503 &&
+                MainWindow.AddressMenuWidth(760, 1200) == 889 && MainWindow.AddressMenuWidth(420, 430) == 414 && MainWindow.AddressMenuWidth(300, 430, 160) == 304);
 
             Record("ToolbarRightClickOffersCustomization", window.ToolbarRightClickOffersCustomizationForTest);
             Record("RightToolbarHasNoDividersAfterCustomization", window.VerifyToolbarHasNoDividersForTest());

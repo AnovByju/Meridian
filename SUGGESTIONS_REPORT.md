@@ -45,3 +45,7 @@ The new test asserts visible in-bounds title and icon rectangles, exact text inc
 Removed the native item-wide hover, pressed, and selected fill for Search only. The selection pill is now the only highlight; moving the pointer over a heading clears pointer selection but does not clear a keyboard selection. Heading clicks are handled without opening a suggestion.
 
 **255 Windows checks passed**, including the heading-selection regression check and visible row text in light and dark.
+
+## Follow-up: width guides
+
+Reduced the dropdown from 1.32x to 1.17x the address field width to match the marked edges. The card remains centered and clamped inside narrow windows. Row heights, highlight, and blur are unchanged. All 255 Windows checks passed, including native resize and width geometry.

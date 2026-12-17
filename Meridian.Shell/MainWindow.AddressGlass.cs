@@ -202,7 +202,8 @@ public sealed partial class MainWindow
         const double inset = 8;
         var axis = Math.Clamp(center ?? windowWidth / 2, inset, Math.Max(inset, windowWidth - inset));
         var available = 2 * Math.Min(axis - inset, windowWidth - inset - axis);
-        return Math.Clamp(Math.Floor(addressWidth * 1.32), 1, Math.Max(1, available));
+        // Match the narrower marked guides, centered below the address editor.
+        return Math.Clamp(Math.Floor(addressWidth * 1.17), 1, Math.Max(1, available));
     }
 
     private (double X, double Y, double Width, double Height) GetAddressMenuBounds()
