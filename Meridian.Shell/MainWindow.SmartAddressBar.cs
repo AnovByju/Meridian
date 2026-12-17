@@ -9,14 +9,19 @@ namespace Meridian.Shell;
 
 public sealed partial class MainWindow
 {
-    private enum AddressKind { OpenTab, Favorite, History, RecentSearch, SiteShortcut, Calculator }
+    private enum AddressKind { OpenTab, Favorite, History, RecentSearch, SiteShortcut, Calculator, WebSearch }
 
     private sealed record AddressSuggestion(AddressKind Kind, string Title, string Detail, string Label, string Glyph,
         string Value, BrowserTab? Tab = null)
     {
         public string AccessibleLabel => string.IsNullOrWhiteSpace(Detail) ? $"{Label}: {Title}" : $"{Label}: {Title}, {Detail}";
         public string? SectionHeading { get; init; }
+        public string MatchQuery { get; init; } = "";
+        public string TitleBeforeMatch => AddressSuggestionText.Match(Title, MatchQuery).Before;
+        public string TitleMatch => AddressSuggestionText.Match(Title, MatchQuery).Match;
+        public string TitleAfterMatch => AddressSuggestionText.Match(Title, MatchQuery).After;
         public Microsoft.UI.Xaml.Media.Imaging.BitmapImage? LocalIcon { get; init; }
+        public Visibility RowDetailVisibility => Kind == AddressKind.RecentSearch || string.IsNullOrWhiteSpace(Detail) ? Visibility.Collapsed : Visibility.Visible;
         public Visibility HeadingVisibility => SectionHeading is null ? Visibility.Collapsed : Visibility.Visible;
         public Visibility GlyphVisibility => LocalIcon is null ? Visibility.Visible : Visibility.Collapsed;
         public Visibility IconVisibility => LocalIcon is null ? Visibility.Collapsed : Visibility.Visible;
@@ -72,12 +77,14 @@ public sealed partial class MainWindow
         for (var i = 0; i < results.Count; i++)
         {
             var row = results[i];
-            var firstInSection = i > 0 && previous != row.Kind;
+            var firstInSection = previous != row.Kind || (i == 1 && query.Length > 0 && results[0].Kind is AddressKind.OpenTab or AddressKind.Favorite or AddressKind.History);
             var uri = row.Kind == AddressKind.OpenTab ? row.Tab?.Engine.State.Uri : null;
             var localIcon = row.Kind is AddressKind.Favorite or AddressKind.History or AddressKind.SiteShortcut
                 ? GetCachedAddressIcon(row.Value)
                 : uri is { IsAbsoluteUri: true } ? GetCachedAddressIcon(uri.AbsoluteUri) : null;
-            results[i] = row with { SectionHeading = firstInSection ? GetAddressSectionHeading(row.Kind) : null, LocalIcon = localIcon };
+            var heading = i == 0 && query.Length > 0 && row.Kind is AddressKind.OpenTab or AddressKind.Favorite or AddressKind.History
+                ? "Top Hit" : firstInSection ? GetAddressSectionHeading(row.Kind) : null;
+            results[i] = row with { SectionHeading = heading, LocalIcon = localIcon, MatchQuery = query };
             previous = row.Kind;
         }
         return results;
@@ -86,7 +93,7 @@ public sealed partial class MainWindow
     private static string GetAddressSectionHeading(AddressKind kind) => kind switch
     {
         AddressKind.OpenTab => "Open Tabs",
-        AddressKind.Favorite => "Favorites",
+        AddressKind.Favorite => "Bookmarks",
         AddressKind.History => "History",
         AddressKind.RecentSearch => "Recent Searches",
         AddressKind.SiteShortcut => "Site Shortcuts",
@@ -123,8 +130,7 @@ public sealed partial class MainWindow
 
     private readonly ObservableCollection<AddressSuggestion> _liveAddressResults = [];
 
-    private void RefreshSmartAddressSuggestions(AutoSuggestBox source) =>
-        PublishAddressResults(source, GetAddressSuggestions(source.Text), openWhenResults: true);
+    private void RefreshSmartAddressSuggestions(AutoSuggestBox source) => BeginSearchSuggestions(source.Text);
 
     private void PublishAddressResults(AutoSuggestBox source, IReadOnlyList<AddressSuggestion> next, bool openWhenResults = false)
     {
@@ -171,7 +177,7 @@ public sealed partial class MainWindow
     {
         if (item.Kind != AddressKind.RecentSearch || !Store.RecentSearches.Remove(item.Value)) return false;
         if (AddressBar.IsSuggestionListOpen || _isAddressEditing)
-            PublishAddressResults(AddressBar, GetAddressSuggestions(AddressBar.Text));
+            BeginSearchSuggestions(AddressBar.Text);
         return true;
     }
 
@@ -202,7 +208,7 @@ public sealed partial class MainWindow
     }
     private async Task SubmitSmartAddressAsync(string input, AddressSuggestion? suggestion, Action<string>? copyForTest = null)
     {
-        AddressBar.IsSuggestionListOpen = false;
+        DismissSearchSuggestions(restoreText: false);
         try
         {
             if (suggestion is { Kind: AddressKind.OpenTab })

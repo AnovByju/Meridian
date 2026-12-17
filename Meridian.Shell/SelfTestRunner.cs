@@ -1311,10 +1311,41 @@ internal static class SelfTestRunner
             Record("AddressDropdownFollowsDarkAppearance", addressGlass.Dark);
             Record("AddressDropdownGlassStaysBelowAddressField", addressGlass.Position);
             Record("AddressDropdownStaysAnchoredWhileTyping", addressGlass.RowsStable);
+            var modernSearch = await window.VerifyModernSearchFlowAsync();
+            Record("SearchDropdownFirstLocalKeystroke", modernSearch.First);
+            Record("SearchDropdownArrowEnterEscape", modernSearch.Keyboard);
+            Record("SearchDropdownHidesWhenEmptied", modernSearch.Empty);
+            Record("SearchDropdownRejectsStaleRemoteCompletion", modernSearch.Stale);
+            Record("SearchDropdownRemoteFailureKeepsLocalResults", modernSearch.Offline);
+            var suggestionViewport = addressGlass.Viewport;
+            Record("SearchDropdownStaysAnchoredOnWindowResize", suggestionViewport.Resized, $"native DPI scale {suggestionViewport.Scale:P0}; {suggestionViewport.Detail}");
+            Record("SearchDropdownIsNativePopupAboveWebView", suggestionViewport.AboveWeb, suggestionViewport.Detail);
+            Record("SearchDropdownBoldPrefixAndMidWordMatches",
+                AddressSuggestionText.Match("Fgen Calicut", "fg") == ("", "Fg", "en Calicut") &&
+                AddressSuggestionText.Match("Calicut", "lic") == ("Ca", "lic", "ut") &&
+                AddressSuggestionText.Match("Bookmark", "xyz") == ("Bookmark", "", ""));
+            using (var suggestionsJson = new MemoryStream(Encoding.UTF8.GetBytes("""["ca",["calicut","Calicut","javascript:bad",12,"calendar"]]""")))
+                Record("SearchDropdownParsesGoogleFixture",
+                    AddressSuggestionProvider.ParseGoogleResponse(suggestionsJson, "ca").SequenceEqual(["calicut", "calendar"]));
+            Record("SearchDropdownDoesNotSendUrlsEmailsOrCustomSearch",
+                !AddressSuggestionProvider.AllowsWebQuery("https://example.com", "google") &&
+                !AddressSuggestionProvider.AllowsWebQuery("a@example.com", "google") &&
+                !AddressSuggestionProvider.AllowsWebQuery("calicut", "custom") &&
+                AddressSuggestionProvider.AllowsWebQuery("calicut", "google"));
+            Record("SearchDropdownAlignmentMathAt100150200Percent",
+                new[] { 1.0, 1.5, 2.0 }.All(scale => new[] { 430, 1024, 1600 }.All(windowWidth =>
+                {
+                    var axis = windowWidth * .43;
+                    var width = MainWindow.AddressMenuWidth(Math.Min(680, windowWidth * .72), windowWidth, axis);
+                    var left = Math.Round((axis - width / 2) * scale);
+                    var right = Math.Round((axis + width / 2) * scale);
+                    return left >= Math.Floor(8 * scale) && right <= Math.Ceiling((windowWidth - 8) * scale) &&
+                        Math.Abs((left + right) / 2 - axis * scale) <= .5;
+                })));
             Record("ContextMenuGaussianBrushConnectsInBothThemes", await window.VerifySharedPopupGaussianForTestAsync());
             Record("AddressDropdownFrostAndOpaqueFallback", MainWindow.VerifyAddressFrostAlphaForTest());
-            Record("AddressDropdownExpandsSymmetricallyWithoutOverflowing", MainWindow.AddressMenuWidth(430, 1200) == 462 &&
-                MainWindow.AddressMenuWidth(760, 1200) == 792 && MainWindow.AddressMenuWidth(420, 430) == 414 && MainWindow.AddressMenuWidth(300, 430, 160) == 304);
+            Record("AddressDropdownExpandsSymmetricallyWithoutOverflowing", MainWindow.AddressMenuWidth(430, 1200) == 567 &&
+                MainWindow.AddressMenuWidth(760, 1200) == 1003 && MainWindow.AddressMenuWidth(420, 430) == 414 && MainWindow.AddressMenuWidth(300, 430, 160) == 304);
 
             Record("ToolbarRightClickOffersCustomization", window.ToolbarRightClickOffersCustomizationForTest);
             Record("RightToolbarHasNoDividersAfterCustomization", window.VerifyToolbarHasNoDividersForTest());
@@ -1367,7 +1398,7 @@ internal static class SelfTestRunner
             Record("UnhandledSelfTestException", false, ex.Message);
         }
 
-        var outPath = Path.Combine(Path.GetDirectoryName(Diagnostics.LogFilePath)!, "selftest.txt");
+        var outPath = Path.Combine(Environment.GetCommandLineArgs().Contains("--data-dir", StringComparer.OrdinalIgnoreCase) ? MainWindow.AppDataRoot : Path.GetDirectoryName(Diagnostics.LogFilePath)!, "selftest.txt");
         Directory.CreateDirectory(Path.GetDirectoryName(outPath)!);
         File.WriteAllLines(outPath, lines);
         return results.All(r => r.Pass) ? 0 : 1;

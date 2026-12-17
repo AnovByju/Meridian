@@ -13,8 +13,9 @@ public sealed partial class MainWindow
     private readonly TranslateTransform _addressPopupOffset = new();
     private bool _addressPopupPlacementQueued;
     private bool _addressLayoutObserved;
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<ListView, object> _compactSearchLists = new();
 
-    // A web page can tint the top-bar controls but not the suggestion menu.
+    // The menu follows Appearance. Its backdrop can still carry softened page color.
     // Its light/dark choice follows Appearance (or Windows when set to System).
     private ElementTheme AddressMenuTheme => RootGrid.RequestedTheme switch
     {
@@ -61,8 +62,8 @@ public sealed partial class MainWindow
 
     private void ApplyAddressMenuMaterial(Border panel)
     {
-        panel.CornerRadius = AddressFieldBorder.CornerRadius;
-        panel.Padding = new Thickness(8, 8, 8, 8);
+        panel.CornerRadius = new CornerRadius(17);
+        panel.Padding = new Thickness(6, 4, 6, 5);
         panel.BorderThickness = new Thickness(1);
         var theme = AddressMenuTheme;
         panel.RequestedTheme = theme;
@@ -80,17 +81,76 @@ public sealed partial class MainWindow
         else
         {
             var transparent = OpticalGlassAllowed();
-            panel.Background = CreateAddressFirstPaint(dark, transparent, _glassTintStrength);
+            if (transparent && _addressPageFrostReady && AddressFrostDocumentIsCurrent())
+            {
+                panel.Background = CreateSearchGlassOverStartPage(dark, _glassTintStrength);
+            }
+            else if (transparent)
+            {
+                var fallback = AddressFrostTone(dark);
+                if (panel.Background is not PopupGaussianBrush brush || brush.FallbackColor != fallback ||
+                    brush.TintStrength != _glassTintStrength || !brush.UseStrongerBackdrop)
+                {
+                    panel.Background = new PopupGaussianBrush
+                    {
+                        FallbackColor = fallback, TintStrength = _glassTintStrength, UseStrongerBackdrop = true,
+                        UseAddressTint = true
+                    };
+                }
+            }
+            else
+            {
+                panel.Background = CreateAddressFirstPaint(dark, translucency: false);
+            }
             panel.BorderBrush = transparent ? SidebarGlass.CreateLensRim(dark, inset: false) :
                 new SolidColorBrush(dark ? Color.FromArgb(255, 105, 106, 109) : Color.FromArgb(255, 157, 158, 160));
         }
         if (panel.Child is ListView rows)
         {
+            if (!_compactSearchLists.TryGetValue(rows, out _))
+            {
+                _compactSearchLists.Add(rows, new object());
+                rows.ContainerContentChanging += (_, args) =>
+                {
+                    if (!args.InRecycleQueue && args.ItemContainer is ListViewItem item &&
+                        args.Item is AddressSuggestion suggestion) ApplyCompactSearchRow(item, suggestion);
+                };
+            }
+            SizeVisibleSearchRows(rows);
             rows.Background = null;
             rows.BorderBrush = null;
             rows.BorderThickness = new Thickness(0);
         }
     }
+
+    private static void ApplyCompactSearchRow(ListViewItem row, AddressSuggestion suggestion)
+    {
+        double scale = 1;
+        try { scale = Math.Max(1, new UISettings().TextScaleFactor); } catch { }
+        var height = Math.Ceiling((suggestion.SectionHeading is null ? 28 : 48) * scale);
+        if (row.Height == height && row.MinHeight == 0 && row.MaxHeight == height) return;
+        row.MinHeight = 0;
+        row.MaxHeight = height;
+        row.Height = height;
+        row.Padding = new Thickness(0);
+        row.Margin = new Thickness(0);
+        row.VerticalContentAlignment = VerticalAlignment.Stretch;
+    }
+
+    private void SizeVisibleSearchRows(ListView rows)
+    {
+        for (var index = 0; index < _liveAddressResults.Count; index++)
+            if (rows.ContainerFromIndex(index) is ListViewItem row)
+                ApplyCompactSearchRow(row, _liveAddressResults[index]);
+    }
+
+    private static Color AddressFrostTone(bool dark) =>
+        dark ? Color.FromArgb(255, 24, 31, 44) : Color.FromArgb(255, 247, 249, 252);
+
+    private bool HasExpectedAddressPaint(Border panel) => OpticalGlassAllowed() && !_isHighContrast
+        ? panel.Background is PopupGaussianBrush { UseStrongerBackdrop: true, UseAddressTint: true } ||
+          _addressPageFrostReady && AddressFrostDocumentIsCurrent() && panel.Background is LinearGradientBrush
+        : panel.Background is LinearGradientBrush or SolidColorBrush;
 
     private void PrepareNativeAddressPaint()
     {
@@ -114,7 +174,7 @@ public sealed partial class MainWindow
     {
         var translucent = CreateAddressFirstPaint(dark, translucency: true).GradientStops;
         var fallback = CreateAddressFirstPaint(dark, translucency: false).GradientStops;
-        return translucent.Count == 3 && translucent.All(stop => stop.Color.A is >= 215 and < 235 && Math.Abs(stop.Color.R - stop.Color.B) <= 3) &&
+        return translucent.Count == 3 && translucent.All(stop => stop.Color.A is >= 215 and < 235 ) &&
             translucent[1].Color.A < translucent[0].Color.A &&
             fallback.All(stop => stop.Color.A == 255);
     });
@@ -127,20 +187,20 @@ public sealed partial class MainWindow
         // Keep enough tint for stable text contrast even over bright or dark
         // pages, with a lighter edge and a softer translucent center.
         brush.GradientStops.Add(new GradientStop { Offset = 0, Color = dark
-            ? Color.FromArgb(Alpha(229), 62, 63, 65) : Color.FromArgb(Alpha(229), 253, 254, 254) });
+            ? Color.FromArgb(Alpha(229), 53, 60, 73) : Color.FromArgb(Alpha(229), 253, 254, 254) });
         brush.GradientStops.Add(new GradientStop { Offset = .43, Color = dark
-            ? Color.FromArgb(Alpha(218), 46, 47, 49) : Color.FromArgb(Alpha(218), 246, 246, 247) });
+            ? Color.FromArgb(Alpha(218), 37, 44, 56) : Color.FromArgb(Alpha(218), 246, 246, 247) });
         brush.GradientStops.Add(new GradientStop { Offset = 1, Color = dark
-            ? Color.FromArgb(Alpha(224), 38, 39, 41) : Color.FromArgb(Alpha(224), 232, 233, 234) });
+            ? Color.FromArgb(Alpha(224), 26, 33, 45) : Color.FromArgb(Alpha(224), 232, 233, 234) });
         return brush;
     }
 
     internal static double AddressMenuWidth(double addressWidth, double windowWidth, double? center = null)
     {
-        const double inset = 8, expansion = 32;
+        const double inset = 8;
         var axis = Math.Clamp(center ?? windowWidth / 2, inset, Math.Max(inset, windowWidth - inset));
         var available = 2 * Math.Min(axis - inset, windowWidth - inset - axis);
-        return Math.Clamp(addressWidth + expansion, 1, Math.Max(1, available));
+        return Math.Clamp(Math.Floor(addressWidth * 1.32), 1, Math.Max(1, available));
     }
 
     private (double X, double Y, double Width, double Height) GetAddressMenuBounds()
@@ -149,8 +209,8 @@ public sealed partial class MainWindow
             .TransformBounds(new Rect(0, 0, AddressFieldBorder.ActualWidth, AddressFieldBorder.ActualHeight));
         var center = Math.Clamp(field.X + field.Width / 2, 8, Math.Max(8, RootGrid.ActualWidth - 8));
         var width = AddressMenuWidth(field.Width, RootGrid.ActualWidth, center);
-        var y = field.Bottom + 4;
-        return (center - width / 2, y, width, Math.Max(42, Math.Min(398, RootGrid.ActualHeight - y - 8)));
+        var y = field.Bottom + 6;
+        return (center - width / 2, y, width, Math.Max(42, Math.Min(330, RootGrid.ActualHeight - y - 8)));
     }
 
     private void PrepareAddressMenuGeometry(Border panel)
@@ -240,6 +300,8 @@ public sealed partial class MainWindow
             if (Math.Abs(dy) > .5) _addressPopupOffset.Y += dy;
             if (AddressMenuIsAligned)
             {
+                if (panel.Child is ListView rows) SizeVisibleSearchRows(rows);
+                QueueStartPageSearchFrost(panel);
                 if (panel.Opacity < 1) panel.Opacity = 1;
                 RevealAddressResults(panel);
             }
@@ -248,14 +310,52 @@ public sealed partial class MainWindow
         catch (InvalidOperationException) { /* Wait for the next layout. */ }
     }
 
-    internal async Task<(bool Light, bool Dark, bool Position, bool RowsStable)> VerifyAddressGlassForTestAsync()
+    private async Task<(bool Resized, bool AboveWeb, double Scale, string Detail)> VerifyCurrentAddressViewportAsync(Border frame)
+    {
+        var original = AppWindow.Size;
+        var before = RootGrid.ActualWidth;
+        var scale = RootGrid.XamlRoot?.RasterizationScale ?? 1;
+        var above = RootGrid.XamlRoot is { } root && _opticalPopup is { IsOpen: true } popup &&
+            VisualTreeHelper.GetOpenPopupsForXamlRoot(root).Contains(popup) &&
+            ReferenceEquals(frame, popup.Child) && frame.Opacity > 0 &&
+            VisualTreeHelper.GetParent(frame) != WebViewHost;
+        var presenter = AppWindow.Presenter as Microsoft.UI.Windowing.OverlappedPresenter;
+        var maximized = presenter?.State == Microsoft.UI.Windowing.OverlappedPresenterState.Maximized;
+        try
+        {
+            if (maximized) presenter!.Restore();
+            var targetWidth = Math.Max(700, original.Width - 160);
+            if (targetWidth == original.Width) targetWidth += 120;
+            AppWindow.Resize(new Windows.Graphics.SizeInt32(targetWidth, original.Height));
+            for (var i = 0; i < 30 && (Math.Abs(RootGrid.ActualWidth - before) < 30 || !AddressMenuIsAligned); i++)
+            {
+                // Keep a temporary focus loss from the automated native-drag analogue
+                // distinct from stale geometry. Reopen on the same rows if needed.
+                if (!AddressBar.IsSuggestionListOpen && _liveAddressResults.Count > 0)
+                    AddressBar.IsSuggestionListOpen = true;
+                ObserveOpticalPopup();
+                await Task.Delay(50);
+            }
+            var resized = Math.Abs(RootGrid.ActualWidth - before) >= 30 && AddressMenuIsAligned;
+            return (resized, above, scale, $"initial={before:F0} resized={RootGrid.ActualWidth:F0} aligned={AddressMenuIsAligned}");
+        }
+        finally
+        {
+            AppWindow.Resize(original);
+            if (maximized) presenter!.Maximize();
+            await Task.Delay(120);
+        }
+    }
+
+    internal async Task<(bool Light, bool Dark, bool Position, bool RowsStable, (bool Resized, bool AboveWeb, double Scale, string Detail) Viewport)> VerifyAddressGlassForTestAsync()
     {
         var original = RootGrid.RequestedTheme;
+        var viewport = (Resized: false, AboveWeb: false, Scale: 1.0, Detail: "native layout never settled");
         try
         {
             var light = await Check(ElementTheme.Light);
             var dark = await Check(ElementTheme.Dark);
-            return (light.Material, dark.Material, light.Position && dark.Position, light.RowsStable && dark.RowsStable);
+            return (light.Material, dark.Material, light.Position && dark.Position, light.RowsStable && dark.RowsStable, viewport);
         }
         finally { RootGrid.RequestedTheme = original; }
 
@@ -270,9 +370,9 @@ public sealed partial class MainWindow
                 {
                     ObserveOpticalPopup();
                     if (_opticalPopup is { IsOpen: true, SystemBackdrop: null, Child: Border panel } &&
-                        panel.RequestedTheme == theme && panel.CornerRadius.Equals(new CornerRadius(19)) &&
+                        panel.RequestedTheme == theme && panel.CornerRadius.Equals(new CornerRadius(17)) &&
                         panel.Child is ListView { Background: null, BorderBrush: null } &&
-                        panel.Background is LinearGradientBrush &&
+                        HasExpectedAddressPaint(panel) &&
                         (OpticalGlassAllowed() && !_isHighContrast ? panel.BorderBrush is LinearGradientBrush : panel.BorderBrush is SolidColorBrush) && AddressMenuIsAligned)
                     {
                         var origin = panel.TransformToVisual(RootGrid).TransformPoint(new Point());
@@ -294,7 +394,7 @@ public sealed partial class MainWindow
                             }
                             if (!AddressMenuIsAligned || _opticalPopup is not { SystemBackdrop: null, Child: Border stillOpen } ||
                                 stillOpen.Child is not ListView { Background: null, BorderBrush: null } ||
-                                stillOpen.Background is not LinearGradientBrush ||
+                                !HasExpectedAddressPaint(stillOpen) ||
                                 !ReferenceEquals(panel, stillOpen) || !ReferenceEquals(AddressBar.ItemsSource, _liveAddressResults))
                             {
                                 Diagnostics.Log("INFO", $"Address row fixture: theme={theme}, sample={sample}, native open={_opticalPopup?.IsOpen}, aligned={AddressMenuIsAligned}.");
@@ -304,13 +404,14 @@ public sealed partial class MainWindow
                             if (Math.Abs(at.X - origin.X) > 3 || Math.Abs(at.Y - origin.Y) > 3)
                                 return (true, true, false);
                         }
+                        if (theme == ElementTheme.Dark) viewport = await VerifyCurrentAddressViewportAsync(panel);
                         return (true, true, true);
                     }
                     await Task.Delay(75);
                 }
                 var border = _opticalPopup?.Child as Border;
                 Diagnostics.Log("INFO", $"Address glass check: requested={theme}; actual={border?.RequestedTheme}; width={border?.ActualWidth:F0}; aligned={AddressMenuIsAligned}");
-                return (_opticalPopup?.SystemBackdrop is null && border is not null && border.RequestedTheme == theme && border.CornerRadius.Equals(new CornerRadius(19)), AddressMenuIsAligned, false);
+                return (_opticalPopup?.SystemBackdrop is null && border is not null && border.RequestedTheme == theme && border.CornerRadius.Equals(new CornerRadius(17)), AddressMenuIsAligned, false);
             }
             finally
             {

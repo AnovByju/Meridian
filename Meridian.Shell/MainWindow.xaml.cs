@@ -2418,6 +2418,7 @@ public sealed partial class MainWindow : Window
     private void OnRootGridPreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
         HideToolbarTooltip();
+        if (TryHandleSearchSuggestionKey(e.Key)) { e.Handled = true; return; }
         if (e.Key == VirtualKey.Escape && (CloseReaderView(focusSource: true) || DismissTabOverviewFromEscape()))
         {
             e.Handled = true;
@@ -2676,7 +2677,8 @@ public sealed partial class MainWindow : Window
         var leading = zoomVisible && AddressBrowsingContent.ActualWidth > 0
             ? Math.Min(trailing, Math.Max(35, AddressBrowsingContent.ActualWidth - trailing - 56))
             : trailing;
-        AddressBar.Margin = new Thickness(0, 0, trailing, 0);
+        AddressBar.Margin = new Thickness(_isAddressEditing ? 25 : 0, 0, trailing, 0);
+        AddressEditGlyph.Visibility = _isAddressEditing ? Visibility.Visible : Visibility.Collapsed;
         AddressBar.Opacity = _isAddressEditing ? 1 : 0;
         AddressReadout.Visibility = _isAddressEditing ? Visibility.Collapsed : Visibility.Visible;
         AddressReadout.Margin = new Thickness(leading, 0, trailing, 0);
@@ -2786,22 +2788,26 @@ public sealed partial class MainWindow : Window
             AddressBar.IsSuggestionListOpen = false;
             return;
         }
-        PublishAddressResults(AddressBar, GetAddressSuggestions(""));
-        RootGrid.DispatcherQueue.TryEnqueue(ObserveOpticalPopup);
+        _typedSearchText = AddressBar.Text;
         if (AddressBar.FocusState is FocusState.Keyboard or FocusState.Pointer)
-            AddressBar.IsSuggestionListOpen = true;
+            BeginSearchSuggestions(AddressBar.Text);
+        else
+            UpdateAddressInlinePreview(null);
+        RootGrid.DispatcherQueue.TryEnqueue(ObserveOpticalPopup);
     }
 
     private void ApplyAddressFocusRing()
     {
         AddressFieldBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(255, 74, 144, 255));
         AddressFieldBorder.BorderThickness = new Thickness(2);
+        if (!_isHighContrast) AddressFocusBackground.Background = CreateAddressEditorGlass(AddressMenuTheme == ElementTheme.Dark);
     }
 
     private void OnAddressBarLostFocus(object sender, RoutedEventArgs e)
     {
         _suppressInitialAddressSuggestions = false;
         _isAddressEditing = false;
+        DismissSearchSuggestions(restoreText: false);
         AddressFocusBackground.Visibility = Visibility.Collapsed;
         GlassSurface.UpdateLiquidGlass(AddressFieldBorder, useSoftRim: false);
         UpdateAddressTextAlignment();
@@ -2857,7 +2863,7 @@ public sealed partial class MainWindow : Window
     }
 
     private void OnAddressBarQuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args) =>
-        _ = SubmitSmartAddressAsync(args.QueryText, args.ChosenSuggestion as AddressSuggestion);
+        _ = SubmitSmartAddressAsync(args.QueryText, args.ChosenSuggestion as AddressSuggestion ?? SelectedSearchSuggestion);
 
     internal async Task<int> FindInPageAsync(string query)
     {

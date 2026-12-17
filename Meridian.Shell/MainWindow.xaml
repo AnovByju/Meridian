@@ -88,6 +88,9 @@
                             IsHitTestVisible="False" />
                     <Border x:Name="AddressFocusBackground" Margin="2" CornerRadius="17" Background="#104A90FF" Visibility="Collapsed" IsHitTestVisible="False" />
                     <Grid x:Name="AddressBrowsingContent">
+                    <FontIcon x:Name="AddressEditGlyph" Glyph="&#xE721;" FontSize="14" Opacity="0.8"
+                              HorizontalAlignment="Left" VerticalAlignment="Center" Margin="12,0,0,0"
+                              Visibility="Collapsed" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
                     <Border
                         x:Name="AddressLoadProgress"
                         Visibility="Collapsed"
@@ -112,7 +115,7 @@
                         PlaceholderText="Search or enter website name"
                         AutomationProperties.Name="Address and search"
                         UpdateTextOnSelect="False"
-                        MaxSuggestionListHeight="366"
+                        MaxSuggestionListHeight="372"
                         TextChanged="OnAddressBarTextChanged"
                         QuerySubmitted="OnAddressBarQuerySubmitted"
                         GotFocus="OnAddressBarGotFocus"
@@ -132,8 +135,11 @@
                                         <GradientStop Offset="1" Color="#F6262729" />
                                     </LinearGradientBrush>
                                     <SolidColorBrush x:Key="AutoSuggestBoxSuggestionsListBorderBrush" Color="#9DE5E8EE" />
-                                    <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="#1659B7" />
-                                    <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="#1A65C9" />
+                                    <LinearGradientBrush x:Key="ListViewItemBackgroundSelected" StartPoint="0,0" EndPoint="1,0">
+                                        <GradientStop Offset="0" Color="#3379BC" />
+                                        <GradientStop Offset="1" Color="#246BBE" />
+                                    </LinearGradientBrush>
+                                    <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="#245FAF" />
                                     <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="#124A99" />
                                     <SolidColorBrush x:Key="ListViewItemForegroundSelected" Color="White" />
                                     <SolidColorBrush x:Key="ListViewItemForegroundSelectedPointerOver" Color="White" />
@@ -168,49 +174,60 @@
                         </AutoSuggestBox.Resources>
                         <AutoSuggestBox.ItemContainerStyle>
                             <Style TargetType="ListViewItem">
-                                <Setter Property="CornerRadius" Value="11" />
-                                <Setter Property="Margin" Value="0,1" />
+                                <Setter Property="CornerRadius" Value="15" />
+                                <Setter Property="Margin" Value="0,0.5" />
                                 <Setter Property="Padding" Value="0" />
                                 <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                             </Style>
                         </AutoSuggestBox.ItemContainerStyle>
                         <AutoSuggestBox.ItemTemplate>
                             <DataTemplate>
-                                <Grid Padding="8,2,8,3" MaxWidth="603" AutomationProperties.Name="{Binding AccessibleLabel}">
+                                <Grid Padding="10,0" AutomationProperties.Name="{Binding AccessibleLabel}">
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
                                     </Grid.RowDefinitions>
-                                    <TextBlock Margin="2,6,0,3" Text="{Binding SectionHeading}"
+                                    <TextBlock Margin="2,7,0,4" Text="{Binding SectionHeading}"
                                                Visibility="{Binding HeadingVisibility}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                AutomationProperties.AccessibilityView="Raw" />
-                                    <Grid x:Name="AddressSuggestionRow" Grid.Row="1" MinHeight="34" ColumnSpacing="9" Background="Transparent" ContextRequested="OnAddressSuggestionContextRequested">
+                                    <Grid x:Name="AddressSuggestionRow" Grid.Row="1" MinHeight="29" ColumnSpacing="10" Background="Transparent" PointerEntered="OnSearchSuggestionPointerEntered" ContextRequested="OnAddressSuggestionContextRequested">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
                                         <Border Grid.ColumnSpan="2" CornerRadius="9" Opacity="0" IsHitTestVisible="False"
                                                 local:SpotlightHook.Enabled="True" />
-                                        <Border Width="28" Height="28" CornerRadius="8" VerticalAlignment="Center"
-                                                Background="{ThemeResource ControlFillColorSecondaryBrush}"
+                                        <Border Width="18" Height="18" VerticalAlignment="Center"
                                                 AutomationProperties.AccessibilityView="Raw">
                                             <Grid>
                                                 <FontIcon Glyph="{Binding Glyph}" FontSize="14" Visibility="{Binding GlyphVisibility}" />
-                                                <Image Source="{Binding LocalIcon}" Width="20" Height="20"
+                                                <Image Source="{Binding LocalIcon}" Width="16" Height="16"
                                                        Stretch="Uniform" Visibility="{Binding IconVisibility}" />
                                             </Grid>
                                         </Border>
-                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-                                            <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold"
+                                        <Grid Grid.Column="1" ColumnSpacing="9" VerticalAlignment="Center">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock FontSize="14" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                                       AutomationProperties.AccessibilityView="Raw">
+                                                <Run Text="{Binding TitleBeforeMatch, Mode=OneWay}" />
+                                                <Run Text="{Binding TitleMatch, Mode=OneWay}" FontWeight="Bold" />
+                                                <Run Text="{Binding TitleAfterMatch, Mode=OneWay}" />
+                                            </TextBlock>
+                                            <TextBlock Grid.Column="1" Text="{Binding Detail}" FontSize="11" Opacity="0.88" MaxWidth="124"
+                                                       VerticalAlignment="Center" Visibility="{Binding RowDetailVisibility}"
                                                        TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Text="{Binding Detail}" FontSize="12"
-                                                       TextTrimming="CharacterEllipsis" />
-                                        </StackPanel>
+                                        </Grid>
                                     </Grid>
                                 </Grid>
                             </DataTemplate>
                         </AutoSuggestBox.ItemTemplate>
                     </AutoSuggestBox>
+                    <TextBlock x:Name="AddressInlineSuggestion" Margin="35,0,44,0" FontSize="14" VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" IsHitTestVisible="False" Visibility="Collapsed"
+                               AutomationProperties.AccessibilityView="Raw" />
                     <TextBlock x:Name="AddressReadout" VerticalAlignment="Center" TextAlignment="Center"
                                FontSize="14" TextTrimming="CharacterEllipsis" IsHitTestVisible="False"
                                AutomationProperties.AccessibilityView="Raw" />

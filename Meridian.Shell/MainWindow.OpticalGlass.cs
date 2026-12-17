@@ -64,6 +64,8 @@ public sealed partial class MainWindow
                 return;
             }
             ++revision;
+            ClearStartPageSearchFrost();
+            SelectSearchRow(-1, scroll: false);
             // Retain the previous placement correction throughout the next
             // native opening; the measured position will absorb layout changes.
             if (popup.Child is Border panel)
@@ -94,7 +96,7 @@ public sealed partial class MainWindow
                 for (var i = 0; i < 40; i++)
                 {
                     ObserveOpticalPopup();
-                    if (_opticalPopup is { SystemBackdrop: null, Child: Border { Background: LinearGradientBrush } } && AddressMenuIsAligned) return (sidebar, true, false);
+                    if (_opticalPopup is { SystemBackdrop: null, Child: Border menu } && HasExpectedAddressPaint(menu) && AddressMenuIsAligned) return (sidebar, true, false);
                     await Task.Delay(60);
                 }
                 return (sidebar, false, false);

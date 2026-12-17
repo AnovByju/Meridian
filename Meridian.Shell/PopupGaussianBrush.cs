@@ -11,6 +11,7 @@ public sealed class PopupGaussianBrush : XamlCompositionBrushBase
     internal const float Radius = 24f;
     private CompositionBackdropBrush? _source;
     internal bool UseStrongerBackdrop { get; init; }
+    internal bool UseAddressTint { get; init; }
     internal int TintStrength { get; init; } = 50;
 
     // Keep both ends of the possible backdrop readable, even over a solid
@@ -30,6 +31,7 @@ public sealed class PopupGaussianBrush : XamlCompositionBrushBase
         {
             if (FallbackColor.R >= 128)
                 return UseStrongerBackdrop ? Windows.UI.Color.FromArgb(255, 255, 255, 255) : FallbackColor;
+            if (UseAddressTint) return Windows.UI.Color.FromArgb(255, 10, 18, 32);
             if (UseStrongerBackdrop) return Windows.UI.Color.FromArgb(255, 11, 12, 14);
 
             // A clearer dark menu can sit over a white page. Darken only the
