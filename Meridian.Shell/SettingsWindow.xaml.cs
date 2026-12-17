@@ -475,7 +475,7 @@ public sealed partial class SettingsWindow : Window
         string wv2Ver;
         try { wv2Ver = CoreWebView2Environment.GetAvailableBrowserVersionString(); }
         catch { wv2Ver = "Unavailable"; }
-        AddSettingsControl(new TextBlock { Text = "Meridian Browser — Version 1.0.0" });
+        AddSettingsControl(new TextBlock { Text = $"Meridian Browser - Version {typeof(SettingsWindow).Assembly.GetName().Version?.ToString(3) ?? "1.0.1"}" });
         AddSettingsControl(new TextBlock { Text = "Made by Anov Byju with help from GPTs.", Opacity = 0.8 });
         AddSettingsControl(new HyperlinkButton
         {

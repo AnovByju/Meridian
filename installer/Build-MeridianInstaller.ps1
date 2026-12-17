@@ -63,7 +63,7 @@ $icon=Escape (Join-Path $app 'Assets\Logo\Meridian.ico')
 $wxs=@"
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <Package Name="Meridian" Manufacturer="Anov Byju" Version="$Version" Scope="perUser" UpgradeCode="758EC501-657C-4C76-9F9B-58537ABA1640">
-    <MajorUpgrade DowngradeErrorMessage="A newer Meridian installer has already been used on this PC." />
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer Meridian installer has already been used on this PC." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="medium" />
     <Icon Id="MeridianIcon" SourceFile="$icon" />
     <Property Id="ARPPRODUCTICON" Value="MeridianIcon" />

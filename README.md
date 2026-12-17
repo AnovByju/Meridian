@@ -8,7 +8,7 @@ Meridian brings Safari’s compact toolbar, traffic-light controls, frosted menu
 
 ## Install on Windows
 
-1. On the release page, open **Assets** and download `Meridian-Setup-1.0.1-x64.msi`.
+1. On the release page, open **Assets** and download `Meridian-Setup-1.0.1-x64-refresh.msi`.
 2. Double-click the MSI, then open **Meridian** from the Windows Start menu. There is no ZIP to unpack and no folder of loose files to keep track of.
 3. To remove Meridian, use **Settings → Apps → Installed apps → Meridian → Uninstall**. The installer does not include or remove your downloads or browser profile.
 
