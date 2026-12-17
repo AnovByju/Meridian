@@ -18,6 +18,8 @@ public sealed partial class MainWindow
     private CancellationTokenSource? _searchRequest;
     private Func<string, CancellationToken, Task<IReadOnlyList<string>>>? _suggestionFixture;
     private bool _updatingSearchSelection;
+    private bool _searchSelectionFromPointer;
+    private bool _addressHeadingPressed;
     private long _lastWebSuggestionVersion;
 
     private AddressSuggestion? SelectedSearchSuggestion =>
@@ -31,6 +33,7 @@ public sealed partial class MainWindow
         CancelSearchFetch();
         var number = _searchRequestNumber;
         _typedSearchText = raw;
+        _addressHeadingPressed = false;
         SelectSearchRow(-1, scroll: false);
         var query = raw.Trim();
         if (query.Length == 0)
@@ -76,7 +79,7 @@ public sealed partial class MainWindow
             var selected = SelectedSearchSuggestion;
             var selectedIndex = selected is null ? -1 : results.IndexOf(selected);
             PublishAddressResults(AddressBar, results, openWhenResults: true);
-            if (selectedIndex >= 0) SelectSearchRow(selectedIndex, scroll: false);
+            if (selectedIndex >= 0) SelectSearchRow(selectedIndex, scroll: false, fromPointer: _searchSelectionFromPointer);
             _lastWebSuggestionVersion = number;
         }
         catch (OperationCanceledException) { }
@@ -105,13 +108,14 @@ public sealed partial class MainWindow
         if (restoreText) FindAddressEditor(AddressBar)?.Select(AddressBar.Text.Length, 0);
     }
 
-private void SelectSearchRow(int index, bool scroll)
+private void SelectSearchRow(int index, bool scroll, bool fromPointer = false)
     {
         if (_updatingSearchSelection) return;
         _updatingSearchSelection = true;
         try
         {
             _searchSelection = index >= 0 && index < _liveAddressResults.Count ? index : -1;
+            _searchSelectionFromPointer = _searchSelection >= 0 && fromPointer;
             if (SearchSuggestionList is { } list)
             {
                 if (list.SelectedIndex != _searchSelection) list.SelectedIndex = _searchSelection;
@@ -160,6 +164,7 @@ private void SelectSearchRow(int index, bool scroll)
         if (!_isAddressEditing || (requireFocus && !(AddressBar.FocusState != FocusState.Unfocused ||
             FindAddressEditor(AddressBar)?.FocusState is FocusState.Keyboard or FocusState.Pointer or FocusState.Programmatic)))
             return false;
+        _addressHeadingPressed = false;
         if (key == VirtualKey.Escape && (AddressBar.IsSuggestionListOpen || _searchRequest is not null))
         {
             DismissSearchSuggestions(restoreText: true);
@@ -186,9 +191,29 @@ private void SelectSearchRow(int index, bool scroll)
         if (sender is FrameworkElement { DataContext: AddressSuggestion row } && AddressBar.IsSuggestionListOpen)
         {
             int index = _liveAddressResults.IndexOf(row);
-            if (index >= 0) SelectSearchRow(index, scroll: false);
+            _addressHeadingPressed = false;
+            if (index >= 0) SelectSearchRow(index, scroll: false, fromPointer: true);
         }
     }
+
+    private void ClearAddressHeadingHover()
+    {
+        // A section heading is just a label. Do not discard an arrow-key selection
+        // when a user rests the pointer over it.
+        if (_searchSelectionFromPointer) SelectSearchRow(-1, scroll: false);
+    }
+
+    private void OnAddressSectionTitleEntered(object sender, PointerRoutedEventArgs e) => ClearAddressHeadingHover();
+
+    private void OnAddressSectionTitlePressed(object sender, PointerRoutedEventArgs e)
+    {
+        ClearAddressHeadingHover();
+        _addressHeadingPressed = true;
+        e.Handled = true;
+    }
+
+    private void OnAddressSectionTitleReleased(object sender, PointerRoutedEventArgs e) => e.Handled = true;
+    private void OnAddressSectionTitleTapped(object sender, TappedRoutedEventArgs e) => e.Handled = true;
 
     internal async Task<(bool First, bool Keyboard, bool Empty, bool Stale, bool Offline)> VerifyModernSearchFlowAsync()
     {

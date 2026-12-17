@@ -61,13 +61,14 @@ public sealed partial class MainWindow
             };
     }
 
-    internal async Task<(bool Dark, bool Light, string Detail)> VerifySearchRowPaintAsync()
+    internal async Task<(bool Dark, bool Light, bool Heading, string Detail)> VerifySearchRowPaintAsync()
     {
         const string query = "db-";
         string[] phrases = ["db-9 connector", "audio db-level", "db-25 cable", "database db-browser"];
         var original = RootGrid.RequestedTheme;
         var checks = new List<string>();
         List<bool> themes = [];
+        bool headingIsNeutral = true;
         try
         {
             foreach (var theme in new[] { ElementTheme.Dark, ElementTheme.Light })
@@ -85,7 +86,12 @@ public sealed partial class MainWindow
                     ObserveOpticalPopup();
                     await Task.Delay(45);
                 }
+                SelectSearchRow(0, scroll: false, fromPointer: true);
+                ClearAddressHeadingHover();
+                bool clearedPointer = _searchSelection == -1;
                 SelectSearchRow(1, scroll: false);
+                ClearAddressHeadingHover();
+                headingIsNeutral &= clearedPointer && _searchSelection == 1;
                 await Task.Delay(80);
                 var list = SearchSuggestionList;
                 int rendered = 0;
@@ -94,6 +100,14 @@ public sealed partial class MainWindow
                     if (list?.ContainerFromIndex(index) is not ListViewItem item) continue;
                     var tree = SearchRowDescendants(item).OfType<FrameworkElement>().ToList();
                     var body = tree.OfType<Grid>().FirstOrDefault(e => e.Name == "AddressSuggestionRow");
+                    var presenter = tree.OfType<Microsoft.UI.Xaml.Controls.Primitives.ListViewItemPresenter>()
+                        .FirstOrDefault(e => e.Name == "AddressSuggestionPresenter");
+                    var heading = tree.OfType<Border>().FirstOrDefault(e => e.Name == "AddressSuggestionHeading");
+                    static bool Clear(Brush? brush) => brush is SolidColorBrush color && color.Color.A == 0;
+                    if (index == 0)
+                        headingIsNeutral &= heading is { Visibility: Visibility.Visible } && Clear(heading.Background) &&
+                            presenter is not null && Clear(presenter.PointerOverBackground) && Clear(presenter.SelectedPointerOverBackground) &&
+                            Clear(presenter.SelectedBackground) && Clear(presenter.PressedBackground);
                     var title = tree.OfType<TextBlock>().FirstOrDefault(e => e.Name == "AddressSuggestionTitle");
                     var icon = tree.OfType<FontIcon>().FirstOrDefault(e => e.Name == "AddressSuggestionGlyph");
                     var pill = tree.OfType<Border>().FirstOrDefault(e => e.Name == "AddressSuggestionSelection");
@@ -117,7 +131,7 @@ public sealed partial class MainWindow
                 ExitAddressEditingForTest();
                 await Task.Delay(140);
             }
-            return (themes[0], themes[1], string.Join("; ", checks));
+            return (themes[0], themes[1], headingIsNeutral, string.Join("; ", checks));
         }
         finally
         {

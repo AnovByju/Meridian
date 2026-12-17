@@ -175,14 +175,35 @@
                                 <Setter Property="Margin" Value="0,0.5" />
                                 <Setter Property="Padding" Value="0" />
                                 <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListViewItem">
+                                            <ListViewItemPresenter x:Name="AddressSuggestionPresenter"
+                                                Control.IsTemplateFocusTarget="True"
+                                                HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                                                ContentMargin="{TemplateBinding Padding}"
+                                                PointerOverBackground="Transparent" PressedBackground="Transparent"
+                                                SelectedBackground="Transparent" SelectedPointerOverBackground="Transparent"
+                                                SelectedPressedBackground="Transparent" RevealBorderThickness="0"
+                                                SelectedForeground="{ThemeResource ListViewItemForegroundSelected}"
+                                                SelectionCheckMarkVisualEnabled="False" />
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
                             </Style>
                         </AutoSuggestBox.ItemContainerStyle>
                         <AutoSuggestBox.ItemTemplate>
                             <DataTemplate>
                                 <StackPanel AutomationProperties.Name="{Binding AccessibleLabel}">
-                                    <TextBlock Margin="12,4,8,2" Text="{Binding SectionHeading}"
-                                               Visibility="{Binding HeadingVisibility}" FontSize="11.5" FontWeight="SemiBold"
-                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.AccessibilityView="Raw" />
+                                    <Border x:Name="AddressSuggestionHeading" Background="Transparent"
+                                            Visibility="{Binding HeadingVisibility}" PointerEntered="OnAddressSectionTitleEntered"
+                                            PointerPressed="OnAddressSectionTitlePressed" PointerReleased="OnAddressSectionTitleReleased"
+                                            Tapped="OnAddressSectionTitleTapped">
+                                        <TextBlock Margin="12,4,8,2" Text="{Binding SectionHeading}"
+                                                   FontSize="11.5" FontWeight="SemiBold"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.AccessibilityView="Raw" />
+                                    </Border>
                                     <Grid x:Name="AddressSuggestionRow" Height="28" VerticalAlignment="Top"
                                           ColumnSpacing="9" Background="Transparent" Loaded="OnAddressSuggestionRowLoaded"
                                           PointerEntered="OnSearchSuggestionPointerEntered" ContextRequested="OnAddressSuggestionContextRequested">

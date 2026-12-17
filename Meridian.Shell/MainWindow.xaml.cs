@@ -2862,8 +2862,11 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void OnAddressBarQuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args) =>
+    private void OnAddressBarQuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+    {
+        if (_addressHeadingPressed) { _addressHeadingPressed = false; return; }
         _ = SubmitSmartAddressAsync(args.QueryText, args.ChosenSuggestion as AddressSuggestion ?? SelectedSearchSuggestion);
+    }
 
     internal async Task<int> FindInPageAsync(string query)
     {

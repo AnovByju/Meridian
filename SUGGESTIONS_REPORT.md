@@ -39,3 +39,9 @@ Separate Windows test build only; no installer, release, or GitHub push. All Mer
 The screenshot showed the header but not the entries. The disposable reproduction found a 72 DIP content grid laid out inside a 28 DIP clipped row. The fix sizes the row and its contents together, separates the header from the selected pill, and prevents unintended spaces between matching-text runs. The palette now has a lighter blue-gray leading edge while retaining the one-panel blur.
 
 The new test asserts visible in-bounds title and icon rectangles, exact text including the matched substring, and a shorter selection pill, for all four seeded results in both light and dark. **254 Windows checks passed**, including the existing resize check at 100% DPI. Physical 150% and 200% tests are still outstanding.
+
+## Follow-up: section heading hover
+
+Removed the native item-wide hover, pressed, and selected fill for Search only. The selection pill is now the only highlight; moving the pointer over a heading clears pointer selection but does not clear a keyboard selection. Heading clicks are handled without opening a suggestion.
+
+**255 Windows checks passed**, including the heading-selection regression check and visible row text in light and dark.

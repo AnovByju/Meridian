@@ -1330,6 +1330,7 @@ internal static class SelfTestRunner
             var rowPaint = await window.VerifySearchRowPaintAsync();
             Record("SearchDropdownLabelsAndIconsVisibleInDark", rowPaint.Dark, rowPaint.Detail);
             Record("SearchDropdownLabelsAndIconsVisibleInLight", rowPaint.Light, rowPaint.Detail);
+            Record("SearchDropdownHeadingsDoNotTakePointerSelection", rowPaint.Heading);
             Record("SearchDropdownDoesNotSendUrlsEmailsOrCustomSearch",
                 !AddressSuggestionProvider.AllowsWebQuery("https://example.com", "google") &&
                 !AddressSuggestionProvider.AllowsWebQuery("a@example.com", "google") &&
