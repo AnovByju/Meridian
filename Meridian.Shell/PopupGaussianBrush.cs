@@ -31,7 +31,7 @@ public sealed class PopupGaussianBrush : XamlCompositionBrushBase
         {
             if (FallbackColor.R >= 128)
                 return UseStrongerBackdrop ? Windows.UI.Color.FromArgb(255, 255, 255, 255) : FallbackColor;
-            if (UseAddressTint) return Windows.UI.Color.FromArgb(255, 10, 18, 32);
+            if (UseAddressTint) return Windows.UI.Color.FromArgb(255, 13, 15, 18);
             if (UseStrongerBackdrop) return Windows.UI.Color.FromArgb(255, 11, 12, 14);
 
             // A clearer dark menu can sit over a white page. Darken only the

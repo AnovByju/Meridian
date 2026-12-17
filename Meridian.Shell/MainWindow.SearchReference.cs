@@ -22,21 +22,27 @@ public sealed partial class MainWindow
         byte Alpha(int value) => (byte)Math.Clamp(value + (strength - 50) / 2, 118, 205);
         LinearGradientBrush material = new() { StartPoint = new Point(0, 0), EndPoint = new Point(1, .48) };
         material.GradientStops.Add(new GradientStop { Offset = 0, Color = dark
-            ? Color.FromArgb(Alpha(151), 51, 63, 83) : Color.FromArgb(Alpha(193), 249, 252, 255) });
+            ? Color.FromArgb(Alpha(151), 55, 57, 62) : Color.FromArgb(Alpha(193), 250, 251, 252) });
         material.GradientStops.Add(new GradientStop { Offset = .47, Color = dark
-            ? Color.FromArgb(Alpha(135), 19, 42, 76) : Color.FromArgb(Alpha(181), 241, 247, 254) });
+            ? Color.FromArgb(Alpha(135), 34, 37, 42) : Color.FromArgb(Alpha(181), 243, 245, 248) });
         material.GradientStops.Add(new GradientStop { Offset = 1, Color = dark
-            ? Color.FromArgb(Alpha(162), 8, 26, 54) : Color.FromArgb(Alpha(200), 228, 240, 252) });
+            ? Color.FromArgb(Alpha(162), 24, 26, 31) : Color.FromArgb(Alpha(200), 233, 235, 238) });
         return material;
     }
+
+    internal static bool VerifySearchGlassHasLowBlueTintForTest() =>
+        new[] { false, true }.All(dark =>
+            CreateSearchGlassOverStartPage(dark, 50).GradientStops
+                .Concat(CreateAddressEditorGlass(dark).GradientStops)
+                .All(stop => stop.Color.B - stop.Color.R <= 9));
 
     private static LinearGradientBrush CreateAddressEditorGlass(bool dark)
     {
         var brush = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, .36) };
         brush.GradientStops.Add(new GradientStop { Offset = 0, Color = dark
-            ? Color.FromArgb(232, 15, 56, 112) : Color.FromArgb(229, 224, 241, 255) });
+            ? Color.FromArgb(232, 39, 43, 48) : Color.FromArgb(229, 239, 242, 246) });
         brush.GradientStops.Add(new GradientStop { Offset = 1, Color = dark
-            ? Color.FromArgb(245, 8, 41, 89) : Color.FromArgb(239, 200, 224, 253) });
+            ? Color.FromArgb(245, 28, 32, 37) : Color.FromArgb(239, 228, 232, 237) });
         return brush;
     }
 

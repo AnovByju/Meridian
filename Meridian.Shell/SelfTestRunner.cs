@@ -1347,6 +1347,7 @@ internal static class SelfTestRunner
                         Math.Abs((left + right) / 2 - axis * scale) <= .5;
                 })));
             Record("ContextMenuGaussianBrushConnectsInBothThemes", await window.VerifySharedPopupGaussianForTestAsync());
+            Record("SearchGlassAndEditorStayNearNeutral", MainWindow.VerifySearchGlassHasLowBlueTintForTest());
             Record("AddressDropdownFrostAndOpaqueFallback", MainWindow.VerifyAddressFrostAlphaForTest());
             Record("AddressDropdownExpandsSymmetricallyWithoutOverflowing", MainWindow.AddressMenuWidth(430, 1200) == 503 &&
                 MainWindow.AddressMenuWidth(760, 1200) == 889 && MainWindow.AddressMenuWidth(420, 430) == 414 && MainWindow.AddressMenuWidth(300, 430, 160) == 304);

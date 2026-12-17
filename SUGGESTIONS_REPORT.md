@@ -49,3 +49,7 @@ Removed the native item-wide hover, pressed, and selected fill for Search only. 
 ## Follow-up: width guides
 
 Reduced the dropdown from 1.32x to 1.17x the address field width to match the marked edges. The card remains centered and clamped inside narrow windows. Row heights, highlight, and blur are unchanged. All 255 Windows checks passed, including native resize and width geometry.
+
+## Follow-up: neutral search tint
+
+Reduced blue in the live glass, fallback fills, and focused field. The selected-row blue pill, focus outline, blur strength, dimensions, and selection behavior are unchanged. All 256 Windows checks passed, including the new neutral-tint check for light and dark.

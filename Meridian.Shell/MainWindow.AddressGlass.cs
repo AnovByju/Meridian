@@ -147,7 +147,7 @@ public sealed partial class MainWindow
     }
 
     private static Color AddressFrostTone(bool dark) =>
-        dark ? Color.FromArgb(255, 24, 31, 44) : Color.FromArgb(255, 247, 249, 252);
+        dark ? Color.FromArgb(255, 30, 32, 36) : Color.FromArgb(255, 248, 249, 250);
 
     private bool HasExpectedAddressPaint(Border panel) => OpticalGlassAllowed() && !_isHighContrast
         ? panel.Background is PopupGaussianBrush { UseStrongerBackdrop: true, UseAddressTint: true } ||
@@ -189,11 +189,11 @@ public sealed partial class MainWindow
         // Keep enough tint for stable text contrast even over bright or dark
         // pages, with a lighter edge and a softer translucent center.
         brush.GradientStops.Add(new GradientStop { Offset = 0, Color = dark
-            ? Color.FromArgb(Alpha(229), 53, 60, 73) : Color.FromArgb(Alpha(229), 253, 254, 254) });
+            ? Color.FromArgb(Alpha(229), 54, 56, 60) : Color.FromArgb(Alpha(229), 253, 254, 254) });
         brush.GradientStops.Add(new GradientStop { Offset = .43, Color = dark
-            ? Color.FromArgb(Alpha(218), 37, 44, 56) : Color.FromArgb(Alpha(218), 246, 246, 247) });
+            ? Color.FromArgb(Alpha(218), 39, 41, 45) : Color.FromArgb(Alpha(218), 246, 246, 247) });
         brush.GradientStops.Add(new GradientStop { Offset = 1, Color = dark
-            ? Color.FromArgb(Alpha(224), 26, 33, 45) : Color.FromArgb(Alpha(224), 232, 233, 234) });
+            ? Color.FromArgb(Alpha(224), 28, 30, 34) : Color.FromArgb(Alpha(224), 232, 233, 234) });
         return brush;
     }
 
