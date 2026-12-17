@@ -287,8 +287,17 @@
                                 <Setter Property="Padding" Value="0" />
                             </Style>
                         </Flyout.FlyoutPresenterStyle>
-                        <Grid PreviewKeyDown="OnDownloadsPopupPreviewKeyDown">
-                            <Border x:Name="DownloadsPopupSurface" CornerRadius="16" Padding="11,6,11,8" BorderThickness="1"
+                        <Grid x:Name="DownloadsPopoverFrame" PreviewKeyDown="OnDownloadsPopupPreviewKeyDown">
+                            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                            <Path x:Name="DownloadsArrowFill" Width="20" Height="9" Margin="0,0,34,-1"
+                                  HorizontalAlignment="Right" Stretch="None" IsHitTestVisible="False" Visibility="Collapsed"
+                                  Data="M0,9 L8,2 Q10,0 12,2 L20,9 Z"
+                                  Fill="{Binding Background, ElementName=DownloadsPopupSurface}" />
+                            <Canvas Grid.RowSpan="2" Canvas.ZIndex="1" IsHitTestVisible="False">
+                                <Path x:Name="DownloadsJoinedRim" Stretch="None" Visibility="Collapsed" StrokeThickness="1"
+                                      Stroke="{Binding BorderBrush, ElementName=DownloadsPopupSurface}" />
+                            </Canvas>
+                            <Border x:Name="DownloadsPopupSurface" Grid.Row="1" CornerRadius="16" Padding="11,6,11,8" BorderThickness="1"
                                 Background="{ThemeResource MeridianDownloadsSurface}" BorderBrush="{ThemeResource MeridianDownloadsRim}">
                             <StackPanel x:Name="DownloadsPopupContent" Width="320" Spacing="4">
                             <Grid x:Name="DownloadsHeader" Height="34" Margin="1,0">

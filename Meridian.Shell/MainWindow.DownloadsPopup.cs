@@ -40,7 +40,12 @@ public sealed partial class MainWindow
         {
             if (DownloadsStatusGlyph.Glyph == "\uE73E") DownloadsStatusGlyph.Foreground = DownloadCompletionAccent();
         };
-        DownloadsFlyout.Opened += (_, _) => QueueDownloadsPageFrost();
+        DownloadsFlyout.Opened += (_, _) =>
+        {
+            UpdateDownloadsJoinedRim();
+            QueueDownloadsPageFrost();
+        };
+        DownloadsPopoverFrame.SizeChanged += (_, _) => UpdateDownloadsJoinedRim();
         DownloadsPopupSurface.SizeChanged += (_, _) => QueueDownloadsPageFrost();
         HistoryFlyout.Opened += (_, _) => QueueHistoryPageFrost();
         HistoryPopupSurface.SizeChanged += (_, _) => QueueHistoryPageFrost();
@@ -60,11 +65,51 @@ public sealed partial class MainWindow
     private void ShowDownloadsPopover(bool fromToolbar)
     {
         HideToolbarTooltip();
+        DownloadsArrowFill.Visibility = DownloadsJoinedRim.Visibility = fromToolbar ? Visibility.Visible : Visibility.Collapsed;
+        // The toolbar card has one joined outline; the sidebar card keeps its ordinary border.
+        DownloadsPopupSurface.BorderThickness = new Thickness(fromToolbar ? 0 : 1);
+        DownloadsPopupSurface.Padding = fromToolbar ? new Thickness(12, 7, 12, 9) : new Thickness(11, 6, 11, 8);
         if (fromToolbar) DownloadsFlyout.ShowAt(RightActionsPill);
         else DownloadsFlyout.ShowAt(SidebarDownloadsButton, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions
         {
             Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.RightEdgeAlignedTop
         });
+    }
+
+    private void UpdateDownloadsJoinedRim()
+    {
+        var width = DownloadsPopoverFrame.ActualWidth;
+        var height = DownloadsPopoverFrame.ActualHeight;
+        if (!_downloadsPopupOpen || DownloadsArrowFill.Visibility != Visibility.Visible || width < 65 || height < 42) return;
+        var center = DownloadsButton.TransformToVisual(DownloadsPopoverFrame)
+            .TransformPoint(new Windows.Foundation.Point(DownloadsButton.ActualWidth / 2, 0)).X;
+        center = Math.Clamp(double.IsFinite(center) && center > 0 && center <= width ? center : width - 44, 27, width - 27);
+        DownloadsArrowFill.Margin = new Thickness(0, 0, width - center - 10, -1);
+
+        const double left = .5, top = 8.5, radius = 15.5;
+        var right = width - .5;
+        var bottom = height - .5;
+        var figure = new PathFigure { StartPoint = new Windows.Foundation.Point(left + radius, top), IsClosed = true, IsFilled = false };
+        void Line(double x, double y) => figure.Segments.Add(new LineSegment { Point = new Windows.Foundation.Point(x, y) });
+        void Curve(double cx, double cy, double x, double y) => figure.Segments.Add(new QuadraticBezierSegment
+        {
+            Point1 = new Windows.Foundation.Point(cx, cy), Point2 = new Windows.Foundation.Point(x, y)
+        });
+        Line(center - 10, top);
+        Line(center - 2, 2);
+        Curve(center, 0, center + 2, 2);
+        Line(center + 10, top);
+        Line(right - radius, top);
+        Curve(right, top, right, top + radius);
+        Line(right, bottom - radius);
+        Curve(right, bottom, right - radius, bottom);
+        Line(left + radius, bottom);
+        Curve(left, bottom, left, bottom - radius);
+        Line(left, top + radius);
+        Curve(left, top, left + radius, top);
+        var outline = new PathGeometry();
+        outline.Figures.Add(figure);
+        DownloadsJoinedRim.Data = outline;
     }
 
     private void SetDownloadsSearchVisible(bool show, bool focus = true)
