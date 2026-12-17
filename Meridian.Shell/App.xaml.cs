@@ -101,6 +101,9 @@ public partial class App : Application
                 _ = RunAndExitAsync(() => ReaderViewSmokeRunner.RunAsync(mainWindow));
             else if (cmd.Contains("--spotlight-smoke", StringComparer.OrdinalIgnoreCase) && cmd.Contains("--data-dir", StringComparer.OrdinalIgnoreCase))
                 _ = RunAndExitAsync(mainWindow.RunSpotlightSmokeAsync);
+            else if (cmd.Contains("--startup-smoke", StringComparer.OrdinalIgnoreCase) &&
+                     cmd.Contains("--overview-preview", StringComparer.OrdinalIgnoreCase))
+                _ = mainWindow.OpenCheckedOverviewPreviewAsync();
             else if (TryParseLaunchUrl(cmd, out var launchUri))
                 _ = mainWindow.OpenTabAsync(launchUri, activate: true);
         }

@@ -252,17 +252,7 @@
                         <FontIcon Glyph="&#xE72C;" FontSize="13" IsHitTestVisible="False" />
                     </Button>
                     </Grid>
-                    <TextBox x:Name="TabOverviewSearchBox" Visibility="Collapsed" VerticalAlignment="Stretch" VerticalContentAlignment="Center"
-                             Background="Transparent" Foreground="{ThemeResource TextFillColorPrimaryBrush}" BorderThickness="0" Padding="14,0" FontSize="14" CornerRadius="18"
-                             PlaceholderText="Search tabs" AutomationProperties.Name="Search tabs"
-                             TextChanged="OnTabOverviewSearchChanged" KeyDown="OnTabOverviewKeyDown" >
-                        <TextBox.Resources>
-                            <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
-                            <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
-                            <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
-                            <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
-                        </TextBox.Resources>
-                    </TextBox>
+
     </Grid>
             </Border>
 
@@ -660,20 +650,36 @@
                 Visibility="Collapsed" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"
                 ManipulationMode="Scale" ManipulationCompleted="OnOverviewPinchCompleted" />
         <Border x:Name="TabOverviewOverlay" Grid.Row="1" Grid.RowSpan="4" Visibility="Collapsed"
-                Margin="8,3,8,8" CornerRadius="18" BorderThickness="1"
+                Margin="0" CornerRadius="0" BorderThickness="0"
                 Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                 ManipulationMode="Scale" ManipulationCompleted="OnOverviewPinchCompleted">
             <Grid>
-                <Border x:Name="TabOverviewRefraction" CornerRadius="17" IsHitTestVisible="False" />
-                <Border x:Name="TabOverviewTint" CornerRadius="17" IsHitTestVisible="False" />
-                <Grid RowSpacing="12" Padding="25,18,25,13">
+                <Border x:Name="TabOverviewRefraction" IsHitTestVisible="False" />
+                <Border x:Name="TabOverviewTint" IsHitTestVisible="False" />
+                <Grid RowSpacing="19" Padding="34,7,34,16">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
                     <Grid>
-                        <TextBlock Text="All Tabs" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
-                        <Border HorizontalAlignment="Right" VerticalAlignment="Center" CornerRadius="15" Padding="2,1"
+                                                <Grid x:Name="OverviewSearchPill" HorizontalAlignment="Right" VerticalAlignment="Center" Width="166" Height="27" Margin="0,0,-22,0">
+                            <Border CornerRadius="14" Background="{ThemeResource MeridianOverviewControlFill}"
+                                    BorderBrush="{ThemeResource MeridianOverviewControlEdge}" BorderThickness="1" IsHitTestVisible="False" />
+                            <TextBox x:Name="TabOverviewSearchBox" Height="27" MinHeight="0" VerticalContentAlignment="Center"
+                                     Background="Transparent" BorderThickness="0" Padding="24,0,9,0" FontSize="12" CornerRadius="14"
+                                     PlaceholderText="Search Tabs" AutomationProperties.Name="Search Tabs"
+                                     TextChanged="OnTabOverviewSearchChanged" KeyDown="OnTabOverviewKeyDown">
+                                <TextBox.Resources>
+                                    <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+                                    <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+                                    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
+                                    <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
+                                </TextBox.Resources>
+                            </TextBox>
+                            <FontIcon Glyph="&#xE721;" FontSize="11" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                      Margin="8,0,0,0" IsHitTestVisible="False" />
+                        </Grid>
+                        <Border x:Name="OverviewBatchControls" HorizontalAlignment="Left" VerticalAlignment="Center" CornerRadius="15" Padding="2,1" Visibility="Collapsed"
                                 Background="{ThemeResource MeridianOverviewControlFill}"
                                 BorderBrush="{ThemeResource MeridianOverviewControlEdge}" BorderThickness="1">
                             <StackPanel Orientation="Horizontal" Spacing="2">
@@ -714,7 +720,7 @@
                             <SolidColorBrush x:Key="GridViewItemSelectedPressedBorderBrush" Color="Transparent" />
                             <SolidColorBrush x:Key="GridViewItemSelectedInnerBorderBrush" Color="Transparent" />
                             <DataTemplate x:Key="OverviewPageTile">
-                                <Grid Margin="6,5" AutomationProperties.ItemStatus="{Binding OverviewBatchSelectionStatus}">
+                                <Grid Margin="10,0,10,12" CornerRadius="12" AutomationProperties.ItemStatus="{Binding OverviewBatchSelectionStatus}">
                                     <Grid.ContextFlyout>
                                         <MenuFlyout Opening="OnOverviewSelectionMenuOpening">
                                             <MenuFlyoutItem Text="Close Selected Tabs" Tag="close" Click="OnCloseSelectedOverviewCards" />
@@ -724,29 +730,32 @@
                                         </MenuFlyout>
                                     </Grid.ContextFlyout>
                                     <Grid.RowDefinitions>
-                                        <RowDefinition Height="30" />
+                                        <RowDefinition Height="25" />
                                         <RowDefinition Height="*" />
                                     </Grid.RowDefinitions>
-                                    <Grid ColumnSpacing="5">
+                                    <Grid ColumnSpacing="5" Background="{ThemeResource MeridianOverviewControlFill}" CornerRadius="12,12,0,0">
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="28" />
                                             <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="28" />
                                         </Grid.ColumnDefinitions>
                                         <Button Click="OnCloseOverviewTabClick" Tag="{Binding}" Width="24" Height="24" Padding="0" Background="Transparent" BorderThickness="0" CornerRadius="12" AutomationProperties.Name="Close tab">
                                             <FontIcon Glyph="&#xE711;" FontSize="9" />
                                         </Button>
-                                        <Grid Grid.Column="1" Width="16" Height="16" VerticalAlignment="Center">
-                                            <FontIcon Glyph="&#xE774;" FontSize="12" Opacity=".58" />
-                                            <Image Source="{Binding Favicon}" Visibility="{Binding FaviconVisibility}" Width="16" Height="16" />
+                                        <Grid Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" ColumnSpacing="5">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                            <Grid Width="14" Height="14">
+                                                <FontIcon Glyph="&#xE774;" FontSize="11" Opacity=".58" />
+                                                <Image Source="{Binding Favicon}" Visibility="{Binding FaviconVisibility}" Width="14" Height="14" />
+                                            </Grid>
+                                            <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="12" FontWeight="SemiBold"
+                                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                         </Grid>
-                                        <TextBlock Grid.Column="2" Text="{Binding Title}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                        <Button Grid.Column="3" Click="OnTabAudioClick" Tag="{Binding}" Visibility="{Binding AudioVisibility}" Width="22" Height="22" Padding="0" Background="Transparent" BorderThickness="0">
+                                        <Button Grid.Column="2" Click="OnTabAudioClick" Tag="{Binding}" Visibility="{Binding AudioVisibility}" Width="22" Height="22" Padding="0" Background="Transparent" BorderThickness="0">
                                             <FontIcon Glyph="{Binding AudioGlyph}" FontSize="10" />
                                         </Button>
                                     </Grid>
-                                    <Border Grid.Row="1" CornerRadius="12" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource ControlFillColorSecondaryBrush}">
+                                    <Border Grid.Row="1" CornerRadius="0,0,12,12" Background="{ThemeResource ControlFillColorSecondaryBrush}">
                                         <Grid>
                                             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="5" Visibility="{Binding OverviewPreviewPlaceholder}">
                                                 <FontIcon Glyph="&#xE774;" FontSize="20" Opacity=".62" />
@@ -755,7 +764,7 @@
                                             <Image x:Name="OverviewPreviewImage" Source="{Binding PreviewImage}" Stretch="UniformToFill" />
                                         </Grid>
                                     </Border>
-                                    <Border Grid.RowSpan="2" CornerRadius="14" BorderThickness="2" x:Name="OverviewSelectionRim" BorderBrush="{ThemeResource MeridianSelectionRim}" Background="{ThemeResource MeridianSelectionWash}" Visibility="{Binding SelectedVisibility}" IsHitTestVisible="False" />
+                                    <Border Grid.RowSpan="2" CornerRadius="12" BorderThickness="1" x:Name="OverviewSelectionRim" BorderBrush="{ThemeResource MeridianSelectionRim}" Background="{ThemeResource MeridianSelectionWash}" Visibility="{Binding SelectedVisibility}" IsHitTestVisible="False" />
                                     <Border Grid.RowSpan="2" CornerRadius="14" BorderThickness="2"
                                             BorderBrush="{ThemeResource MeridianOverviewBatchBlue}"
                                             Visibility="{Binding OverviewBatchSelectionVisibility}" IsHitTestVisible="False">
@@ -770,13 +779,10 @@
                                 </Grid>
                             </DataTemplate>
                             <DataTemplate x:Key="OverviewNewTabTile">
-                                <Border Margin="6,35,6,5" CornerRadius="12" BorderThickness="1"
-                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource ControlFillColorSecondaryBrush}"
+                                <Border Margin="10,0,10,12" CornerRadius="12" BorderThickness="0"
+                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource MeridianOverviewControlEdge}"
                                         AutomationProperties.Name="New tab">
-                                    <StackPanel Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                        <FontIcon Glyph="&#xE710;" FontSize="28" />
-                                        <TextBlock Text="New Tab" FontSize="13" HorizontalAlignment="Center" />
-                                    </StackPanel>
+                                    <FontIcon Glyph="&#xE710;" FontSize="46" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Border>
                             </DataTemplate>
                             <local:OverviewTileTemplateSelector x:Key="OverviewTileSelector"

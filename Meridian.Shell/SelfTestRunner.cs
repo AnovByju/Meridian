@@ -590,7 +590,7 @@ internal static class SelfTestRunner
             Record("OverviewPinchBothWaysKeepsThePageWithoutSnapshotZoom", await window.VerifyOverviewPinchFadeAsync());
             Record("OverviewToolbarButtonUsesSurfaceMotionBothWays", await window.VerifyOverviewToolbarMotionAsync());
             Record("OverviewNewTabTileFollowsCardsInFullContentArea", await window.VerifyOverviewNewTabTileAsync());
-            Record("OverviewUsesAddressSearchAndHidesDownloadsOnlyWhileOpen", await window.VerifyOverviewReferenceForTestAsync());
+            Record("OverviewUsesDedicatedSearchAndHidesDownloadsOnlyWhileOpen", await window.VerifyOverviewReferenceForTestAsync());
             Record("OverviewBackgroundThumbnailAndPointerMotion", await window.VerifyOverviewPointerDismissAndBackgroundThumbnailAsync());
             Record("OverviewSelectionUsesMeridianBlueGlass", window.VerifyOverviewBlueSelectionForTest());
             Record("TabStripUsesSharedRoundedTrack", window.TabStripUsesSharedTrackForTest);

@@ -151,7 +151,6 @@ public sealed partial class MainWindow
             UpdateTabOverviewPalette((ToolbarGlassSurface.Background as AcrylicBrush)?.TintColor);
             _overviewExpandedStacks.Clear();
             AddressBar.IsSuggestionListOpen = false;
-            AddressBrowsingContent.Visibility = Visibility.Collapsed;
             TabOverviewSearchBox.Visibility = Visibility.Visible;
             CenterOverviewSearchText();
             DispatcherQueue.TryEnqueue(CenterOverviewSearchText);
@@ -185,8 +184,6 @@ public sealed partial class MainWindow
             TabOverviewOverlay.IsHitTestVisible = false;
             TabOverviewInputShield.IsHitTestVisible = false;
             TabOverviewInputShield.Visibility = Visibility.Collapsed;
-            TabOverviewSearchBox.Visibility = Visibility.Collapsed;
-            AddressBrowsingContent.Visibility = Visibility.Visible;
             var destinationTab = select ?? ActiveTab;
             // Resolve the current card before selecting another tab can refresh the viewport.
             if (!useSurfaceMotion && destinationTab is { PreviewImage: { } preview })
@@ -227,10 +224,10 @@ public sealed partial class MainWindow
         if (!IsTabOverviewOpen || TabOverviewGrid.ItemsPanelRoot is not ItemsWrapGrid panel ||
             TabOverviewGrid.ActualWidth < 40) return;
         var width = Math.Max(40, TabOverviewGrid.ActualWidth - 16); // reserve the scroll gutter
-        var columns = Math.Clamp((int)Math.Floor(width / 245), 1, 6);
+        var columns = Math.Clamp((int)Math.Floor(width / 226), 1, 3);
         var itemWidth = Math.Floor(width / columns);
         panel.ItemWidth = itemWidth;
-        panel.ItemHeight = Math.Clamp((itemWidth - 12) * .62 + 40, 150, 325);
+        panel.ItemHeight = Math.Clamp((itemWidth - 20) * .73 + 12, 150, 405);
     }
 
     private void OnOverviewOutsidePointerPressed(object sender, PointerRoutedEventArgs e)
@@ -634,6 +631,7 @@ public sealed partial class MainWindow
         _overviewMaterialPageColor = pageColor;
         var theme = !_isHighContrast && pageColor is { } color ? PickChromeTheme(color) : ElementTheme.Default;
         TabOverviewOverlay.RequestedTheme = theme;
+        OverviewSearchPill.MaxWidth = 166;
 
         if (_isHighContrast)
         {
@@ -646,8 +644,9 @@ public sealed partial class MainWindow
 
         var dark = (theme == ElementTheme.Default ? RootGrid.ActualTheme : theme) == ElementTheme.Dark;
         var baseTone = GlassSurface.PanelTone(dark);
-        var readable = pageColor is { } tint ? KeepChromeReadable(tint, theme) : baseTone;
-        static byte Mix(byte tone, byte page) => (byte)((tone * 3 + page) / 4);
+        var readable = pageColor is { } tint ? KeepChromeReadable(tint, theme) :
+            dark ? Color.FromArgb(255, 41, 75, 96) : Color.FromArgb(255, 203, 220, 232);
+        static byte Mix(byte tone, byte page) => (byte)((tone + page) / 2);
         var materialTone = Color.FromArgb(255, Mix(baseTone.R, readable.R), Mix(baseTone.G, readable.G), Mix(baseTone.B, readable.B));
         if (!OpticalGlassAllowed())
         {
@@ -687,7 +686,7 @@ public sealed partial class MainWindow
         });
         wash.GradientStops.Add(new GradientStop
         {
-            Color = Color.FromArgb(dark ? (byte)30 : (byte)15, readable.R, readable.G, readable.B), Offset = 1
+            Color = (dark ? Color.FromArgb(80, 53, 117, 124) : Color.FromArgb(59, 101, 158, 165)), Offset = 1
         });
         TabOverviewTint.Background = wash;
         if (IsTabOverviewOpen)
@@ -832,7 +831,7 @@ public sealed partial class MainWindow
 
     private readonly HashSet<string> _overviewExpandedStacks = new(StringComparer.Ordinal);
     private string OverviewStackKey(BrowserTab tab) =>
-        tab.Engine.State.Uri is { } uri ? $"{tab.IsPinned}:{uri.AbsoluteUri}" : "";
+        tab.Engine.State.Uri is { } uri && !IsStartPageUri(uri) ? $"{tab.IsPinned}:{uri.AbsoluteUri}" : "";
 
     private void RefreshOverviewTiles()
     {
@@ -896,8 +895,8 @@ public sealed partial class MainWindow
             ApplyToolbarCustomization();
             var before = DownloadsButton.Visibility == Visibility.Visible;
             SetTabOverviewOpen(true);
-            var chrome = AddressFieldBorder.Child is Grid addressGrid && addressGrid.Children.Contains(TabOverviewSearchBox) &&
-                TabOverviewSearchBox.Visibility == Visibility.Visible && AddressBrowsingContent.Visibility == Visibility.Collapsed;
+            var chrome = OverviewSearchPill.Children.Contains(TabOverviewSearchBox) &&
+                TabOverviewOverlay.Visibility == Visibility.Visible && AddressBrowsingContent.Visibility == Visibility.Visible;
             RootGrid.UpdateLayout();
             UpdateOverviewCardLayout();
             var adaptive = TabOverviewGrid.ItemsPanelRoot is ItemsWrapGrid panel &&
@@ -908,7 +907,7 @@ public sealed partial class MainWindow
             var empty = TabOverviewGrid.Items.Count == 0 && TabOverviewNoResults.Visibility == Visibility.Visible;
             SetTabOverviewOpen(false);
             return before && chrome && adaptive && empty && hidden && AddressBrowsingContent.Visibility == Visibility.Visible &&
-                TabOverviewSearchBox.Visibility == Visibility.Collapsed && DownloadsButton.Visibility == Visibility.Visible &&
+                !IsTabOverviewOpen && DownloadsButton.Visibility == Visibility.Visible &&
                 SidebarDownloadsButton.Visibility == Visibility.Visible;
         }
         finally
@@ -917,6 +916,32 @@ public sealed partial class MainWindow
             _toolbarLayout = original;
             ApplyToolbarCustomization();
         }
+    }
+
+    internal async Task OpenCheckedOverviewPreviewAsync()
+    {
+        var result = "FAIL: No Start Page was ready.";
+        try
+        {
+            for (var attempt = 0; attempt < 80 && (ActiveTab is null || ActiveTab.Engine.State.IsLoading); attempt++)
+                await Task.Delay(75);
+            if (ActiveTab is null) return;
+            if (Tabs.Count == 1) await OpenProfileNewTabAsync();
+            var reference = await VerifyOverviewReferenceForTestAsync();
+            await Task.Delay(OverviewCloseDuration + TimeSpan.FromMilliseconds(50));
+            SetTabOverviewOpen(true, select: null, surfaceMotion: true);
+            await Task.Delay(OverviewPinchFadeDuration + TimeSpan.FromMilliseconds(100));
+            RootGrid.UpdateLayout();
+            UpdateOverviewCardLayout();
+            var tiles = TabOverviewGrid.Items.OfType<BrowserTab>().Count();
+            var plus = ReferenceEquals(TabOverviewGrid.Items.LastOrDefault(), OverviewTileTemplateSelector.NewTabMarker);
+            var columns = TabOverviewGrid.ItemsPanelRoot is ItemsWrapGrid panel && panel.ItemWidth > 0
+                ? (int)Math.Floor(TabOverviewGrid.ActualWidth / panel.ItemWidth) : 0;
+            result = $"{(reference && plus && tiles >= 2 && columns >= 2 ? "PASS" : "FAIL")}: " +
+                $"search={reference}; cards={tiles}; plus={plus}; columns={columns}";
+        }
+        catch (Exception ex) { result = $"FAIL: {ex.GetType().Name}: {ex.Message}"; }
+        finally { File.WriteAllText(Path.Combine(RequestedDataRoot ?? Store.RootDir, "overview-preview.txt"), result); }
     }
 
     internal bool VerifyOverviewBlueSelectionForTest()

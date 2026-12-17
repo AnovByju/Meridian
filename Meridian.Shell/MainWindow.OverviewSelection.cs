@@ -46,7 +46,8 @@ public sealed partial class MainWindow
         OverviewSelectAllButton.IsEnabled = !_overviewBatchClosing && VisibleOverviewCards().Length != 0;
         OverviewClearSelectionButton.IsEnabled = !_overviewBatchClosing && _overviewBatchTabs.Count != 0;
         OverviewBatchCount.Text = $"Selected: {_overviewBatchTabs.Count}";
-        OverviewBatchCount.Visibility = _overviewBatchTabs.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        OverviewBatchControls.Visibility = _overviewBatchTabs.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        OverviewBatchCount.Visibility = OverviewBatchControls.Visibility;
     }
 
     private void ActivateOverviewCard(BrowserTab tab, bool control, bool shift)
