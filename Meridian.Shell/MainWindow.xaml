@@ -336,10 +336,10 @@
                             </Grid>
                             <TextBlock x:Name="DownloadsEmptyText" Text="No downloads yet." Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                        FontSize="12" Margin="5,5,5,8" Visibility="Collapsed" />
-                            <ScrollViewer x:Name="DownloadsList" MaxHeight="396" VerticalScrollMode="Enabled" VerticalScrollBarVisibility="Auto"
+                            <ScrollViewer x:Name="DownloadsList" MaxHeight="396" Margin="0,0,-7,0" VerticalScrollMode="Enabled" VerticalScrollBarVisibility="Auto"
                                           IsVerticalScrollChainingEnabled="False" IsTabStop="True" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled"
                                           AutomationProperties.Name="Recent downloads">
-                                <StackPanel Spacing="0">
+                                <StackPanel Spacing="0" Margin="0,0,7,0">
                                     <TextBlock x:Name="DownloadsActiveHeading" Text="Downloading" Margin="4,3,0,2"
                                                FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                AutomationProperties.HeadingLevel="Level2" Visibility="Collapsed" />

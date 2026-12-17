@@ -40,7 +40,12 @@ public sealed partial class MainWindow
         {
             if (DownloadsStatusGlyph.Glyph == "\uE73E") DownloadsStatusGlyph.Foreground = DownloadCompletionAccent();
         };
-        DownloadsFlyout.Opened += (_, _) => QueueDownloadsPageFrost();
+        DownloadsFlyout.Opened += (_, _) =>
+        {
+            AlignDownloadsPopoverPointer();
+            QueueDownloadsPageFrost();
+        };
+        DownloadsPopoverFrame.SizeChanged += (_, _) => AlignDownloadsPopoverPointer();
         DownloadsPopupSurface.SizeChanged += (_, _) => QueueDownloadsPageFrost();
         Closed += (_, _) => StopDownloadsBackdrop();
         LoadDownloadsClearState();
@@ -71,6 +76,20 @@ public sealed partial class MainWindow
         }
         DownloadsPopoverPointer.Visibility = fromToolbar ? Visibility.Visible : Visibility.Collapsed;
         DownloadsFlyout.ShowAt(fromToolbar ? RightActionsPill : SidebarDownloadsButton);
+    }
+
+    private void AlignDownloadsPopoverPointer()
+    {
+        if (!_downloadsPopupOpen || !_downloadsFromToolbar || DownloadsPopoverFrame.ActualWidth < 42) return;
+        var center = DownloadsButton.TransformToVisual(DownloadsPopoverFrame)
+            .TransformPoint(new Windows.Foundation.Point(DownloadsButton.ActualWidth / 2, 0)).X;
+        var width = DownloadsPopoverFrame.ActualWidth;
+        if (!double.IsFinite(center) || center < 0 || center > width) return;
+        // Native placement can move the panel near a window edge. Align to the
+        // arranged flyout, not just the preferred toolbar-group position.
+        var right = Math.Clamp(width - center - DownloadsPopoverPointer.Width / 2, 16, width - 36);
+        if (Math.Abs(right - DownloadsPopoverPointer.Margin.Right) > .5)
+            DownloadsPopoverPointer.Margin = new Thickness(0, 0, right, -1);
     }
 
     private void SetDownloadsSearchVisible(bool show, bool focus = true)
@@ -154,7 +173,7 @@ public sealed partial class MainWindow
         var highContrast = _isHighContrast || IsDownloadsBackdropHighContrast();
         if (highContrast || !OpticalGlassAllowed() || !HasDownloadsPageFrost)
         {
-            ApplyPopupRustGlass(DownloadsPopupSurface, theme, highContrast, strongerBackdrop: true);
+            ApplyPopupRustGlass(DownloadsPopupSurface, theme, highContrast, bevel: false, strongerBackdrop: true);
             ApplyUtilityPopupAcrylic(DownloadsFlyout, DownloadsPopupSurface, theme, highContrast);
         }
         if (highContrast)
@@ -725,8 +744,15 @@ public sealed partial class MainWindow
                         await Task.Delay(65);
                     pageFrost &= HasDownloadsPageFrost;
                 }
+                var listInset = DownloadsPopupSurface.ActualWidth - DownloadsList.TransformToVisual(DownloadsPopupSurface)
+                    .TransformPoint(new Windows.Foundation.Point(DownloadsList.ActualWidth, 0)).X;
+                var notchX = DownloadsPopoverPointer.TransformToVisual(RootGrid)
+                    .TransformPoint(new Windows.Foundation.Point(DownloadsPopoverPointer.ActualWidth / 2, 0)).X;
+                var anchorX = DownloadsButton.TransformToVisual(RootGrid)
+                    .TransformPoint(new Windows.Foundation.Point(DownloadsButton.ActualWidth / 2, 0)).X;
                 var defaultLayout = DownloadsSearchRow.Visibility == Visibility.Collapsed &&
-                    DownloadsPopoverPointer.Visibility == Visibility.Visible;
+                    DownloadsPopoverPointer.Visibility == Visibility.Visible &&
+                    listInset is >= 4 and <= 6 && Math.Abs(notchX - anchorX) < 3;
                 SetDownloadsSearchVisible(true, focus: false);
                 var aligned = false;
                 for (int retry = 0; retry < 15 && !aligned; retry++)
