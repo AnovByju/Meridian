@@ -73,7 +73,7 @@ public sealed partial class MainWindow : Window
     internal bool ChromeUsesBundledTypefaceForTest =>
         AddressBar.FontFamily.Source.Contains("#Inter 18pt", StringComparison.Ordinal) &&
         NewTabButton.FontFamily.Source.Contains("#Inter 18pt", StringComparison.Ordinal);
-    internal bool DownloadsFlyoutHasCompactPanelForTest => DownloadsFlyout.FlyoutPresenterStyle is not null && DownloadsList.MaxHeight == 286;
+    internal bool DownloadsFlyoutHasCompactPanelForTest => DownloadsFlyout.FlyoutPresenterStyle is not null && DownloadsList.MaxHeight is >= 120 and <= 396;
     internal bool ToolbarChromeHasNoTabDivider =>
         Grid.GetRowSpan(ToolbarGlassSurface) == 2 &&
         ToolbarGlassSurface.BorderThickness.Bottom == 0;
@@ -2501,14 +2501,14 @@ public sealed partial class MainWindow : Window
     }
 
     private void OnSidebarDownloadsClick(object sender, RoutedEventArgs e) =>
-        DownloadsFlyout.ShowAt(SidebarDownloadsButton);
+        ShowDownloadsPopover(fromToolbar: false);
 
     internal bool DownloadsWorkspaceIsRemovedForTest =>
         RootGrid.FindName("VaultHost") is null &&
         RootGrid.FindName("VaultWindowFrame") is null &&
         RootGrid.FindName("VaultToolbarSearchBox") is null &&
         SidebarDownloadsButton.ContextFlyout is null &&
-        ReferenceEquals(DownloadsButton.Flyout, DownloadsFlyout);
+        ReferenceEquals(Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase.GetAttachedFlyout(DownloadsButton), DownloadsFlyout);
     private void OnCopyUrlClick(object sender, RoutedEventArgs e)
     {
         if (ActiveTab?.Engine.State.Uri is { } uri && uri.Scheme != "data")

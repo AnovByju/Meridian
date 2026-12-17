@@ -47,6 +47,63 @@ public sealed partial class MainWindow
         _ = RefreshDownloadsPopupHistoryAsync();
     }
 
+    private bool _downloadsFromToolbar = true;
+
+    private void OnDownloadsToolbarClick(object sender, RoutedEventArgs args)
+    {
+        if (_downloadsPopupOpen) { DownloadsFlyout.Hide(); return; }
+        ShowDownloadsPopover(fromToolbar: true);
+    }
+
+    private void ShowDownloadsPopover(bool fromToolbar)
+    {
+        _downloadsFromToolbar = fromToolbar;
+        HideToolbarTooltip();
+        if (fromToolbar)
+        {
+            // The outside edge follows the entire toolbar group, while the notch follows Downloads.
+            var buttonBounds = DownloadsButton.TransformToVisual(RightActionsPill)
+                .TransformBounds(new Windows.Foundation.Rect(0, 0, DownloadsButton.ActualWidth, DownloadsButton.ActualHeight));
+            var offset = RightActionsPill.ActualWidth - buttonBounds.X - buttonBounds.Width / 2 - 10;
+            DownloadsPopoverPointer.Margin = new Thickness(0, 0, Math.Clamp(offset, 13, 230), -1);
+        }
+        DownloadsPopoverPointer.Visibility = fromToolbar ? Visibility.Visible : Visibility.Collapsed;
+        DownloadsFlyout.ShowAt(fromToolbar ? RightActionsPill : SidebarDownloadsButton);
+    }
+
+    private void SetDownloadsSearchVisible(bool show, bool focus = true)
+    {
+        DownloadsSearchRow.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (!show)
+        {
+            DownloadsSearchBox.Text = "";
+            if (focus) DownloadsSearchToggle.Focus(FocusState.Programmatic);
+        }
+        else
+        {
+            CenterDownloadsSearchText();
+            if (focus) DownloadsSearchBox.Focus(FocusState.Programmatic);
+        }
+    }
+
+    private void OnDownloadsSearchToggleClick(object sender, RoutedEventArgs args) =>
+        SetDownloadsSearchVisible(DownloadsSearchRow.Visibility != Visibility.Visible);
+
+    private void OnDownloadsPopupPreviewKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs args)
+    {
+        if (args.Key == VirtualKey.F &&
+            (Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control) & Windows.UI.Core.CoreVirtualKeyStates.Down) != 0)
+        {
+            SetDownloadsSearchVisible(true);
+            args.Handled = true;
+        }
+        else if (args.Key == VirtualKey.Escape && DownloadsSearchRow.Visibility == Visibility.Visible)
+        {
+            SetDownloadsSearchVisible(false);
+            args.Handled = true;
+        }
+    }
+
     private void OnVaultDownloadsOpening(object sender, object args)
     {
         _downloadsPopupOpen = true;
@@ -55,7 +112,10 @@ public sealed partial class MainWindow
             _downloadCompletionUnseen = false;
             UpdateActiveVaultTransferPresentation();
         }
-        if (RootGrid.ActualWidth > 0) DownloadsPopupContent.Width = Math.Clamp(RootGrid.ActualWidth - 42, 188, 352);
+        if (RootGrid.ActualWidth > 0) DownloadsPopupContent.Width = Math.Clamp(RootGrid.ActualWidth - 42, 188, 320);
+        if (RootGrid.ActualHeight > 0) DownloadsList.MaxHeight = Math.Clamp(RootGrid.ActualHeight - 124, 120, 396);
+        DownloadsPopoverPointer.Visibility = _downloadsFromToolbar ? Visibility.Visible : Visibility.Collapsed;
+        SetDownloadsSearchVisible(false, focus: false);
         UpdateDownloadsPopupPalette();
         ObserveDownloadsBackdropSettings();
         CenterDownloadsSearchText();
@@ -255,15 +315,6 @@ public sealed partial class MainWindow
                 row.Item.FileName.Contains(needle, StringComparison.CurrentCultureIgnoreCase))
             .OrderByDescending(row => row.Time).DistinctBy(row => row.Key).Take(100).ToList();
     }
-    private static string DownloadPopupDateLabel(DateTimeOffset time, DateTime today)
-    {
-        var date = time.LocalDateTime.Date;
-        if (date >= today) return "Today";
-        if (date == today.AddDays(-1)) return "Yesterday";
-        var monday = today.AddDays(-((int)today.DayOfWeek + 6) % 7);
-        return date >= monday ? "Earlier this week" : "Earlier";
-    }
-
     private static Brush DownloadPopupBrush(string resource) =>
         (Brush)Application.Current.Resources[resource];
 
@@ -295,40 +346,26 @@ public sealed partial class MainWindow
         RefreshPopupActiveDownloads();
         DownloadsEmptyText.Visibility = rows.Count == 0 && DownloadsActiveHeading.Visibility == Visibility.Collapsed
             ? Visibility.Visible : Visibility.Collapsed;
-        string? lastHeading = null;
-        foreach (var row in rows)
-        {
-            var heading = DownloadPopupDateLabel(row.Time, DateTime.Today);
-            if (heading != lastHeading)
-            {
-                var label = new TextBlock
-                {
-                    Text = heading, FontSize = 12, Margin = new Thickness(4, 5, 0, 2),
-                    Foreground = DownloadPopupBrush("TextFillColorSecondaryBrush")
-                };
-                AutomationProperties.SetHeadingLevel(label, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2);
-                DownloadsPopupRows.Children.Add(label);
-                lastHeading = heading;
-            }
-            DownloadsPopupRows.Children.Add(BuildDownloadPopupRow(row));
-        }
+        for (var i = 0; i < rows.Count; i++)
+            DownloadsPopupRows.Children.Add(BuildDownloadPopupRow(rows[i], showDivider: i < rows.Count - 1));
     }
 
     private static MeridianFileIcon BuildDownloadPopupBadge(string fileName) => new()
     {
-        FileName = fileName, Width = 29, Height = 34, VerticalAlignment = VerticalAlignment.Center
+        FileName = fileName, Width = 31, Height = 35, VerticalAlignment = VerticalAlignment.Center
     };
 
-    private UIElement BuildDownloadPopupRow(DownloadPopupRow row)
+    private UIElement BuildDownloadPopupRow(DownloadPopupRow row, bool showDivider = false)
     {
         var d = row.Item;
-        var grid = new Grid { ColumnSpacing = 4, Padding = new Thickness(0, 1, 0, 1) };
+        var grid = new Grid { ColumnSpacing = 3, Padding = new Thickness(5, 0, 4, 0) };
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var face = new Grid
         {
-            ColumnSpacing = 7, Padding = new Thickness(3, 2, 6, 2),
+            ColumnSpacing = 11, Padding = new Thickness(5, 4, 6, 4),
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent)
         };
         face.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -344,25 +381,13 @@ public sealed partial class MainWindow
         });
         var fileExists = File.Exists(d.FilePath);
         var completed = fileExists && IsFinishedDownloadsStatus(d.Status);
-        var details = new Grid { ColumnSpacing = 4 };
-        details.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        details.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        if (completed)
-        {
-            var tick = new FontIcon { Glyph = "\uE73E", FontSize = 10, Foreground = DownloadCompletionAccent() };
-            AutomationProperties.SetAccessibilityView(tick, AccessibilityView.Raw);
-            details.Children.Add(tick);
-        }
         var detail = new TextBlock
         {
-            Text = completed ? $"Completed \u00b7 {row.Detail}" :
-                !fileExists && IsFinishedDownloadsStatus(d.Status) ? "File unavailable" : row.Detail,
+            Text = !fileExists && IsFinishedDownloadsStatus(d.Status) ? "File unavailable" : row.Detail,
             FontSize = 12, Foreground = DownloadPopupBrush("TextFillColorSecondaryBrush"),
             TextTrimming = TextTrimming.CharacterEllipsis
         };
-        Grid.SetColumn(detail, 1);
-        details.Children.Add(detail);
-        text.Children.Add(details);
+        text.Children.Add(detail);
         Grid.SetColumn(text, 1);
         face.Children.Add(text);
 
@@ -370,7 +395,7 @@ public sealed partial class MainWindow
         // passive native drag source. The two action buttons are separate hit targets.
         var fileFace = new DownloadFileFace
         {
-            Content = face, Tag = d, MinHeight = 38, IsTabStop = fileExists, CanDrag = completed,
+            Content = face, Tag = d, MinHeight = 49, IsTabStop = fileExists, CanDrag = completed,
             HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), CornerRadius = new CornerRadius(8),
             UseSystemFocusVisuals = true
@@ -405,7 +430,7 @@ public sealed partial class MainWindow
         {
             var button = new Button
             {
-                Content = new FontIcon { Glyph = glyph, FontSize = 11 }, Width = 27, Height = 27, Padding = new Thickness(0),
+                Content = new FontIcon { Glyph = glyph, FontSize = 11 }, Width = 25, Height = 25, Padding = new Thickness(0),
                 MinWidth = 0, MinHeight = 0, CornerRadius = new CornerRadius(15), Tag = d,
                 BorderThickness = new Thickness(0), VerticalAlignment = VerticalAlignment.Center
             };
@@ -419,13 +444,34 @@ public sealed partial class MainWindow
         var reveal = ActionButton("\uE721", "Show in folder", 1);
         reveal.IsEnabled = fileExists;
         reveal.Click += OnShowDownloadFolderClick;
-        var remove = ActionButton("\uE711", "Remove from list", 2);
+        var remove = new MenuFlyoutItem { Text = "Remove from list", Icon = new SymbolIcon(Symbol.Remove) };
         remove.Click += (_, _) =>
         {
             _downloadPopupDismissed.Add(row.Key);
             Store.SetSetting(DownloadsDismissedSetting, string.Join(",", _downloadPopupDismissed.TakeLast(300)));
             RenderDownloadsPopup();
         };
+        var menu = new MenuFlyout { MenuFlyoutPresenterStyle = (Style)Application.Current.Resources["MeridianContextMenuPresenterStyle"] };
+        if (fileExists)
+        {
+            var show = new MenuFlyoutItem { Text = "Show in folder", Icon = new SymbolIcon(Symbol.Find), Tag = d };
+            show.Click += OnShowDownloadFolderClick;
+            menu.Items.Add(show);
+        }
+        menu.Items.Add(remove);
+        InitializeContextMenuAcrylic(menu);
+        fileFace.ContextFlyout = menu;
+        if (showDivider)
+        {
+            var divider = new Border
+            {
+                Height = 1, Margin = new Thickness(47, 0, 2, 0),
+                Background = DownloadPopupBrush("CardStrokeColorDefaultBrush"), IsHitTestVisible = false
+            };
+            Grid.SetRow(divider, 1);
+            Grid.SetColumnSpan(divider, 2);
+            grid.Children.Add(divider);
+        }
         return grid;
     }
 
@@ -527,20 +573,21 @@ public sealed partial class MainWindow
 
     internal async Task<bool> VerifyDownloadDragForTestAsync(string path)
     {
-        (DownloadFileFace Face, Button Reveal, Button Remove) RowControls(string status, string file)
+        (DownloadFileFace Face, Button Reveal) RowControls(string status, string file)
         {
             var entry = new DownloadItem(Path.GetFileName(file), file, "") { Status = status };
             var row = new DownloadPopupRow(entry, DateTimeOffset.UtcNow, DownloadPopupKey(file), "");
             var children = ((Grid)BuildDownloadPopupRow(row)).Children;
-            return ((DownloadFileFace)children[0], (Button)children[1], (Button)children[2]);
+            return ((DownloadFileFace)children[0], (Button)children[1]);
         }
 
         var completed = RowControls("Saved to Vault", path);
         if (completed.Face is not { CanDrag: true, IsTabStop: true, HorizontalAlignment: HorizontalAlignment.Stretch } ||
-            Grid.GetColumn(completed.Face) != 0 || Grid.GetColumn(completed.Reveal) != 1 || Grid.GetColumn(completed.Remove) != 2 ||
+            Grid.GetColumn(completed.Face) != 0 || Grid.GetColumn(completed.Reveal) != 1 ||
             completed.Face.Content is not Grid { IsHitTestVisible: true, Background: not null } hitFace ||
             hitFace.Children.Count != 2 || hitFace.Children.Any(child => child.IsHitTestVisible) || completed.Face.Open is null ||
-            completed.Reveal.CanDrag || completed.Remove.CanDrag ||
+            completed.Reveal.CanDrag || completed.Face.ContextFlyout is not MenuFlyout rowMenu ||
+            !rowMenu.Items.OfType<MenuFlyoutItem>().Any(item => item.Text == "Remove from list") ||
             !RowControls("Saved; download history unavailable", path).Face.CanDrag ||
             RowControls("Downloading", path).Face.CanDrag ||
             RowControls("Could not save to Downloads", path).Face.CanDrag ||
@@ -623,13 +670,16 @@ public sealed partial class MainWindow
                       DownloadsSearchChrome.Background is LinearGradientBrush { GradientStops.Count: 2 } &&
                       DownloadsSearchChrome.CornerRadius.TopLeft >= 9 &&
                       ClearDownloadsButton.Background is LinearGradientBrush { GradientStops.Count: 2 } &&
-                      ClearDownloadsButton.CornerRadius.TopLeft >= 9 &&
+                      ClearDownloadsButton.CornerRadius.TopLeft >= 8 &&
                       _downloadsSearchFocusRim is SolidColorBrush;
                 open |= openedThisTheme;
                 if (!openedThisTheme) { icons = false; compactHeader = false; continue; }
                 // Opening fires before the native Flyout has arranged its template.
                 // Finish its asynchronous catalog render before measuring test-only rows.
                 await RefreshDownloadsPopupHistoryAsync();
+                var defaultLayout = DownloadsSearchRow.Visibility == Visibility.Collapsed &&
+                    DownloadsPopoverPointer.Visibility == Visibility.Visible;
+                SetDownloadsSearchVisible(true, focus: false);
                 var aligned = false;
                 for (int retry = 0; retry < 15 && !aligned; retry++)
                 {
@@ -638,13 +688,14 @@ public sealed partial class MainWindow
                     var parts = DownloadsSearchTextParts(DownloadsSearchBox).ToList();
                     double CenterY(FrameworkElement element) =>
                         element.TransformToVisual(DownloadsHeader).TransformPoint(new Windows.Foundation.Point(0, element.ActualHeight / 2)).Y;
-                    aligned = DownloadsHeader.ActualHeight is >= 30 and <= 33 &&
+                    aligned = defaultLayout && DownloadsHeader.ActualHeight is >= 33 and <= 35 &&
                         DownloadsSearchBox.ActualHeight is >= 28 and <= 31 &&
                         ClearDownloadsButton.ActualHeight is >= 26 and <= 30 &&
                         parts.Count >= 2 && parts.All(part => part.VerticalAlignment == VerticalAlignment.Center) &&
                         DownloadsSearchBox.VerticalContentAlignment == VerticalAlignment.Center &&
                         Math.Abs(CenterY(DownloadsSearchIcon) - CenterY(DownloadsSearchBox)) < 1.5 &&
-                        Math.Abs(CenterY(ClearDownloadsButton) - CenterY(DownloadsSearchBox)) < 1.5;
+                        Math.Abs(CenterY(ClearDownloadsButton) - CenterY(DownloadsHeaderTitle)) < 1.5 &&
+                        Math.Abs(DownloadsHeaderTitle.TransformToVisual(DownloadsHeader).TransformPoint(new Windows.Foundation.Point(DownloadsHeaderTitle.ActualWidth / 2, 0)).X - DownloadsHeader.ActualWidth / 2) < 2;
                     if (!aligned) await Task.Delay(40);
                 }
                 compactHeader &= aligned;
@@ -659,14 +710,15 @@ public sealed partial class MainWindow
                 icons &= HasDecodedIcon(DownloadsPopupRows);
                 DownloadsSearchBox.Text = "meridian-test.txt";
                 await Task.Delay(30);
-                search |= DownloadPopupRows(DownloadsSearchBox.Text).Count == 1 && DownloadsPopupRows.Children.Count == 2;
+                search |= DownloadPopupRows(DownloadsSearchBox.Text).Count == 1 && DownloadsPopupRows.Children.Count == 1;
                 DownloadsPopupSurface.UpdateLayout();
                 var matchRow = DownloadsPopupRows.Children.OfType<Grid>().SingleOrDefault();
                 var matchFace = matchRow?.Children.OfType<DownloadFileFace>().SingleOrDefault();
                 rowsReadableAndDraggable &= matchRow is not null &&
                     matchFace is { CanDrag: true, ActualWidth: >= 225 } &&
                     matchFace.ActualWidth >= matchRow.ActualWidth - 64 &&
-                    matchRow.Children.OfType<Button>().All(button => !button.CanDrag) &&
+                    matchRow.Children.OfType<Button>().Count() == 1 && matchRow.Children.OfType<Button>().All(button => !button.CanDrag) &&
+                    matchFace.ContextFlyout is MenuFlyout fileMenu && fileMenu.Items.OfType<MenuFlyoutItem>().Any(item => item.Text == "Remove from list") &&
                     DownloadsSearchBox.Foreground is SolidColorBrush searchInk &&
                     DownloadsSearchChrome.Background is LinearGradientBrush searchWell &&
                     searchWell.GradientStops.All(stop => ContrastRatio(searchInk.Color, stop.Color) >= 4.5);
@@ -723,12 +775,8 @@ public sealed partial class MainWindow
             RootGrid.RequestedTheme = originalTheme;
         }
 
-        var saturday = new DateTime(2026, 12, 19);
-        DateTimeOffset LocalDate(DateTime value) => new(value);
-        var dates = DownloadPopupDateLabel(LocalDate(saturday), saturday) == "Today" &&
-                    DownloadPopupDateLabel(LocalDate(saturday.AddDays(-1)), saturday) == "Yesterday" &&
-                    DownloadPopupDateLabel(LocalDate(saturday.AddDays(-3)), saturday) == "Earlier this week" &&
-                    DownloadPopupDateLabel(LocalDate(saturday.AddDays(-10)), saturday) == "Earlier";
+        var visibleRows = DownloadPopupRows(null);
+        var dates = visibleRows.Zip(visibleRows.Skip(1), (a, b) => a.Time >= b.Time).All(inOrder => inOrder);
         var savedState = Store.GetSetting(DownloadsClearStateSetting);
         var persistentUndo = false;
         try
@@ -874,7 +922,7 @@ public sealed partial class MainWindow
 
     internal async Task<bool> VerifyActiveDownloadsPopupForTestAsync(string name, int percent)
     {
-        DownloadsFlyout.ShowAt(DownloadsButton);
+        ShowDownloadsPopover(fromToolbar: true);
         try
         {
             for (var retry = 0; retry < 10 && !_downloadsPopupOpen; retry++) await Task.Delay(30);

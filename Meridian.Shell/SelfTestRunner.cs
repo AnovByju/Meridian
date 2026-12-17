@@ -850,11 +850,11 @@ internal static class SelfTestRunner
             Record("DownloadsWorkspaceRemoved", window.DownloadsWorkspaceIsRemovedForTest);
             var downloadPopup = await window.VerifyDownloadsPopupForTestAsync();
             Record("DownloadsToolbarOpensPopupInBothThemes", downloadPopup.Opened && downloadPopup.Theme);
-            Record("DownloadsPopupFiltersAndGroups", downloadPopup.Search && downloadPopup.Dates);
+            Record("DownloadsPopupFiltersAndSortsNewestFirst", downloadPopup.Search && downloadPopup.Dates);
             Record("DownloadsPopupScrollsInsideTheList", downloadPopup.Scroll);
             Record("FileIconPackRendersInBothThemes", downloadPopup.Icons);
             Record("DownloadsPopupSearchAndClearUseGlassInBothThemes", downloadPopup.GlassHeader);
-            Record("DownloadsPopupSearchAndClearStayCompactAndAligned", downloadPopup.CompactHeader);
+            Record("DownloadsPopupCenteredHeaderAndOptionalSearch", downloadPopup.CompactHeader);
             Record("DownloadsClearCanBeUndoneAfterReopening", downloadPopup.PersistentUndo);
             Record("DownloadsSearchContrastAndWideFileDragTarget", downloadPopup.RowsReadableAndDraggable);
             if (downloadTab.Engine is Engine.WebView2TabEngine imageEngine)
