@@ -104,6 +104,9 @@ public partial class App : Application
             else if (cmd.Contains("--startup-smoke", StringComparer.OrdinalIgnoreCase) &&
                      cmd.Contains("--overview-preview", StringComparer.OrdinalIgnoreCase))
                 _ = mainWindow.OpenCheckedOverviewPreviewAsync();
+            else if (cmd.Contains("--startup-smoke", StringComparer.OrdinalIgnoreCase) &&
+                     cmd.Contains("--sidebar-preview", StringComparer.OrdinalIgnoreCase))
+                _ = mainWindow.OpenCheckedSidebarPreviewAsync();
             else if (TryParseLaunchUrl(cmd, out var launchUri))
                 _ = mainWindow.OpenTabAsync(launchUri, activate: true);
         }

@@ -25,6 +25,7 @@ public sealed partial class MainWindow
         if (value == _glassTintStrength) return;
         _glassTintStrength = value;
         SidebarGlass.SetTintStrength(SidebarPanel, value);
+        if (IsSidebarVisible) RefreshOpticalSidebar();
 
         foreach (var (panel, binding) in _tintPopupBindings.ToArray())
             if (panel.IsLoaded && !((ReferenceEquals(panel, DownloadsPopupSurface) || ReferenceEquals(panel, HistoryPopupSurface)) && panel.Background is ImageBrush))

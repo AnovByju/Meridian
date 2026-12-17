@@ -236,6 +236,8 @@ public sealed partial class MainWindow : Window
         // Keep the interactive sidebar in the window plane; 3D shadow elevation
         // can leave WinUI hit testing out of sync with the painted controls.
         GlassSurface.Apply(SidebarPanel, withShadow: false, isSidebar: true);
+        SidebarPanel.SizeChanged += (_, _) => RefreshOpticalSidebar();
+        SidebarPanel.ActualThemeChanged += (_, _) => RefreshOpticalSidebar();
         InitializeToolbarCustomization();
         InitializeAutomaticDrafts();
         InitializeChromeMenuAppearance();
@@ -2157,7 +2159,6 @@ public sealed partial class MainWindow : Window
                 ToolbarPageBackdrop.Background = new SolidColorBrush(KeepChromeReadable(fallback, PickChromeTheme(fallback)));
             GlassSurface.SetAdaptiveTint(ToolbarGlassSurface, tint);
             ApplyChromePalette(tint);
-            RefreshOpticalSidebar();
         }
         catch (Exception ex)
         {
@@ -2174,6 +2175,7 @@ public sealed partial class MainWindow : Window
         var tint = theme == ElementTheme.Default ? null : pageColor;
         SidebarGlass.SetPageTint(SidebarPanel, tint);
         RefreshSidebarGutter(tint);
+        RefreshOpticalSidebar();
         if (_chromeTheme == theme && _chromePageTint == tint) return;
         _chromeTheme = theme;
         _chromePageTint = tint;

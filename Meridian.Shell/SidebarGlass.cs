@@ -211,7 +211,7 @@ internal static class SidebarGlass
     }
 
     internal static bool IsSingleTranslucentPane(Brush? brush) =>
-        brush is LinearGradientBrush { GradientStops.Count: 3 } stops &&
+        brush is ImageBrush || brush is LinearGradientBrush { GradientStops.Count: 3 } stops &&
         stops.GradientStops.All(s => s.Color.A is >= 176 and <= 232);
 
     internal static LinearGradientBrush CreateLensRim(bool dark, bool inset)

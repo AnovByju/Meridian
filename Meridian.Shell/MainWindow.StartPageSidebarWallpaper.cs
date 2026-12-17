@@ -18,6 +18,7 @@ public sealed partial class MainWindow
         var inset = wide ? 0 : _sidebarDocked ? SidebarDockInset :
             _appliedVerticalTabs && tabsVisibility == Visibility.Visible ? SidebarPanel.Width + 24 : 0;
         WebViewHost.Margin = new Thickness(inset, 0, 0, 0);
+        if (IsSidebarVisible) RefreshOpticalSidebar();
         RefreshSidebarGutter(_chromePageTint);
     }
 

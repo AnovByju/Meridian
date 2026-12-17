@@ -78,8 +78,6 @@ public sealed partial class MainWindow
         if (popup.IsOpen) Open();
     }
 
-    private void RefreshOpticalSidebar() => SidebarGlass.Refresh(SidebarPanel);
-
     internal async Task<(bool Sidebar, bool Dropdown, bool Fallback)> CheckOpticalSurfacesAsync()
     {
         if (!OpticalGlassAllowed()) return (false, false, true);
@@ -117,7 +115,7 @@ public sealed partial class MainWindow
     }
 
     private async Task SetOpticalGlassAsync(Border panel, Func<bool> visible, bool addressMenu = false,
-        Windows.UI.Color? downloadsTone = null)
+        Windows.UI.Color? downloadsTone = null, bool sidebarGlass = false)
     {
         var tab = ActiveTab;
         var uri = tab?.Engine.State.Uri;
@@ -139,8 +137,11 @@ public sealed partial class MainWindow
             var ph = panel.ActualHeight;
             var vw = WebViewHost.ActualWidth;
             var vh = WebViewHost.ActualHeight;
+            // Docked webpages start to the right of the sidebar. Borrow the
+            // adjoining edge when there is no page directly under the pane.
+            var sourceX = sidebarGlass ? Math.Clamp(bounds.X, 0, Math.Max(0, vw - pw)) : bounds.X;
             if (!double.IsFinite(bounds.X + bounds.Y) || Math.Min(Math.Min(pw, ph), Math.Min(vw, vh)) < 8 ||
-                bounds.X >= vw || bounds.Y >= vh || bounds.X + pw <= 0 || bounds.Y + ph <= 0)
+                sourceX >= vw || bounds.Y >= vh || sourceX + pw <= 0 || bounds.Y + ph <= 0)
             {
                 if (_isSelfTest) Diagnostics.Log("INFO", $"Optical glass empty bounds: {panel.Name} ({pw:F0}x{ph:F0}) at ({bounds.X:F0},{bounds.Y:F0}), host {vw:F0}x{vh:F0}.");
                 return;
@@ -178,7 +179,7 @@ public sealed partial class MainWindow
             var corner = panel.CornerRadius.TopLeft;
             var tintStrength = _glassTintStrength;
             var pixels = await Task.Run(() => downloadsTone is { } tone
-                    ? DrawDownloadsFrost(source, (int)sw, (int)sh, w, h, pw, ph, bounds.X, bounds.Y, vw, vh, tone, dark, tintStrength)
+                    ? DrawDownloadsFrost(source, (int)sw, (int)sh, w, h, pw, ph, sourceX, bounds.Y, vw, vh, tone, dark, tintStrength)
                     : DrawOpticalRim(source, (int)sw, (int)sh, w, h,
                         pw, ph, bounds.X, bounds.Y, vw, vh, corner, dark, addressMenu));
             if (!Current()) return;
