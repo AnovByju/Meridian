@@ -166,7 +166,8 @@ internal static class SelfTestRunner
             Record("LogoMetadata",
                 typeof(App).Assembly.GetCustomAttribute<AssemblyProductAttribute>()?.Product == "Meridian" &&
                 typeof(App).Assembly.GetCustomAttribute<AssemblyDescriptionAttribute>()?.Description == "Meridian browser" &&
-                typeof(App).Assembly.GetCustomAttribute<AssemblyFileVersionAttribute>()?.Version == "1.0.0.0",
+                Version.TryParse(typeof(App).Assembly.GetCustomAttribute<AssemblyFileVersionAttribute>()?.Version, out var fileVersion) &&
+                fileVersion.ToString(3) == typeof(App).Assembly.GetName().Version?.ToString(3),
                 "product, description, and version");
             Record("ExplicitAppUserModelId",
                 AppIcon.AppUserModelId == "Meridian.Browser",
