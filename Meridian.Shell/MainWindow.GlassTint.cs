@@ -98,7 +98,8 @@ public sealed partial class MainWindow
     private void ApplyContextGlassTint(MenuFlyoutPresenter presenter, ElementTheme theme)
     {
         // Only change the Rust Glass context style, not default/native menus.
-        if (!_tintedContextMenus.TryGetValue(presenter, out _) && presenter.Background is not PopupGaussianBrush) return;
+        if (!_tintedContextMenus.TryGetValue(presenter, out _) && presenter.Background is not PopupGaussianBrush &&
+            !presenter.Items.Any(ContextMenuAppearance.IsStyledRow)) return;
         if (!OpticalGlassAllowed() || _isHighContrast)
         {
             // Recover the native theme's solid fallback; never tint a high-contrast menu.
@@ -111,7 +112,14 @@ public sealed partial class MainWindow
         if (presenter.Background is not ImageBrush &&
             (presenter.Background is not PopupGaussianBrush current || current.TintStrength != _glassTintStrength || current.FallbackColor != neutral))
             presenter.Background = new PopupGaussianBrush { TintStrength = _glassTintStrength, FallbackColor = neutral };
-        _tintedContextMenus.GetValue(presenter, _ => new object());
+        if (!_tintedContextMenus.TryGetValue(presenter, out _))
+        {
+            presenter.Padding = new Thickness(3);
+            presenter.CornerRadius = new CornerRadius(12);
+            foreach (var item in presenter.Items.OfType<MenuFlyoutItemBase>())
+                ContextMenuAppearance.ApplyRow(item);
+            _tintedContextMenus.Add(presenter, new object());
+        }
         QueueContextMenuPageFrost(presenter, theme, neutral);
     }
 

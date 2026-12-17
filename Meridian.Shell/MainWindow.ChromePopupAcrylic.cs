@@ -8,6 +8,8 @@ public sealed partial class MainWindow
 {
     private void OnStyledContextTargetLoaded(object sender, RoutedEventArgs args)
     {
+        if (sender is Button { Tag: BookmarkEntry } bookmark)
+            ContextMenuAppearance.ApplySidebarButtonHover(bookmark);
         if (sender is FrameworkElement { ContextFlyout: MenuFlyout menu })
             InitializeContextMenuAcrylic(menu);
     }

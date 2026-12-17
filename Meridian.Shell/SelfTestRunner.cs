@@ -568,7 +568,7 @@ internal static class SelfTestRunner
             Record("OpenTab", window.Tabs.Count == 2 && ReferenceEquals(window.ActiveTab, tab2));
             Record("TabStripShownWithTwoTabs", window.IsTabStripVisible);
             Record("NamedGroupsAndVerticalTabsPreserveSelection", window.VerifyTabOrganizationForTest());
-            Record("SidebarButtonShowsAndHidesVerticalTabs", await window.VerifySidebarVerticalButtonForTestAsync());
+            Record("SettingsControlsVerticalTabsWithoutSidebarShortcut", await window.VerifyVerticalTabsSettingsForTestAsync());
             Record("SidebarReferenceLayoutKeepsTabsAndDownloads", await window.VerifyReferenceSidebarForTestAsync());
             Record("SidebarOpeningKeepsAddressSuggestionsClosed", await window.VerifySidebarDoesNotOpenAddressSuggestionsAsync());
             Record("SidebarGlassIsContinuousWithoutFooterRule", await window.VerifyContinuousSidebarMaterialAsync());
@@ -1075,7 +1075,7 @@ internal static class SelfTestRunner
 
             var miss = window.Store.GetCachedFaviconDataUri("https://uncached-selftest.invalid") is null;
             var cachePath = window.Store.GetFaviconCachePath("https://cached-selftest.test");
-            await File.WriteAllBytesAsync(cachePath, new byte[] { 137, 80, 78, 71 });
+            await File.WriteAllBytesAsync(cachePath, await File.ReadAllBytesAsync(AppIcon.LogoPath));
             var hit = window.Store.GetCachedFaviconDataUri("https://cached-selftest.test")?.StartsWith("data:image/png;base64,") == true;
             try { File.Delete(cachePath); } catch { }
             Record("FaviconCacheHitMiss", miss && hit);

@@ -41,7 +41,7 @@ public sealed partial class SettingsWindow
     private void AddSettingsSection(string title)
     {
         var heading = new TextBlock { Text = title, FontSize = 13, FontWeight = FontWeights.SemiBold,
-            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(2, 5, 0, 0) };
+            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 5, 0, 0) };
         AutomationProperties.SetHeadingLevel(heading, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level3);
         PaneContentHost.Children.Add(heading);
         _settingsSectionRows = new StackPanel { Spacing = 7 };
@@ -85,6 +85,7 @@ public sealed partial class SettingsWindow
             button.Height = size;
             button.MaxHeight = size;
             button.HorizontalAlignment = HorizontalAlignment.Left;
+            button.VerticalAlignment = VerticalAlignment.Center;
             button.VerticalContentAlignment = VerticalAlignment.Center;
             button.Padding = fixedIcon ? new Thickness(2) : new Thickness(10, 2, 10, 2);
             button.FontSize = 12;

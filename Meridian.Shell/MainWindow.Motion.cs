@@ -12,11 +12,12 @@ namespace Meridian.Shell;
 
 public sealed partial class MainWindow
 {
-    private static readonly TimeSpan SidebarOpenMotion = TimeSpan.FromMilliseconds(168);
-    private static readonly TimeSpan SidebarCloseMotion = TimeSpan.FromMilliseconds(132);
-    private static readonly TimeSpan AddressRevealMotion = TimeSpan.FromMilliseconds(96);
+    private static readonly TimeSpan SidebarOpenMotion = MotionTokens.Extended(168);
+    // Closing is intentionally snappy; leave the extended timing on opening.
+    private static readonly TimeSpan SidebarCloseMotion = TimeSpan.FromMilliseconds(145);
+    private static readonly TimeSpan AddressRevealMotion = MotionTokens.Extended(96);
 
-    private static readonly TimeSpan ToolbarHistoryMotion = TimeSpan.FromMilliseconds(105);
+    private static readonly TimeSpan ToolbarHistoryMotion = MotionTokens.Extended(105);
 
     private readonly UISettings _browserMotionSystem = new();
     private readonly AccessibilitySettings _browserMotionAccessibility = new();
@@ -25,6 +26,9 @@ public sealed partial class MainWindow
     private bool _sidebarExitKeepsLayout;
     private long _sidebarMotionRevision;
     private Storyboard? _sidebarFade;
+    private Visual? _sidebarSqueezeVisual;
+    private CompositionClip? _sidebarOriginalClip;
+    private float _sidebarExitTravel;
     private DispatcherTimer? _sidebarSettleTimer;
     private long _sidebarSettleDeadline;
     private FrameworkElement? _addressRevealTarget;
@@ -32,8 +36,9 @@ public sealed partial class MainWindow
     private bool _addressRevealStarted;
     private CompositionClip? _addressRevealRestClip;
     private float _addressRevealRestOpacity;
-    private long _newTabPointerTime = -1;
 
+
+    private bool SidebarExitIsAnimating => !_sidebarTargetOpen && _sidebarFade is not null;
     private bool SidebarLayoutOpen => _sidebarTargetOpen || _sidebarExitKeepsLayout;
     private bool AllowsBrowserMotion() => !_isSelfTest && MotionTokens.ShouldAnimate(Store);
 
@@ -57,14 +62,7 @@ public sealed partial class MainWindow
             if (e.WindowActivationState != WindowActivationState.Deactivated) RefreshBrowserMotion();
         };
 
-        NewTabButton.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) =>
-        {
-            if (e.GetCurrentPoint(NewTabButton).Properties.IsLeftButtonPressed)
-                _newTabPointerTime = Environment.TickCount64;
-        }), true);
-        NewTabButton.PointerCanceled += (_, _) => _newTabPointerTime = -1;
-        NewTabButton.PointerExited += (_, _) => _newTabPointerTime = -1;
-        NewTabButton.PreviewKeyDown += (_, _) => _newTabPointerTime = -1;
+        MotionTokens.AttachWindowButtonFeedback(RootGrid, Store);
         RootGrid.PreviewKeyDown += (_, _) => ClearTabHandoffPointers();
     }
 
@@ -94,6 +92,7 @@ public sealed partial class MainWindow
         var animate = AllowsBrowserMotion();
         RefreshUtilityPopupMotion(animate);
         if (animate) return;
+        if (_tabHoverCard is not null) StopUtilitySqueeze(_tabHoverCard);
         SettleSidebarPresentation();
         StopAddressRevealPresentation();
         StopTabHandoff();
@@ -119,7 +118,7 @@ public sealed partial class MainWindow
             SidebarGlass.Refresh(SidebarPanel);
         }
         _sidebarTargetOpen = open;
-        UpdateToolbarCustomizationVisibility();
+        if (open || !useMotion) UpdateToolbarCustomizationVisibility();
         _sidebarExitKeepsLayout = useMotion && !open && (_appliedVerticalTabs || _sidebarDocked);
         SidebarPanel.IsHitTestVisible = open;
         if (!open) ReturnSidebarFocus();
@@ -136,36 +135,75 @@ public sealed partial class MainWindow
 
         try
         {
-            // Keep the painted material and its hit targets at their final geometry.
-            // Animate native opacity only; never move XAML's click targets.
+            // Reuse the running clip when direction changes, so its first frame
+            // begins at the compositor's current edge instead of jumping.
             var from = open ? 1 : SidebarPanel.Opacity;
             if (open)
-                MotionTokens.RevealChromeOpacity(SidebarSurfaceRoot, .90f, SidebarOpenMotion);
+                MotionTokens.RevealChromeOpacity(SidebarSurfaceRoot, .94f, SidebarOpenMotion);
             else
                 MotionTokens.StopChromeOpacity(SidebarSurfaceRoot);
             _sidebarFade?.Stop();
             SidebarPanel.Opacity = from;
             SidebarPanel.Visibility = Visibility.Visible;
-            if (open) ApplyTabOrganization();
-            RefreshOpticalSidebar();
+            if (open)
+            {
+                ApplyTabOrganization();
+                StartSidebarSqueeze(open: true);
+            }
+            else StartSidebarSqueeze(open: false);
             var duration = open ? SidebarOpenMotion : SidebarCloseMotion;
             var revision = _sidebarMotionRevision;
-            var fade = new DoubleAnimation
+            var storyboard = new Storyboard();
+            Timeline fade;
+            if (open)
             {
-                From = from, To = open ? 1 : 0, Duration = new Duration(duration),
-                EasingFunction = new CubicEase { EasingMode = open ? EasingMode.EaseOut : EasingMode.EaseIn },
-                EnableDependentAnimation = true
-            };
+                fade = new DoubleAnimation
+                {
+                    From = from, To = 1, Duration = new Duration(duration),
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                    EnableDependentAnimation = true
+                };
+            }
+            else
+            {
+                // Hold the frosted surface as its edge retracts; soften only the
+                // last few pixels instead of fading out the whole open sidebar.
+                var tail = new DoubleAnimationUsingKeyFrames { EnableDependentAnimation = true };
+                tail.KeyFrames.Add(new DiscreteDoubleKeyFrame { KeyTime = KeyTime.FromTimeSpan(TimeSpan.Zero), Value = from });
+                tail.KeyFrames.Add(new DiscreteDoubleKeyFrame
+                {
+                    KeyTime = KeyTime.FromTimeSpan(SidebarCloseMotion * (_sidebarExitTravel > 0 ? .74 : .25)),
+                    Value = from
+                });
+                tail.KeyFrames.Add(new EasingDoubleKeyFrame
+                {
+                    KeyTime = KeyTime.FromTimeSpan(duration), Value = 0,
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
+                });
+                fade = tail;
+            }
             Storyboard.SetTarget(fade, SidebarPanel);
             Storyboard.SetTargetProperty(fade, "Opacity");
-            var storyboard = new Storyboard();
             storyboard.Children.Add(fade);
+            if (!open && _sidebarDocked)
+            {
+                var headerFade = new DoubleAnimation
+                {
+                    From = 1, To = 0, Duration = new Duration(duration * .56),
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn },
+                    EnableDependentAnimation = true
+                };
+                Storyboard.SetTarget(headerFade, SidebarDockHeader);
+                Storyboard.SetTargetProperty(headerFade, "Opacity");
+                storyboard.Children.Add(headerFade);
+            }
             storyboard.Completed += (_, _) =>
             {
                 if (_sidebarMotionRevision == revision) SettleSidebarPresentation();
             };
             _sidebarFade = storyboard;
             storyboard.Begin();
+            if (open) RefreshOpticalSidebar();
 
             // Minimized/occluded compositor targets may not report completion
             // promptly. A guarded UI timer only settles final visibility; it
@@ -214,22 +252,103 @@ public sealed partial class MainWindow
                 SidebarCloseButton.ActualHeight / 2);
             var point = SidebarCloseButton.TransformToVisual(RootGrid).TransformPoint(local);
             var initial = _sidebarSettleTimer?.IsEnabled == true && visual.Scale == Vector3.One &&
+                ReferenceEquals(_sidebarSqueezeVisual, visual) && visual.Clip is InsetClip &&
                 HitsCloseButton(point);
             await Task.Delay(45);
             var opening = visual.Scale == Vector3.One && HitsCloseButton(point);
             var inputOpening = SidebarPanel.IsHitTestVisible;
             SetSidebarOpenWithMotion(false, verifyAnimatedPath: true);
-            var released = !SidebarPanel.IsHitTestVisible && !HitsCloseButton(point);
+            var released = !SidebarPanel.IsHitTestVisible && !HitsCloseButton(point) &&
+                ReferenceEquals(_sidebarSqueezeVisual, visual) && visual.Clip is InsetClip;
+            var closingClip = visual.Clip;
             SetSidebarOpenWithMotion(true, verifyAnimatedPath: true);
-            var reversed = SidebarPanel.IsHitTestVisible && HitsCloseButton(point);
-            await Task.Delay(320);
+            var reversed = SidebarPanel.IsHitTestVisible && HitsCloseButton(point) &&
+                ReferenceEquals(visual.Clip, closingClip);
+            await Task.Delay(SidebarOpenMotion + TimeSpan.FromMilliseconds(155));
             var final = SidebarCloseButton.TransformToVisual(RootGrid).TransformPoint(local);
-            var finalHit = HitsCloseButton(final);
+            var finalHit = HitsCloseButton(final) && _sidebarSqueezeVisual is null;
             var stable = Math.Abs(final.X - point.X) < 0.5 && Math.Abs(final.Y - point.Y) < 0.5;
-            return (initial && opening && released && reversed && finalHit && stable,
-                $"first={initial}, opening={opening}, closingReleases={released}, reversal={reversed}, settled={finalHit}, openingInput={inputOpening}, finalInput={SidebarPanel.IsHitTestVisible}, nativeOpacity={SidebarPanel.Opacity}, stable={stable}, point={point}, final={final}, scale={visual.Scale}");
+            var glass = SidebarPanel.Background;
+            var docked = _sidebarDocked;
+            SetSidebarOpenWithMotion(false, verifyAnimatedPath: true);
+            await Task.Delay(85);
+            var closeStable = SidebarExitIsAnimating && SidebarPanel.Visibility == Visibility.Visible &&
+                !SidebarPanel.IsHitTestVisible && SidebarPill.Visibility == Visibility.Collapsed &&
+                _sidebarDocked == docked && ReferenceEquals(SidebarPanel.Background, glass) &&
+                _sidebarSqueezeVisual == visual && _sidebarExitTravel >= SidebarPanel.ActualWidth - 1 &&
+                SidebarPanel.Opacity >= .95;
+            await Task.Delay(SidebarCloseMotion + TimeSpan.FromMilliseconds(130));
+            var closed = !SidebarExitIsAnimating && SidebarPanel.Visibility == Visibility.Collapsed &&
+                !_sidebarDocked && _sidebarSqueezeVisual is null;
+            return (initial && opening && released && reversed && finalHit && stable && closeStable && closed,
+                $"open={initial && opening && inputOpening}, inputReleased={released}, reversal={reversed}, openSettled={finalHit}, stable={stable}, fullWidthTuckAndStableGlass={closeStable}, closed={closed}");
         }
         finally { SetSidebarOpenWithMotion(false, animate: false); }
+    }
+
+    private void StartSidebarSqueeze(bool open)
+    {
+        _sidebarExitTravel = 0;
+        var visual = ElementCompositionPreview.GetElementVisual(SidebarPanel);
+        var comp = visual.Compositor;
+        var property = SidebarPanel.FlowDirection == FlowDirection.RightToLeft ? "LeftInset" : "RightInset";
+        var existing = ReferenceEquals(_sidebarSqueezeVisual, visual) ? visual.Clip as InsetClip : null;
+        if (existing is null && visual.Clip is not null) return; // Preserve the host's own clip.
+        var clip = existing ?? comp.CreateInsetClip();
+        var distance = (float)Math.Min(24, SidebarPanel.Width * .09);
+        var inset = comp.CreateScalarKeyFrameAnimation();
+        inset.Duration = open ? SidebarOpenMotion : SidebarCloseMotion;
+        inset.StopBehavior = AnimationStopBehavior.SetToFinalValue;
+        if (existing is not null)
+            inset.InsertExpressionKeyFrame(0, "this.StartingValue");
+        else
+        {
+            var start = open ? distance : 0;
+            inset.InsertKeyFrame(0, start);
+            if (property == "LeftInset") clip.LeftInset = start;
+            else clip.RightInset = start;
+            _sidebarOriginalClip = visual.Clip;
+            _sidebarSqueezeVisual = visual;
+            visual.Clip = clip;
+        }
+
+        if (open)
+        {
+            // Preserve the opening curve exactly unless reversing a live exit.
+            if (existing is null)
+            {
+                inset.InsertKeyFrame(.70f, .4f, MotionTokens.ChromeEase(comp));
+                inset.InsertKeyFrame(.85f, 2f, MotionTokens.ChromeExitEase(comp));
+            }
+            inset.InsertKeyFrame(1, 0, MotionTokens.ChromeEase(comp));
+        }
+        else
+        {
+            // Retract the whole trailing edge without scaling text, resizing the page,
+            // or capturing a new backdrop while the glass is moving.
+            _sidebarExitTravel = (float)(SidebarPanel.ActualWidth > 0 ? SidebarPanel.ActualWidth : SidebarPanel.Width);
+            var tuck = comp.CreateCubicBezierEasingFunction(new Vector2(.32f, .06f), new Vector2(.42f, 1));
+            inset.InsertKeyFrame(1, _sidebarExitTravel, tuck);
+        }
+        clip.StartAnimation(property, inset);
+    }
+
+    private void ResetSidebarSqueeze()
+    {
+        var visual = _sidebarSqueezeVisual;
+        if (visual is null) return;
+        _sidebarSqueezeVisual = null;
+        try
+        {
+            if (visual.Clip is InsetClip clip)
+            {
+                clip.StopAnimation("RightInset");
+                clip.StopAnimation("LeftInset");
+            }
+            visual.Clip = _sidebarOriginalClip;
+        }
+        catch { }
+        _sidebarOriginalClip = null;
     }
 
     private void SettleSidebarPresentation()
@@ -237,13 +356,17 @@ public sealed partial class MainWindow
         ++_sidebarMotionRevision;
         _sidebarSettleTimer?.Stop();
         _sidebarExitKeepsLayout = false;
+        _sidebarExitTravel = 0;
         _sidebarFade?.Stop();
         _sidebarFade = null;
         SidebarPanel.Opacity = 1;
+        ResetSidebarSqueeze();
         MotionTokens.StopChromeOpacity(SidebarSurfaceRoot);
         SidebarPanel.IsHitTestVisible = _sidebarTargetOpen;
         SidebarPanel.Visibility = _sidebarTargetOpen ? Visibility.Visible : Visibility.Collapsed;
         ApplyTabOrganization();
+        UpdateToolbarCustomizationVisibility();
+        if (!_sidebarTargetOpen) RefreshOpticalSidebar();
     }
 
     private void ReturnSidebarFocus()
@@ -339,12 +462,11 @@ public sealed partial class MainWindow
         StopAddressRevealPresentation();
     }
 
-    private async Task OpenProfileNewTabWithMotionAsync()
+    private async Task OpenProfileNewTabWithMotionAsync(FrameworkElement? source = null)
     {
-        var sincePointer = Environment.TickCount64 - _newTabPointerTime;
-        var pointerClick = _newTabPointerTime >= 0 && sincePointer is >= 0 and <= 850;
-        _newTabPointerTime = -1;
-        if (pointerClick && TryTabHandoffOrigin(NewTabButton, out var origin))
+        // Begin opening immediately; the non-interactive glass handoff does not gate the tab.
+        if (TryTabHandoffOrigin(source ?? NewTabButton, out var origin) ||
+            TryTabHandoffOrigin(AddressBar, out origin))
             PresentTabHandoff(origin, TabHandoffKind.New);
         await OpenProfileNewTabAsync();
     }

@@ -211,6 +211,27 @@ public sealed partial class MainWindow
         DismissSearchSuggestions(restoreText: false);
         try
         {
+            (string Title, string Message)? egg = input.Trim().ToLowerInvariant() switch
+            {
+                "meridian://42" => ("The answer is 42", "Your open-tab count is a separate question."),
+                "meridian://warp" => ("Warp speed", "Captain, this browser has room for one more tab."),
+                "meridian://potato" => ("Potato mode", "Your browser is now powered by one very judgmental potato."),
+                "meridian://north-pole" => ("North Pole dispatch", "Santa left a clue: shake the Start Page wallpaper, or type SNOW there."),
+                _ => null
+            };
+            if (egg is { } notice)
+            {
+                MeridianEggNotice.Title = notice.Title;
+                MeridianEggNotice.Message = notice.Message;
+                MeridianEggNotice.IsOpen = true;
+                if (ActiveTab is { } eggTab)
+                {
+                    if (eggTab.Engine.Surface is Control browser) browser.Focus(FocusState.Programmatic);
+                    if (_isAddressEditing) OnAddressBarLostFocus(AddressBar, new RoutedEventArgs());
+                    SyncToolbarToTab(eggTab);
+                }
+                return;
+            }
             if (suggestion is { Kind: AddressKind.OpenTab })
             {
                 if (suggestion.Tab is { } tab && Tabs.Contains(tab))

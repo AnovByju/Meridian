@@ -57,7 +57,7 @@ public sealed partial class MainWindow
 
     private void OnDownloadsToolbarClick(object sender, RoutedEventArgs args)
     {
-        if (_downloadsPopupOpen) { DownloadsFlyout.Hide(); return; }
+        if (_downloadsPopupOpen) { DismissUtilityPopupWithMotion(DownloadsFlyout); return; }
         ShowDownloadsPopover(fromToolbar: true);
     }
 

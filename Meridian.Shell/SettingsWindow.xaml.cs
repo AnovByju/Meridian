@@ -27,6 +27,7 @@ public sealed partial class SettingsWindow : Window
     {
         _main = main;
         InitializeComponent();
+        RegisterSettingsButtonMotion();
         PointerSpot.RegisterWindowSurface(SettingsRoot, SettingsSpotlightSurface);
         SettingsRoot.RequestedTheme = _main.Store.GetSetting("theme", "system") switch
         {
@@ -59,10 +60,20 @@ public sealed partial class SettingsWindow : Window
             SelectSettingsPaneFromUser(pane);
     }
 
+    private bool _settingsSearchUpdatePending;
+
     private void OnSearchChanged(object sender, TextChangedEventArgs e)
     {
         _searchQuery = SettingsSearchBox.Text.Trim();
-        UpdateSettingsNavigation();
+        if (_settingsSearchUpdatePending) return;
+        _settingsSearchUpdatePending = true;
+        if (!SettingsRoot.DispatcherQueue.TryEnqueue(() =>
+            {
+                _settingsSearchUpdatePending = false;
+                _searchQuery = SettingsSearchBox.Text.Trim();
+                UpdateSettingsNavigation();
+            }))
+            _settingsSearchUpdatePending = false;
     }
 
     private void RenderPane(string pane)
@@ -92,13 +103,13 @@ public sealed partial class SettingsWindow : Window
     {
         "General" => "general startup new tab homepage downloads default browser".Contains(query, StringComparison.OrdinalIgnoreCase),
         "Appearance" => "appearance theme light dark glass tint sidebar pop-ups popup transparency window buttons animations".Contains(query, StringComparison.OrdinalIgnoreCase),
-        "Tabs" => "tabs link opening ctrl click tab width trackpad touchpad pinch overview gesture".Contains(query, StringComparison.OrdinalIgnoreCase),
+        "Tabs" => "tabs link opening ctrl click tab width trackpad touchpad pinch overview gesture show vertical tabs".Contains(query, StringComparison.OrdinalIgnoreCase),
         "Search" => "search engine google bing duckduckgo custom url suggestions".Contains(query, StringComparison.OrdinalIgnoreCase),
         "Privacy" => "privacy tracking prevention clear history cookies automatic drafts save point form recovery".Contains(query, StringComparison.OrdinalIgnoreCase),
         "Websites" => "websites zoom popups camera microphone location notifications".Contains(query, StringComparison.OrdinalIgnoreCase),
         "Extensions" => "extensions addons".Contains(query, StringComparison.OrdinalIgnoreCase),
         "Profiles" => "profiles name symbol color favorites bookmarks windows tabs extensions".Contains(query, StringComparison.OrdinalIgnoreCase),
-        "Advanced" => "advanced full url developer tools reset data folder export import".Contains(query, StringComparison.OrdinalIgnoreCase),
+        "Advanced" => "advanced full url developer tools reset data folder export import extras".Contains(query, StringComparison.OrdinalIgnoreCase),
         "About" => "about version webview2 licenses github author".Contains(query, StringComparison.OrdinalIgnoreCase),
         _ => true
     };
@@ -255,6 +266,9 @@ public sealed partial class SettingsWindow : Window
         AddComboRow("Animations:", "animations_mode", "system",
             [("system", "Follow Windows"), ("on", "On"), ("off", "Off")]);
     }
+
+    internal CheckBox? FindVerticalTabsCheckBoxForTest() => SettingsPaneItems().OfType<CheckBox>()
+        .FirstOrDefault(box => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(box) == "Show vertical tabs");
 
     private void BuildTabsPane()
     {
@@ -469,20 +483,115 @@ public sealed partial class SettingsWindow : Window
         btns.Children.Add(resetBtn);
         btns.Children.Add(openDataBtn);
         AddSettingsControl(btns);
+
+        AddSettingsSection("Extras");
+        _advancedFlux = AddSettingsEggButton("Charge flux capacitor", "Flux capacitor charged. Session Restore is your only time machine.");
+    }
+
+    private (Button? Button, TextBlock? Message) _advancedFlux;
+
+    private (Button, TextBlock) AddSettingsEggButton(string label, string text)
+    {
+        var button = new Button { Content = label, HorizontalAlignment = HorizontalAlignment.Left };
+        var message = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetLiveSetting(message,
+            Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
+        button.Click += (_, _) => message.Visibility =
+            message.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        AddSettingsControl(button);
+        AddSettingsControl(message);
+        return (button, message);
+    }
+
+    internal async Task<(bool Flux, bool DressRemoved, bool TeaRemoved)> VerifySettingsEggButtonsForTestAsync()
+    {
+        SelectPane("Advanced");
+        SettingsRoot.UpdateLayout();
+        var teaRemoved = !SettingsPaneItems().OfType<Button>().Any(button => Equals(button.Content, "Brew tea"));
+        var flux = await VerifySettingsEggButtonAsync(_advancedFlux.Button, _advancedFlux.Message);
+        SelectPane("Appearance");
+        SettingsRoot.UpdateLayout();
+        var dressRemoved = !SettingsPaneItems().OfType<Button>().Any(button => Equals(button.Content, "Check the dress"));
+        return (flux, dressRemoved, teaRemoved);
+    }
+
+    private Action? _aboutCompassTap;
+    private TextBlock? _aboutCompassEgg;
+    private Button? _aboutBonusButton;
+    private TextBlock? _aboutBonusMessage;
+
+    internal Task<bool> VerifyAboutBonusForTestAsync() =>
+        VerifySettingsEggButtonAsync(_aboutBonusButton, _aboutBonusMessage);
+
+    private static async Task<bool> VerifySettingsEggButtonAsync(Button? button, TextBlock? message)
+    {
+        if (button is null || message?.Visibility != Visibility.Collapsed) return false;
+        var peer = new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(button);
+        if (peer.GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Invoke)
+            is not Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider invoke) return false;
+        invoke.Invoke();
+        for (var i = 0; i < 20 && message.Visibility != Visibility.Visible; i++) await Task.Delay(25);
+        return message.Visibility == Visibility.Visible;
+    }
+
+    internal bool VerifyAboutCompassEggForTest()
+    {
+        SelectPane("About");
+        for (var i = 0; i < 4; i++) _aboutCompassTap?.Invoke();
+        var staysHidden = _aboutCompassEgg?.Visibility == Visibility.Collapsed;
+        _aboutCompassTap?.Invoke();
+        return staysHidden && _aboutCompassEgg is { Visibility: Visibility.Visible } && HasAboutLogo;
     }
 
     private void BuildAboutPane()
     {
         AddHeading("About Meridian");
         AddSettingsSection("Build information");
-        AddSettingsControl(new Image
+        var logo = new Image
         {
             Width = 72,
             Height = 72,
             HorizontalAlignment = HorizontalAlignment.Left,
             Stretch = Stretch.Uniform,
             Source = new BitmapImage(new Uri(AppIcon.LogoPath))
-        });
+        };
+        AddSettingsControl(logo);
+        var egg = new TextBlock
+        {
+            Text = "One tab to rule them all. Unfortunately, you opened another.",
+            Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetLiveSetting(egg,
+            Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
+        _aboutCompassEgg = egg;
+        int taps = 0;
+        long lastTap = 0;
+        _aboutCompassTap = () =>
+        {
+            var now = Environment.TickCount64;
+            if (now - lastTap > 1800) taps = 0;
+            lastTap = now;
+            if (++taps < 5) return;
+            taps = 0;
+            egg.Visibility = egg.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        };
+        logo.Tapped += (_, _) => _aboutCompassTap();
+        AddSettingsControl(egg);
+        var bonusMessage = new TextBlock
+        {
+            Text = "It is dangerous to go alone. Take a bookmark.",
+            TextWrapping = TextWrapping.Wrap,
+            Visibility = Visibility.Collapsed
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetLiveSetting(bonusMessage,
+            Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
+        var bonusButton = new Button { Content = "Open the bonus chest", HorizontalAlignment = HorizontalAlignment.Left };
+        bonusButton.Click += (_, _) => bonusMessage.Visibility =
+            bonusMessage.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        _aboutBonusButton = bonusButton;
+        _aboutBonusMessage = bonusMessage;
+        AddSettingsControl(bonusButton);
+        AddSettingsControl(bonusMessage);
         string wv2Ver;
         try { wv2Ver = CoreWebView2Environment.GetAvailableBrowserVersionString(); }
         catch { wv2Ver = "Unavailable"; }

@@ -4,6 +4,8 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using System.Runtime.CompilerServices;
 using Microsoft.UI.Input;
 using Windows.UI.ViewManagement;
 
@@ -14,9 +16,11 @@ namespace Meridian.Shell;
 /// </summary>
 internal static class MotionTokens
 {
-    public static readonly TimeSpan Fast = TimeSpan.FromMilliseconds(120);
-    public static readonly TimeSpan Normal = TimeSpan.FromMilliseconds(200);
-    public static readonly TimeSpan Slow = TimeSpan.FromMilliseconds(320);
+    internal static TimeSpan Extended(double milliseconds) => TimeSpan.FromMilliseconds(milliseconds + 300);
+
+    public static readonly TimeSpan Fast = Extended(120);
+    public static readonly TimeSpan Normal = Extended(200);
+    public static readonly TimeSpan Slow = Extended(320);
 
     private static readonly Lazy<UISettings> MotionSettings = new(() => new UISettings());
     private static readonly Lazy<AccessibilitySettings> Accessibility = new(() => new AccessibilitySettings());
@@ -37,49 +41,234 @@ internal static class MotionTokens
     internal static CompositionEasingFunction ChromeExitEase(Compositor compositor) =>
         compositor.CreateCubicBezierEasingFunction(new Vector2(.42f, 0), new Vector2(.82f, .34f));
 
-    public static void AttachGlassButtonFeedback(ButtonBase button, LocalDataStore? store = null)
+    private sealed class ButtonFeedbackState
     {
-        const float pressedScale = 0.981f;
-        var pressTime = TimeSpan.FromMilliseconds(66);
-        var releaseTime = TimeSpan.FromMilliseconds(101);
-        uint? pressedPointer = null;
+        public uint? Pointer;
+        public long PressedAt;
+        public long ReleasedAt;
+        public int Pulses;
+        public bool Hovered;
+    }
 
-        // Keep the existing native hover, focus, and pressed states. A tiny
-        // compression belongs only to a real press, never to pointer proximity.
+    internal const float ButtonZoomHover = 1.02f;
+    internal const float ButtonZoomPress = 1.04f;
+
+    private static readonly ConditionalWeakTable<ButtonBase, ButtonFeedbackState> FeedbackButtons = new();
+    private static readonly ConditionalWeakTable<UIElement, object> FeedbackRoots = new();
+    private static readonly ConditionalWeakTable<FrameworkElement, object> ChromeFeedbackSurfaces = new();
+    private sealed class ZoomProbe
+    {
+        internal bool Hover;
+        internal bool Press;
+    }
+    private static readonly ConditionalWeakTable<FrameworkElement, ZoomProbe> ZoomProbes = new();
+
+    internal static void ObserveChromeZoomForTest(FrameworkElement face)
+    {
+        ZoomProbes.Remove(face);
+        ZoomProbes.Add(face, new ZoomProbe());
+    }
+    internal static bool ObservedFullChromeZoomForTest(FrameworkElement face) =>
+        ZoomProbes.TryGetValue(face, out var probe) && probe.Hover && probe.Press;
+
+    internal static int ReadButtonClickPulsesForTest(ButtonBase button) =>
+        FeedbackButtons.TryGetValue(button, out var state) ? state.Pulses : 0;
+
+    private static ButtonBase? FindFeedbackButton(DependencyObject? source)
+    {
+        for (var node = source; node is not null; node = VisualTreeHelper.GetParent(node))
+            if (node is ButtonBase button) return button;
+        return null;
+    }
+
+    private static bool IsPrimaryButtonPress(PointerRoutedEventArgs args, ButtonBase button)
+    {
+        var point = args.GetCurrentPoint(button);
+        return button.IsEnabled && (point.Properties.PointerUpdateKind == PointerUpdateKind.LeftButtonPressed ||
+            point.Properties.IsLeftButtonPressed ||
+            (args.Pointer.PointerDeviceType != PointerDeviceType.Mouse && point.IsInContact &&
+             !point.Properties.IsRightButtonPressed));
+    }
+
+    internal static void AttachWindowButtonFeedback(UIElement root, LocalDataStore? store)
+    {
+        if (FeedbackRoots.TryGetValue(root, out _)) return;
+        FeedbackRoots.Add(root, new object());
+        root.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) =>
+        {
+            if (FindFeedbackButton(e.OriginalSource as DependencyObject) is { } button &&
+                IsPrimaryButtonPress(e, button))
+                AttachGlassButtonFeedback(button, store, e.Pointer.PointerId);
+        }), true);
+        // Lazily attach item-template buttons on first hover, not just first click.
+        root.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler((sender, e) =>
+        {
+            if (e.Pointer.PointerDeviceType == PointerDeviceType.Mouse &&
+                FindFeedbackButton(e.OriginalSource as DependencyObject) is { } button &&
+                !FeedbackButtons.TryGetValue(button, out _))
+                AttachGlassButtonFeedback(button, store, initiallyHovered: true);
+        }), true);
+        root.PreviewKeyDown += (_, e) =>
+        {
+            if ((e.Key is Windows.System.VirtualKey.Space or Windows.System.VirtualKey.Enter) &&
+                FindFeedbackButton(e.OriginalSource as DependencyObject) is { } button)
+                AttachGlassButtonFeedback(button, store);
+        };
+    }
+
+    public static void AttachGlassButtonFeedback(ButtonBase button, LocalDataStore? store = null, uint? initialPointer = null, bool initiallyHovered = false)
+    {
+        if (FeedbackButtons.TryGetValue(button, out _)) return;
+        var state = new ButtonFeedbackState();
+        FeedbackButtons.Add(button, state);
+        if (initialPointer is { } first) BeginPress(first);
+        else if (initiallyHovered) SetHover(true);
+
+        button.AddHandler(UIElement.PointerEnteredEvent, new PointerEventHandler((_, e) =>
+        {
+            if (e.Pointer.PointerDeviceType == PointerDeviceType.Mouse) SetHover(true);
+        }), true);
+
+        // Listen without handling input: commands, hover and focus are still
+        // owned by the native control. A quick click gets a complete pulse
+        // instead of canceling its press before any change is visible.
         button.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) =>
         {
-            if (!button.IsEnabled || pressedPointer is not null ||
-                !e.GetCurrentPoint(button).Properties.IsLeftButtonPressed) return;
-            pressedPointer = e.Pointer.PointerId;
-            AnimateCenteredScale(button, pressedScale, pressTime, store);
+            if (IsPrimaryButtonPress(e, button)) BeginPress(e.Pointer.PointerId);
         }), true);
         button.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, e) =>
-            ResetPress(e.Pointer.PointerId)), true);
-        button.PointerExited += (_, e) => ResetPress(e.Pointer.PointerId);
-        button.PointerCanceled += (_, e) => ResetPress(e.Pointer.PointerId);
-        button.PointerCaptureLost += (_, e) => ResetPress(e.Pointer.PointerId);
-        button.IsEnabledChanged += (_, _) =>
+            ReleasePress(e.Pointer.PointerId)), true);
+        button.PointerExited += (_, e) =>
         {
-            if (button.IsEnabled) return;
-            pressedPointer = null;
-            AnimateCenteredScale(button, 1, TimeSpan.Zero, store);
+            if (e.Pointer.PointerDeviceType == PointerDeviceType.Mouse) SetHover(false);
+            ReleasePress(e.Pointer.PointerId);
+        };
+        button.PointerCanceled += (_, e) => ReleasePress(e.Pointer.PointerId);
+        button.PointerCaptureLost += (_, e) => ReleasePress(e.Pointer.PointerId);
+        button.IsEnabledChanged += (_, _) => { if (!button.IsEnabled) Reset(); };
+        button.Unloaded += (_, _) => Reset();
+
+        button.Click += (_, _) =>
+        {
+            if (!ShouldAnimate(store) || !button.IsEnabled) return;
+            var now = Environment.TickCount64;
+            var wasHeld = state.Pointer.HasValue ? now - state.PressedAt >= 100 :
+                state.ReleasedAt != 0 && now - state.ReleasedAt <= 120 && state.ReleasedAt - state.PressedAt >= 100;
+            state.Pointer = null;
+            state.ReleasedAt = 0;
+            state.Pulses++;
+            AnimateCenteredScale(button, state.Hovered ? ButtonZoomHover : 1, !wasHeld, store);
         };
 
-        void ResetPress(uint pointer)
+        void BeginPress(uint pointer)
         {
-            if (pressedPointer != pointer) return;
-            pressedPointer = null;
-            AnimateCenteredScale(button, 1, releaseTime, store);
+            if (state.Pointer.HasValue || !button.IsEnabled || !ShouldAnimate(store)) return;
+            state.Pointer = pointer;
+            state.PressedAt = Environment.TickCount64;
+            state.ReleasedAt = 0;
+            AnimateCenteredScale(button, ButtonZoomPress, false, store);
+        }
+
+        void ReleasePress(uint pointer)
+        {
+            if (state.Pointer != pointer) return;
+            state.Pointer = null;
+            state.ReleasedAt = Environment.TickCount64;
+            AnimateCenteredScale(button, state.Hovered ? ButtonZoomHover : 1, false, store);
+        }
+
+        void SetHover(bool hovered)
+        {
+            if (state.Hovered == hovered) return;
+            state.Hovered = hovered;
+            if (!state.Pointer.HasValue && button.IsEnabled)
+                AnimateCenteredScale(button, hovered ? ButtonZoomHover : 1, false, store);
+        }
+
+        void Reset()
+        {
+            state.Hovered = false;
+            state.Pointer = null;
+            state.ReleasedAt = 0;
+            try
+            {
+                var visual = ElementCompositionPreview.GetElementVisual(button);
+                visual.StopAnimation("Scale");
+                visual.Scale = Vector3.One;
+            }
+            catch { }
         }
     }
 
+    // Tabs and custom caption controls are not WinUI Buttons. Give their painted
+    // surface the same motion without replacing the native hit targets or handlers.
+    internal static void AttachChromeSurfaceFeedback(FrameworkElement surface, FrameworkElement face, LocalDataStore store)
+    {
+        if (ChromeFeedbackSurfaces.TryGetValue(surface, out _)) return;
+        ChromeFeedbackSurfaces.Add(surface, new object());
+        uint? down = null;
+        long pressedAt = 0;
+        bool hovered = false;
+        bool OwnPointer(PointerRoutedEventArgs e) => FindFeedbackButton(e.OriginalSource as DependencyObject) is null;
+        void Hover(PointerRoutedEventArgs e)
+        {
+            if (e.Pointer.PointerDeviceType != PointerDeviceType.Mouse) return;
+            var over = OwnPointer(e);
+            if (hovered == over && ShouldAnimate(store)) return;
+            hovered = over;
+            if (!down.HasValue) AnimateCenteredScale(face, hovered ? ButtonZoomHover : 1, false, store);
+        }
+        void End(bool completed)
+        {
+            var pulse = completed && down.HasValue && Environment.TickCount64 - pressedAt < 100;
+            down = null;
+            AnimateCenteredScale(face, hovered ? ButtonZoomHover : 1, pulse, store);
+        }
+        surface.AddHandler(UIElement.PointerEnteredEvent, new PointerEventHandler((_, e) => Hover(e)), true);
+        surface.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler((_, e) => Hover(e)), true);
+        surface.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) =>
+        {
+            var point = e.GetCurrentPoint(surface);
+            var primary = point.Properties.PointerUpdateKind == PointerUpdateKind.LeftButtonPressed ||
+                (e.Pointer.PointerDeviceType != PointerDeviceType.Mouse && point.IsInContact &&
+                 !point.Properties.IsRightButtonPressed);
+            if (down.HasValue || !primary || !OwnPointer(e) || !ShouldAnimate(store)) return;
+            down = e.Pointer.PointerId;
+            pressedAt = Environment.TickCount64;
+            AnimateCenteredScale(face, ButtonZoomPress, false, store);
+        }), true);
+        surface.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, e) =>
+        {
+            if (down == e.Pointer.PointerId) End(OwnPointer(e));
+        }), true);
+        surface.AddHandler(UIElement.PointerExitedEvent, new PointerEventHandler((_, e) =>
+        {
+            if (e.Pointer.PointerDeviceType == PointerDeviceType.Mouse) hovered = false;
+            End(false);
+        }), true);
+        surface.PointerCanceled += (_, e) => { if (down == e.Pointer.PointerId) End(false); };
+        surface.PointerCaptureLost += (_, e) => { if (down == e.Pointer.PointerId) End(false); };
+        surface.Unloaded += (_, _) =>
+        {
+            down = null;
+            hovered = false;
+            try
+            {
+                var visual = ElementCompositionPreview.GetElementVisual(face);
+                visual.StopAnimation("Scale");
+                visual.Scale = Vector3.One;
+            }
+            catch { }
+        };
+    }
+
     private static void AnimateCenteredScale(
-        FrameworkElement element, float target, TimeSpan duration, LocalDataStore? store)
+        FrameworkElement element, float targetScale, bool clickPulse, LocalDataStore? store)
     {
         try
         {
             var visual = ElementCompositionPreview.GetElementVisual(element);
-            if (duration == TimeSpan.Zero || !ShouldAnimate(store))
+            if (!ShouldAnimate(store))
             {
                 visual.StopAnimation("Scale");
                 visual.Scale = Vector3.One;
@@ -90,14 +279,25 @@ internal static class MotionTokens
             var comp = visual.Compositor;
             var animation = comp.CreateVector3KeyFrameAnimation();
             animation.InsertExpressionKeyFrame(0, "this.StartingValue");
-            animation.InsertKeyFrame(1, new Vector3(target, target, 1), ChromeEase(comp));
-            animation.Duration = duration;
+            var end = new Vector3(targetScale, targetScale, 1);
+            // Reach the small zoom promptly, then ease back. Keep the added transition
+            // time on a full click; hover and press should feel immediate.
+            animation.Duration = clickPulse ? Extended(100) : TimeSpan.FromMilliseconds(135);
+            if (clickPulse)
+                animation.InsertKeyFrame(.20f, new Vector3(ButtonZoomPress, ButtonZoomPress, 1), ChromeEase(comp));
+            animation.InsertKeyFrame(1, end, ChromeEase(comp));
+            animation.StopBehavior = AnimationStopBehavior.SetToFinalValue;
             visual.StartAnimation("Scale", animation);
+            if (ZoomProbes.TryGetValue(element, out var probe))
+            {
+                if (targetScale == ButtonZoomHover && !clickPulse) probe.Hover = true;
+                if (targetScale == ButtonZoomPress || clickPulse) probe.Press = true;
+            }
         }
         catch { /* Composition feedback is optional; leave the native control usable. */ }
     }
 
-    internal static void RevealChromeOpacity(UIElement target, float start, TimeSpan duration)
+    internal static void RevealChromeOpacity(UIElement target, float start, TimeSpan duration, bool exit = false)
     {
         try
         {
@@ -106,8 +306,9 @@ internal static class MotionTokens
             var animation = comp.CreateScalarKeyFrameAnimation();
             animation.Duration = duration;
             animation.StopBehavior = AnimationStopBehavior.SetToInitialValue;
-            animation.InsertKeyFrame(0, start);
-            animation.InsertKeyFrame(1, 1, ChromeEase(comp));
+            if (exit) animation.InsertExpressionKeyFrame(0, "this.StartingValue");
+            else animation.InsertKeyFrame(0, start);
+            animation.InsertKeyFrame(1, exit ? 0 : 1, exit ? ChromeExitEase(comp) : ChromeEase(comp));
             visual.StartAnimation("Opacity", animation);
         }
         catch { }

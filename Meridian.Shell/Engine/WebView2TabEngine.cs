@@ -191,10 +191,10 @@ public sealed partial class WebView2TabEngine : IBrowserTabEngine
 
         // SourceChanged fires when Chromium commits the address, before the
         // document can spend time painting or loading subresources.
-        _core.SourceChanged += (_, _) =>
+        _core.SourceChanged += (_, changed) =>
         {
-            if (Uri.TryCreate(_core.Source, UriKind.Absolute, out var source) && source != _state.Uri)
-                UpdateState(_state with { Uri = source });
+            if (Uri.TryCreate(_core.Source, UriKind.Absolute, out var source) && (source != _state.Uri || changed.IsNewDocument))
+                UpdateState(_state with { Uri = source, FaviconUri = changed.IsNewDocument ? null : _state.FaviconUri });
         };
 
         _core.NavigationCompleted += (_, e) =>
@@ -203,6 +203,7 @@ public sealed partial class WebView2TabEngine : IBrowserTabEngine
             UpdateState(_state with
             {
                 Uri = uri,
+                FaviconUri = uri == _state.Uri ? _state.FaviconUri : null,
                 Title = _core.DocumentTitle,
                 CanGoBack = _core.CanGoBack,
                 CanGoForward = _core.CanGoForward,
@@ -217,6 +218,7 @@ public sealed partial class WebView2TabEngine : IBrowserTabEngine
 
         _core.FaviconChanged += (_, _) =>
         {
+            if (!Uri.TryCreate(_core.Source, UriKind.Absolute, out var document) || document != _state.Uri) return;
             var fav = Uri.TryCreate(_core.FaviconUri, UriKind.Absolute, out var f) ? f : null;
             UpdateState(_state with { FaviconUri = fav });
         };

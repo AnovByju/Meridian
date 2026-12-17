@@ -60,6 +60,10 @@ public sealed partial class WebView2TabEngine
             }
             if (save is null) return (false, "WebView's Save Image As row did not appear; command was not verified.");
             stage = "Save Image As menu item";
+            for (var n = 0; n < 40 && (!save.IsLoaded || save.ActualWidth < 1); n++)
+                await Task.Delay(25);
+            if (!save.IsLoaded || save.ActualWidth < 1)
+                return (false, "The Save Image As row did not finish loading.");
             if (new MenuFlyoutItemAutomationPeer(save).GetPattern(PatternInterface.Invoke) is not IInvokeProvider invoke)
                 return (false, "The visible Save Image As row did not expose Invoke.");
             invoke.Invoke();
@@ -91,7 +95,7 @@ public sealed partial class WebView2TabEngine
         }
     }
 
-    internal async Task<(bool Pass, string Detail)> VerifyContextSelectAllAsync()
+    internal async Task<(bool Pass, string Detail)> VerifyContextSelectAllAsync(Func<MenuFlyoutItem, Task>? inspect = null)
     {
         const string id = "meridian-select-all-context-fixture";
         try
@@ -115,6 +119,7 @@ public sealed partial class WebView2TabEngine
                     """{"type":"mouseReleased","x":50,"y":45,"button":"right","buttons":0,"clickCount":1}""");
             }
             var click = RightClickAsync();
+
             MenuFlyoutItem? selectAll = null;
             for (var attempt = 0; attempt < 60 && selectAll is null; attempt++)
             {
@@ -124,6 +129,7 @@ public sealed partial class WebView2TabEngine
                 if (selectAll is null) await Task.Delay(40);
             }
             if (selectAll is null) return (false, "The editable webpage's Select All row did not appear.");
+            if (inspect is not null) await inspect(selectAll);
             if (new MenuFlyoutItemAutomationPeer(selectAll).GetPattern(PatternInterface.Invoke) is not IInvokeProvider invoke)
                 return (false, "The visible Select All row did not expose Invoke.");
             invoke.Invoke();

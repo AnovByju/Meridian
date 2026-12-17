@@ -249,12 +249,18 @@ public sealed partial class MainWindow : Window
         foreach (var button in new Button[]
         {
             SidebarButton, BackButton, ForwardButton, AddressRefreshButton, AddressZoomResetButton, DownloadsButton,
-            ShareButton, NewTabButton, TabOverviewButton, ProfileButton, SidebarCloseButton,
-            SidebarStartPageButton, SidebarHistoryButton, SidebarDownloadsButton, SidebarVerticalTabsButton,
+            ShareButton, NewTabButton, TabOverviewButton, ProfileButton, SidebarCloseButton, SidebarNewTabButton,
+            SidebarStartPageButton, SidebarHistoryButton, SidebarDownloadsButton,
             PictureInPictureButton, SettingsButton
         })
             MotionTokens.AttachGlassButtonFeedback(button, Store);
 
+        foreach (var row in new[] { SidebarStartPageButton,
+            SidebarHistoryButton, SidebarDownloadsButton, SettingsButton })
+            ContextMenuAppearance.ApplySidebarButtonHover(row);
+
+        AddressBar.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler(OnAddressMenuPointerReleased), true);
+        AddressBar.AddHandler(UIElement.RightTappedEvent, new RightTappedEventHandler(OnAddressMenuRightTapped), true);
         AddressBar.Loaded += (_, _) =>
         {
             UpdateAddressTextAlignment();
@@ -262,12 +268,25 @@ public sealed partial class MainWindow : Window
             {
                 editor.Paste -= OnAddressEditorPaste;
                 editor.Paste += OnAddressEditorPaste;
+                _addressEditorMenu = CreateAddressEditorMenu(editor, ReadAddressClipboard);
+                _addressMenuEditor = editor;
+                editor.ContextMenuOpening -= OnAddressEditorContextMenuOpening;
+                editor.ContextMenuOpening += OnAddressEditorContextMenuOpening;
             }
+            if (_brightToolbarInkApplied) ApplyBrightToolbarInk(true);
         };
         AddressFieldBorder.SizeChanged += (_, _) =>
             UpdateDragRegions(RootGrid.XamlRoot?.RasterizationScale ?? 1);
         TitleBarGrid.Loaded += (_, _) => UpdateTitleBarInsets();
-        TitleBarGrid.SizeChanged += (_, _) => UpdateTitleBarInsets();
+        TitleBarGrid.SizeChanged += (_, _) =>
+        {
+            UpdateTitleBarInsets();
+            if (IsOwnStartPageDocument(ActiveTab?.Engine.State.Uri)) RefreshBrightToolbarInk(null);
+        };
+        RootGrid.ActualThemeChanged += (_, _) =>
+        {
+            if (IsOwnStartPageDocument(ActiveTab?.Engine.State.Uri)) RefreshBrightToolbarInk(null);
+        };
         RightActionsPill.SizeChanged += (_, _) => UpdateTitleBarInsets();
         SidebarDockHeader.SizeChanged += (_, _) => UpdateDragRegions(RootGrid.XamlRoot?.RasterizationScale ?? 1);
         AppWindow.Changed += (_, args) =>
@@ -337,19 +356,13 @@ public sealed partial class MainWindow : Window
         }
         sb.Append($"body{{font-family:'Inter 18pt','Segoe UI Variable','Segoe UI',sans-serif;background:{bgColor};color:{fg};margin:0;min-height:100vh;position:relative;overflow-x:hidden;}}");
         sb.Append("button,input,select,textarea{font-family:inherit;}");
-        sb.Append($"#bgLayer{{position:fixed;inset:0;background:{bgCss};background-position:center;z-index:0;transition:opacity 0.4s ease;}}");
-        sb.Append($"#scrim{{position:fixed;inset:0;background:{scrim};opacity:{(bgEnabled ? 1 : 0)};z-index:1;pointer-events:none;transition:opacity 0.3s ease;}}");
+        sb.Append($"#bgLayer{{position:fixed;inset:0;background:{bgCss};background-position:center;z-index:0;transition:opacity 0.7s ease;}}");
+        sb.Append($"#scrim{{position:fixed;inset:0;background:{scrim};opacity:{(bgEnabled ? 1 : 0)};z-index:1;pointer-events:none;transition:opacity 0.6s ease;}}");
+        sb.Append($".start-dark:not(.has-wallpaper) #bgLayer{{background:{StartPageFrostFieldCss(true)};}}");
+        sb.Append($".start-light:not(.has-wallpaper) #bgLayer{{background:{StartPageFrostFieldCss(false)};}}");
         sb.Append("""
             .start-dark:not(.has-wallpaper) #bgLayer{
-                background:radial-gradient(ellipse at 12% 0%,#3b5367 0%,transparent 53%),
-                    radial-gradient(ellipse at 85% 100%,#283e48 0%,transparent 58%),
-                    linear-gradient(150deg,#272e39,#1e222c 68%,#242c35);
                 --start-glass-fill:rgba(44,51,63,.58);--start-glass-edge:rgba(225,239,255,.20);
-            }
-            .start-light:not(.has-wallpaper) #bgLayer{
-                background:radial-gradient(ellipse at 14% 0%,#e0edf7 0%,transparent 53%),
-                    radial-gradient(ellipse at 88% 100%,#dcebe9 0%,transparent 58%),
-                    linear-gradient(150deg,#f8f9fc,#eef0f5 68%,#e8edf6);
             }
             @supports (backdrop-filter:blur(18px)){
                 body.start-dark:not(.has-wallpaper) .content{--start-glass-fill:rgba(44,51,63,.64);--start-glass-edge:rgba(225,239,255,.20);}
@@ -378,19 +391,32 @@ public sealed partial class MainWindow : Window
         sb.Append("h2{font-size:22px;font-weight:700;margin:0 0 18px 0;letter-spacing:-0.01em;}");
         sb.Append(".grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:20px;margin-bottom:40px;}");
         sb.Append(".tile{display:flex;flex-direction:column;align-items:center;text-decoration:none;color:inherit;cursor:pointer;}");
-        sb.Append(".icon{width:72px;height:72px;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:600;color:#fff;box-shadow:0 6px 16px rgba(0,0,0,0.14);margin-bottom:8px;overflow:hidden;transition:transform 0.15s ease;}");
+        sb.Append(".icon{width:72px;height:72px;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:600;color:#fff;box-shadow:0 6px 16px rgba(0,0,0,0.14);margin-bottom:8px;overflow:hidden;transition:transform 0.45s ease;}");
         sb.Append(".tile:hover .icon{transform:translateY(-2px);}");
         sb.Append(".suggestion-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;margin-bottom:36px;}");
-        sb.Append($".suggestion-card{{display:flex;align-items:center;gap:12px;min-height:58px;padding:10px 14px;box-sizing:border-box;border:1px solid rgba(255,255,255,.16);border-radius:14px;background:{card};color:inherit;text-decoration:none;box-shadow:0 4px 14px rgba(0,0,0,.08);transition:transform .15s ease,background .15s ease;}}");
+        sb.Append($".suggestion-card{{display:flex;align-items:center;gap:12px;min-height:58px;padding:10px 14px;box-sizing:border-box;border:1px solid rgba(255,255,255,.16);border-radius:14px;background:{card};color:inherit;text-decoration:none;box-shadow:0 4px 14px rgba(0,0,0,.08);transition:transform .45s ease,background .45s ease;}}");
         sb.Append(".suggestion-card:hover{transform:translateY(-2px);background:rgba(128,128,128,.22);}");
-        sb.Append(".suggestion-icon{width:28px;height:28px;flex:0 0 28px;border-radius:8px;object-fit:contain;}");
+        sb.Append("""
+            .suggestion-mark{display:grid;place-items:center;flex:0 0 28px;width:28px;height:28px;overflow:hidden;border-radius:8px;}
+            .suggestion-mark>*{grid-area:1/1;}.suggestion-icon{width:28px;height:28px;object-fit:contain;}
+            img[data-site-icon]:not([data-icon-ready]){display:none;}
+            .suggestion-mark:has(img[data-icon-ready]) .suggestion-initial,.icon:has(img[data-icon-ready]) .favorite-initial{display:none;}
+            .icon.letter-tile{background:var(--favorite-letter-color);}
+            .reading-list-card{position:relative;min-width:0;}
+            .reading-list-card>.suggestion-card{padding-right:43px;}
+            .reading-list-remove{position:absolute;right:9px;top:50%;transform:translateY(-50%);width:27px;height:27px;
+                display:grid;place-items:center;padding:0;border:1px solid currentColor;border-radius:50%;
+                background:transparent;color:inherit;font-size:17px;line-height:1;cursor:pointer;opacity:.76;}
+            .reading-list-remove:hover,.reading-list-remove:focus-visible{opacity:1;background:rgba(128,128,128,.25);}
+            """);
         sb.Append(".suggestion-initial{width:28px;height:28px;flex:0 0 28px;display:grid;place-items:center;border-radius:8px;color:#fff;font-size:13px;font-weight:700;}");
         sb.Append(".suggestion-title{display:block;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}");
         sb.Append($".suggestion-site{{display:block;margin-top:3px;font-size:11px;color:{sub};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}}");
         sb.Append(".recently-closed-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;margin-bottom:36px;}");
-        sb.Append($".recently-closed-pill{{display:block;min-width:0;padding:9px 14px;border:1px solid rgba(255,255,255,.14);border-radius:999px;background:{card};color:inherit;text-decoration:none;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:background .15s ease;}}");
+        sb.Append($".recently-closed-pill{{display:block;min-width:0;padding:9px 14px;border:1px solid rgba(255,255,255,.14);border-radius:999px;background:{card};color:inherit;text-decoration:none;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:background .45s ease;}}");
         sb.Append(".recently-closed-pill:hover{background:rgba(128,128,128,.28);}");
         sb.Append(".favorite-tile{position:relative;}");
+        sb.Append($".icon.cached-site-icon{{background:{card};}}.icon.cached-site-icon img{{width:40px;height:40px;object-fit:contain;border-radius:8px;}}");
         sb.Append(".favorite-link{display:flex;flex-direction:column;align-items:center;text-decoration:none;color:inherit;}");
         sb.Append(".favorite-link .icon{margin-bottom:4px;}");
         sb.Append(".favorite-name-input{width:92px;box-sizing:border-box;border:1px solid #0a84ff;border-radius:6px;padding:3px 5px;background:rgba(30,30,32,.92);color:#fff;font:inherit;font-size:11px;text-align:center;}");
@@ -424,27 +450,32 @@ public sealed partial class MainWindow : Window
                 background-image:linear-gradient(145deg,rgba(255,255,255,.14),rgba(255,255,255,.03) 66%,transparent);
                 backdrop-filter:blur(20px) saturate(1.3);
                 box-shadow:inset 0 1px 0 rgba(255,255,255,.32);
-                transition:transform .24s cubic-bezier(.16,1,.3,1),background-color .18s ease,border-color .18s ease;
+                transition:transform .54s cubic-bezier(.16,1,.3,1),background-color .48s ease,border-color .48s ease;
             }
             .start-light:not(.has-wallpaper) #editBtn,.has-wallpaper.has-light-wallpaper #editBtn{
                 --edit-edge:rgba(45,65,91,.34);--edit-ink:#172133;--edit-ink-shadow:none;
             }
-            #editBtn:hover{background-color:rgba(255,255,255,.20);transform:translateY(-1px) scale(1.025);}
-            #editBtn:active{transform:scale(.97);}
+            #editBtn:hover{background-color:rgba(255,255,255,.20);}
+            @media(hover:hover) and (pointer:fine){#editBtn:hover{transform:scale(1.02);}}
+            #editBtn:active{transform:scale(1.04);transition-duration:.12s,.48s,.48s;}
+            #editBtn.zoom-click{animation:edit-zoom-click .4s cubic-bezier(.16,1,.3,1);}
+            @keyframes edit-zoom-click{0%,20%{transform:scale(1.04);}}
+            body.no-button-motion #editBtn{transform:none;animation:none;transition-property:background-color,border-color;}
             #editBtn.active{background-color:rgba(73,151,245,.13);border-color:#5da8ff;}
             #editBtn.active:hover{background-color:rgba(73,151,245,.20);}
             #editBtn:focus-visible{outline:2px solid #0a84ff;outline-offset:2px;}
             @media(prefers-reduced-transparency:reduce){#editBtn{backdrop-filter:none;}}
-            @media(prefers-reduced-motion:reduce){#editBtn{transition:none;transform:none;}}
+            @media(prefers-reduced-motion:reduce){#editBtn,#editBtn:hover,#editBtn:active,#editBtn.zoom-click{transition:none;transform:none;animation:none;}}
             @media(forced-colors:active){
                 #editBtn,#editBtn:hover,#editBtn.active,#editBtn.active:hover{
                     background:ButtonFace;border-color:ButtonText;color:ButtonText;text-shadow:none;
                     box-shadow:none;backdrop-filter:none;
                 }
                 #editBtn:focus-visible{outline-color:Highlight;}
+                #editBtn,#editBtn:hover,#editBtn:active,#editBtn.zoom-click{transform:none;animation:none;transition:none;}
             }
             """);
-        sb.Append($"#editPopover{{position:fixed;right:24px;bottom:64px;z-index:11;box-sizing:border-box;width:min(264px,calc(100vw - 48px));max-height:calc(100vh - 76px);overflow:auto;background:{editOpaque};--edit-thumb:{editThumb};--edit-thumb-hover:{editThumbHover};color:{fg};border:1px solid {glassEdge};border-radius:24px;padding:9px;box-shadow:0 10px 30px rgba(0,0,0,.22);opacity:0;transform-origin:right bottom;transform:translateY(6px) scale(.98);pointer-events:none;transition:opacity .18s ease,transform .18s ease;}}");
+        sb.Append($"#editPopover{{position:fixed;right:24px;bottom:64px;z-index:11;box-sizing:border-box;width:min(264px,calc(100vw - 48px));max-height:calc(100vh - 76px);overflow:auto;background:{editOpaque};--edit-thumb:{editThumb};--edit-thumb-hover:{editThumbHover};color:{fg};border:1px solid {glassEdge};border-radius:24px;padding:9px;box-shadow:0 10px 30px rgba(0,0,0,.22);opacity:0;transform-origin:right bottom;transform:translateY(6px) scale(.98);pointer-events:none;transition:opacity .48s ease,transform .48s ease;}}");
         // The fallback is fully solid unless a compositor is available and Windows permits effects.
         if (OpticalGlassAllowed())
             sb.Append($"@supports (backdrop-filter:blur(1px)){{#editPopover{{background:{editFrost};backdrop-filter:blur(22px) saturate(1.28);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 12px 30px rgba(0,0,0,.24);}}}}");
@@ -452,6 +483,16 @@ public sealed partial class MainWindow : Window
         sb.Append("#editPopover.open{opacity:1;transform:translateY(0) scale(1);pointer-events:auto;}");
         sb.Append("#editPopover[aria-hidden='true']{visibility:hidden;}");
         sb.Append(".pop-title{font-size:12px;font-weight:600;opacity:.75;margin:4px 5px 5px;}");
+        sb.Append("""
+            #startPageExtras{margin-top:10px;}
+            #startPageEgg{margin-top:6px;}
+            .meridian-snow{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:10;}
+            .meridian-snow span{position:absolute;top:-2rem;color:#fff;text-shadow:0 1px 3px #435d85;
+                animation:meridian-snowfall 2.4s ease-in both;}
+            @keyframes meridian-snowfall{0%{opacity:0;transform:translateY(-5vh);}15%{opacity:.95;}
+                82%{opacity:.85;}100%{opacity:0;transform:translate(32px,105vh);}}
+            @media(prefers-reduced-motion:reduce), (forced-colors:active){.meridian-snow{display:none;}}
+            """);
         sb.Append(".bg-option{padding:9px 6px 3px;border-top:1px solid rgba(128,128,128,.24);margin-top:6px;font-size:13px;}");
         sb.Append(".bg-option label{display:flex;align-items:center;gap:8px;cursor:pointer;}");
         sb.Append("#editPopover input[type=checkbox]{width:15px;height:15px;margin:0;flex:none;accent-color:#0878ef;cursor:pointer;}");
@@ -480,7 +521,9 @@ public sealed partial class MainWindow : Window
             (bgEnabled && IsLightBuiltInWallpaper(activeBgId) ? " has-light-wallpaper" : "");
         var textShadow = StartPageTextPreference(Store.GetSetting("startpage_text_shadow", "auto"));
         var textBackground = StartPageTextPreference(Store.GetSetting("startpage_text_background", "auto"));
+        sb.Append(".meridian-egg-note{position:fixed;z-index:12;left:50%;bottom:24px;transform:translateX(-50%);max-width:80vw;padding:10px 16px;border-radius:14px;background:#1d293a;color:#fff;border:1px solid #93a4bf;box-shadow:0 3px 14px #0004;font-size:13px;pointer-events:none}.meridian-egg-note:empty{display:none}@media(forced-colors:active){.meridian-egg-note{background:Canvas;color:CanvasText;border-color:CanvasText}}");
         sb.Append(StartPageDismissStyles);
+        if (!MotionTokens.ShouldAnimate(Store)) pageClasses += " no-button-motion";
         sb.Append($"</style></head><body class='{pageClasses}' data-start-text-shadow='{textShadow}' data-start-text-background='{textBackground}'>");
         sb.Append("<div id='bgLayer'></div><div id='scrim'></div><div class='content'>");
         sb.Append($"<div class='meridian-mark' aria-label='Meridian'><img src='{logoUri}' alt='' /></div>");
@@ -497,14 +540,10 @@ public sealed partial class MainWindow : Window
                     var safeTitle = WebUtility.HtmlEncode(b.Title);
                     var safeUrl = WebUtility.HtmlEncode(b.Url);
                     var cachedIcon = Store.GetCachedFaviconDataUri(b.Url);
-                    if (cachedIcon is not null)
-                        sb.Append($"<div class='tile favorite-tile' data-favorite-url='{safeUrl}' data-favorite-title='{safeTitle}'><a class='favorite-link' href='{safeUrl}'><div class='icon' style='background:{card}'><img src='{cachedIcon}' style='width:40px;height:40px;object-fit:contain;border-radius:8px;'/></div><span class='label'>{safeTitle}</span></a></div>");
-                    else
-                    {
-                        var letter = string.IsNullOrWhiteSpace(b.Title) ? "?" : b.Title.Trim()[0].ToString().ToUpperInvariant();
-                        var hue = Math.Abs(b.Title.GetHashCode()) % 360;
-                        sb.Append($"<div class='tile favorite-tile' data-favorite-url='{safeUrl}' data-favorite-title='{safeTitle}'><a class='favorite-link' href='{safeUrl}'><div class='icon letter-tile' style='background:hsl({hue},62%,48%)'>{WebUtility.HtmlEncode(letter)}</div><span class='label'>{safeTitle}</span></a></div>");
-                    }
+                    var letter = string.IsNullOrWhiteSpace(b.Title) ? "?" : b.Title.Trim()[0].ToString().ToUpperInvariant();
+                    var hue = (uint)b.Title.GetHashCode() % 360;
+                    var icon = cachedIcon is null ? "" : $"<img data-site-icon src='{cachedIcon}' alt=''/>";
+                    sb.Append($"<div class='tile favorite-tile' data-favorite-url='{safeUrl}' data-favorite-title='{safeTitle}'><a class='favorite-link' href='{safeUrl}'><div class='icon letter-tile' style='--favorite-letter-color:hsl({hue},62%,48%)'><span class='favorite-initial' aria-hidden='true'>{WebUtility.HtmlEncode(letter)}</span>{icon}</div><span class='label'>{safeTitle}</span></a></div>");
                 }
                 sb.Append("</div>");
             }
@@ -524,13 +563,14 @@ public sealed partial class MainWindow : Window
                     {
                         var safeTitle = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(h.Title) ? h.Url : h.Title);
                         var safeUrl = WebUtility.HtmlEncode(h.Url);
-                        var hue = Math.Abs(h.Url.GetHashCode()) % 360;
+                        var hue = (uint)h.Url.GetHashCode() % 360;
                         var site = Uri.TryCreate(h.Url, UriKind.Absolute, out var suggestionUri) ? suggestionUri.Host : h.Url;
                         var safeSite = WebUtility.HtmlEncode(site);
                         var icon = Store.GetCachedFaviconDataUri(h.Url);
-                        var mark = icon is null
-                            ? $"<span class='suggestion-initial' style='background:hsl({hue},55%,45%)'>{WebUtility.HtmlEncode(site.Length > 0 ? site[0].ToString().ToUpperInvariant() : "?")}</span>"
-                            : $"<img class='suggestion-icon' src='{icon}' alt='' />";
+                        var shortSite = site.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? site[4..] : site;
+                        var initial = WebUtility.HtmlEncode(shortSite.Length > 0 ? shortSite[..1].ToUpperInvariant() : "?");
+                        var image = icon is null ? "" : $"<img class='suggestion-icon' data-site-icon src='{icon}' alt='' />";
+                        var mark = $"<span class='suggestion-mark' aria-hidden='true'><span class='suggestion-initial' style='background:hsl({hue},55%,45%)'>{initial}</span>{image}</span>";
                         AppendStartPageDismissibleItem(sb, "suggestion", SuggestionDismissId(h.Url), h.Url, safeTitle,
                             $"<a class='suggestion-card' href='{safeUrl}'>{mark}<span style='min-width:0'><span class='suggestion-title'>{safeTitle}</span><span class='suggestion-site'>{safeSite}</span></span></a>");
                     }
@@ -611,7 +651,10 @@ public sealed partial class MainWindow : Window
             var fullName = Uri.EscapeDataString(Path.GetFileName(c.FullPath));
             sb.Append($"<div class='{cls}' data-bg-id='{c.Id}' data-bg-full='https://meridian.backgrounds/{fullName}' role='button' tabindex='0' aria-label='Use custom background' style=\"background:url('https://meridian.backgrounds/{thumbName}') center/cover\"></div>");
         }
-        sb.Append("</div><input id='bgFile' type='file' accept='image/*' hidden /></div>");
+        sb.Append("</div><input id='bgFile' type='file' accept='image/*' hidden />");
+        sb.Append("<details id='startPageExtras' class='pop-title'><summary style='cursor:pointer'>Extras</summary>" +
+            "<details id='startPageEgg'><summary style='cursor:pointer'>Press F</summary><p>Respect paid to all the tabs we meant to come back to.</p></details>" +
+            "</details></div>");
         sb.Append(BuildEditorScript());
         sb.Append(StartPageDismissScript);
         sb.Append("</body></html>");
@@ -729,6 +772,16 @@ public sealed partial class MainWindow : Window
           const hasHost = !!window.chrome?.webview;
           const content = document.querySelector(".content");
           const editBtn = document.getElementById("editBtn");
+          editBtn.addEventListener("click", () => {
+            if (document.body.classList.contains("no-button-motion") ||
+                matchMedia("(prefers-reduced-motion:reduce), (forced-colors:active)").matches) return;
+            editBtn.classList.remove("zoom-click");
+            void editBtn.offsetWidth;
+            editBtn.classList.add("zoom-click");
+          });
+          editBtn.addEventListener("animationend", event => {
+            if (event.animationName === "edit-zoom-click") editBtn.classList.remove("zoom-click");
+          });
           const popover = document.getElementById("editPopover");
           const bgLayer = document.getElementById("bgLayer");
           const scrimLayer = document.getElementById("scrim");
@@ -834,7 +887,37 @@ public sealed partial class MainWindow : Window
             favoriteMenu.classList.add("open");
             favoriteMenu.querySelector("button").focus();
           };
-          const createFavoriteTile = ({ url, title }) => {
+          const showDecodedSiteIcon = image => {
+            if (!image?.matches?.("img[data-site-icon]")) return;
+            const ready = image.complete && image.naturalWidth > 0;
+            image.toggleAttribute("data-icon-ready", ready);
+            if (image.parentElement?.matches(".icon")) {
+              image.parentElement.classList.toggle("cached-site-icon", ready);
+              image.parentElement.classList.toggle("letter-tile", !ready);
+            }
+          };
+          document.addEventListener("load", event => showDecodedSiteIcon(event.target), true);
+          document.addEventListener("error", event => showDecodedSiteIcon(event.target), true);
+          document.querySelectorAll("img[data-site-icon]").forEach(showDecodedSiteIcon);
+          const paintFavoriteIcon = (icon, source) => {
+            if (!icon) return;
+            const old = icon.querySelector("img[data-site-icon]");
+            if (typeof source !== "string" || !source.startsWith("data:image/")) {
+              old?.remove();
+              icon.classList.remove("cached-site-icon");
+              icon.classList.add("letter-tile");
+              return;
+            }
+            if (old?.getAttribute("src") === source) return;
+            old?.remove();
+            const image = document.createElement("img");
+            image.dataset.siteIcon = "";
+            image.alt = "";
+            image.src = source;
+            icon.append(image);
+            showDecodedSiteIcon(image);
+          };
+          const createFavoriteTile = ({ url, title, icon: imageSource }) => {
             const tile = document.createElement("div");
             tile.className = "tile favorite-tile";
             tile.dataset.favoriteUrl = url;
@@ -847,8 +930,13 @@ public sealed partial class MainWindow : Window
             let hash = 0;
             for (let index = 0; index < url.length; index++)
               hash = (hash * 31 + url.charCodeAt(index)) | 0;
-            icon.style.background = `hsl(${Math.abs(hash) % 360},62%,48%)`;
-            icon.textContent = title.trim()[0]?.toUpperCase() || "?";
+            icon.style.setProperty("--favorite-letter-color", `hsl(${Math.abs(hash) % 360},62%,48%)`);
+            const initial = document.createElement("span");
+            initial.className = "favorite-initial";
+            initial.setAttribute("aria-hidden", "true");
+            initial.textContent = title.trim()[0]?.toUpperCase() || "?";
+            icon.append(initial);
+            paintFavoriteIcon(icon, imageSource);
             const label = document.createElement("span");
             label.className = "label";
             label.textContent = title;
@@ -1057,6 +1145,49 @@ public sealed partial class MainWindow : Window
                 state.enabled[row.dataset.id];
             });
           };
+          if (hasHost) {
+            let savedSectionRevision = 0;
+            window.meridianRefreshSavedSections = snapshot => {
+              if (!snapshot || snapshot.revision < savedSectionRevision) return false;
+              const favoritesSection = ensureSection("favorites");
+              let grid = favoritesSection.querySelector(".grid");
+              if (!grid) {
+                grid = document.createElement("div");
+                grid.className = "grid";
+                favoritesSection.querySelector(".privacy")?.remove();
+                favoritesSection.append(grid);
+              }
+              const incoming = new Map(snapshot.favorites.map(item => [item.url, item]));
+              const visible = new Set();
+              for (const tile of grid.querySelectorAll(".favorite-tile")) {
+                const key = tile.dataset.favoriteUrl;
+                const item = incoming.get(key);
+                if (!item || visible.has(key)) { tile.remove(); continue; }
+                if (tile.dataset.favoriteTitle !== item.title) {
+                  tile.dataset.favoriteTitle = item.title;
+                  tile.querySelector(".label").textContent = item.title;
+                }
+                paintFavoriteIcon(tile.querySelector(".icon"), item.icon);
+                visible.add(key);
+              }
+              for (const item of incoming.values())
+                if (!visible.has(item.url)) grid.append(createFavoriteTile(item));
+              const readingSection = ensureSection("reading_list");
+              // Reading rows come only from the host-generated, encoded Start Page renderer.
+              readingSection.innerHTML = snapshot.reading;
+              state.enabled.favorites = snapshot.enabled.favorites;
+              state.enabled.reading_list = snapshot.enabled.reading_list;
+              savedSectionRevision = snapshot.revision;
+              applySections();
+              return true;
+            };
+          }
+          document.addEventListener("click", event => {
+            const remove = event.target?.closest?.("button[data-remove-reading]");
+            if (!hasHost || !remove?.closest("section[data-section='reading_list']")) return;
+            post({type:"removeReadingList", url:remove.dataset.removeReading});
+          });
+
           const setSection = (id, enabled) => {
             state.enabled[id] = enabled;
             save();
@@ -1298,6 +1429,99 @@ public sealed partial class MainWindow : Window
             reader.readAsDataURL(file);
           });
 
+          // Stay local to this generated page; never record or forward keys.
+          const sequence = ["ArrowUp","ArrowUp","ArrowDown","ArrowDown","ArrowLeft","ArrowRight","ArrowLeft","ArrowRight","b","a"];
+          let keyStep = 0, keyTime = 0, eggTimer;
+          const eggNote = document.createElement("div");
+          eggNote.id = "meridian-konami-egg";
+          eggNote.className = "meridian-egg-note";
+          eggNote.setAttribute("role", "status");
+          document.body.append(eggNote);
+          const showEggNote = text => {
+            eggNote.textContent = text;
+            clearTimeout(eggTimer);
+            eggTimer = setTimeout(() => eggNote.textContent = "", 4500);
+          };
+          let snow;
+          const shakeSnowGlobe = () => {
+            showEggNote("Merry Christmas! No tabs were snowed in.");
+            snow?.remove();
+            if (matchMedia("(prefers-reduced-motion: reduce), (forced-colors: active)").matches) return;
+            const layer = document.createElement("div");
+            layer.className = "meridian-snow";
+            layer.setAttribute("aria-hidden", "true");
+            for (let i = 0; i < 20; i++) {
+              const flake = document.createElement("span");
+              flake.textContent = String.fromCodePoint(0x2744);
+              flake.style.left = (i * 37 % 97) + "%";
+              flake.style.fontSize = (10 + i * 7 % 15) + "px";
+              flake.style.animationDelay = (i * 53 % 470) + "ms";
+              layer.append(flake);
+            }
+            snow = layer;
+            document.body.append(layer);
+            setTimeout(() => layer.remove(), 3000);
+          };
+          // Treat the empty wallpaper like the glass of a snow globe.
+          let shake = null;
+          const editorOpen = () => editBtn.getAttribute("aria-expanded") === "true";
+          const isBareWallpaper = element => element === document.body || element === document.documentElement ||
+            element?.matches?.(".content,#bgLayer,#scrim");
+          document.addEventListener("pointerdown", event => {
+            shake = event.button === 0 && event.isPrimary && event.pointerType === "mouse" &&
+              !editorOpen() && isBareWallpaper(event.target)
+              ? { id:event.pointerId, x:event.clientX, y:event.clientY, at:performance.now(), direction:0, turns:0 }
+              : null;
+          }, {passive:true});
+          document.addEventListener("pointermove", event => {
+            if (!shake || event.pointerId !== shake.id) return;
+            if (event.buttons !== 1 || editorOpen() || performance.now() - shake.at > 1300 ||
+                Math.abs(event.clientY - shake.y) > 48) {
+              shake = null;
+              return;
+            }
+            const dx = event.clientX - shake.x;
+            if (Math.abs(dx) < 24) return;
+            const direction = Math.sign(dx);
+            if (shake.direction && direction !== shake.direction) shake.turns++;
+            shake.direction = direction;
+            shake.x = event.clientX;
+            if (shake.turns < 3) return;
+            shake = null;
+            shakeSnowGlobe();
+          }, {passive:true});
+          const stopShake = () => { shake = null; };
+          document.addEventListener("pointerup", stopShake, {passive:true});
+          document.addEventListener("pointercancel", stopShake, {passive:true});
+          addEventListener("blur", stopShake);
+
+          let secretLetters = "";
+          document.addEventListener("keydown", event => {
+            if (event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.isComposing ||
+                editorOpen() || event.target?.closest?.("input,textarea,select,[contenteditable],button,a,summary,[role=button]")) {
+              secretLetters = "";
+              return;
+            }
+            if (Date.now() - keyTime > 3500) {
+              keyStep = 0;
+              secretLetters = "";
+            }
+            keyTime = Date.now();
+            const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+            secretLetters = /^[a-z]$/.test(key) ? (secretLetters + key).slice(-4) : "";
+            if (secretLetters === "snow") {
+              secretLetters = "";
+              shakeSnowGlobe();
+            } else if (secretLetters === "meow") {
+              secretLetters = "";
+              showEggNote(String.fromCodePoint(0x1F43E) + " QA cat walked across the keyboard. No bugs, just paws.");
+            }
+            keyStep = key === sequence[keyStep] ? keyStep + 1 : (key === sequence[0] ? 1 : 0);
+            if (keyStep === sequence.length) {
+              keyStep = 0;
+              showEggNote("Achievement unlocked: +30 tab stamina.");
+            }
+          });
           applySections();
           applyBackground();
           setOpen(false);
@@ -1327,7 +1551,8 @@ public sealed partial class MainWindow : Window
             actualTheme == ElementTheme.Dark ? Color.FromArgb(255, 116, 126, 141) : Color.FromArgb(255, 200, 207, 216));
         foreach (var tab in Tabs)
         {
-            tab.SetTheme(actualTheme, highContrast: _isHighContrast, brightHorizontal: !_appliedVerticalTabs);
+            tab.SetTheme(actualTheme, highContrast: _isHighContrast, brightHorizontal: !_appliedVerticalTabs,
+                brightTabTitles: !_appliedVerticalTabs && _brightToolbarInkApplied);
             ApplyWebColorScheme(tab.Engine, theme);
         }
 
@@ -1518,7 +1743,8 @@ public sealed partial class MainWindow : Window
 
     private void UpdateTabStripVisibility()
     {
-        var vis = (Tabs.Count > 1 || (_appliedVerticalTabs && Tabs.Count > 0)) && (!_isFullScreen || _fullScreenToolbarVisible)
+        var vis = (Tabs.Count > 1 || (_appliedVerticalTabs && Tabs.Count > 0)) &&
+                  (!_isFullScreen || _fullScreenToolbarVisible)
             ? Visibility.Visible
             : Visibility.Collapsed;
         TabStripContainer.Visibility = vis;
@@ -1537,7 +1763,7 @@ public sealed partial class MainWindow : Window
             InitialUri: waitForPopupNavigation ? null : uri ?? StartPageUri);
 
         var engine = await factory.CreateAsync(options);
-        var tab = new BrowserTab(engine) { IsPinned = isPinned };
+        var tab = new BrowserTab(engine) { IsPinned = isPinned, InitialTabAddress = options.InitialUri };
         ApplyTabPalette(tab);
         ApplyWebColorScheme(engine, RootGrid.RequestedTheme);
         engine.WebMessageReceived += (_, message) =>
@@ -1546,6 +1772,12 @@ public sealed partial class MainWindow : Window
         if (engine is Engine.WebView2TabEngine wv2)
         {
             wv2.CreatePopupTabAsync = OpenPopupTabAsync;
+            wv2.StylePageContextMenu = presenter =>
+            {
+                if (!ReferenceEquals(ActiveTab, tab)) return;
+                presenter.RequestedTheme = AddressMenuTheme;
+                ApplyContextGlassTint(presenter, AddressMenuTheme);
+            };
             wv2.PagePinchGesture += (_, inward) => RouteWebViewPinch(tab, inward);
 
             async Task<Engine.WebView2TabEngine?> OpenPopupTabAsync()
@@ -1589,7 +1821,12 @@ public sealed partial class MainWindow : Window
 
         engine.NavigationStarting += (_, e) => DispatcherQueue.TryEnqueue(() =>
         {
-            if (!e.Cancel) tab.PendingChromeNavigation = e.Uri;
+            if (!e.Cancel)
+            {
+                tab.PendingChromeNavigation = e.Uri;
+                tab.AppliedSavedHomeRevision = 0;
+                tab.SavedStartPageDocumentRevision++;
+            }
             _automaticDraftStates.Remove(tab);
             InvalidatePageFrost(tab);
             if (ReferenceEquals(_startPagePaintTab, tab) && !IsOwnStartPageDocument(e.Uri))
@@ -1607,9 +1844,18 @@ public sealed partial class MainWindow : Window
 
         engine.LoadCompleted += (_, e) => DispatcherQueue.TryEnqueue(() =>
         {
+            if (!tab.Engine.State.IsLoading)
+            {
+                tab.PendingChromeNavigation = null;
+                tab.InitialTabAddress = null;
+            }
             if (ReferenceEquals(ActiveTab, tab))
             {
-                if (e.Success) PrimePageFrost(tab);
+                if (e.Success)
+                {
+                    PrimePageFrost(tab);
+                    _ = ApplySavedStartPageUpdateAsync(tab);
+                }
                 _ = UpdateToolbarTintAsync(tab, e.Uri, e.Success);
             }
             if (e.Success && ReferenceEquals(ActiveTab, tab))
@@ -1752,12 +1998,12 @@ public sealed partial class MainWindow : Window
                         root.TryGetProperty("title", out var bookmarkTitle))
                     {
                         var existing = Store.Bookmarks.FirstOrDefault(bookmark =>
-                            string.Equals(bookmark.Url, bookmarkUrl.GetString(), StringComparison.OrdinalIgnoreCase));
+                            string.Equals(bookmark.Url, bookmarkUrl.GetString(), StringComparison.Ordinal));
                         var cleanTitle = bookmarkTitle.GetString()?.Trim();
                         if (existing is not null && !string.IsNullOrWhiteSpace(cleanTitle))
                         {
                             Store.RenameBookmark(existing, cleanTitle[..Math.Min(cleanTitle.Length, 200)]);
-                            changed = true;
+                            BroadcastSavedStartPageUpdate();
                         }
                     }
                     break;
@@ -1769,26 +2015,24 @@ public sealed partial class MainWindow : Window
                     {
                         var cleanTitle = addTitle.GetString()?.Trim();
                         if (!string.IsNullOrWhiteSpace(cleanTitle))
-                        {
-                            var existing = Store.Bookmarks.FirstOrDefault(bookmark =>
-                                string.Equals(bookmark.Url, parsedUrl.AbsoluteUri, StringComparison.OrdinalIgnoreCase));
-                            if (existing is null)
-                            {
-                                Store.AddBookmark(cleanTitle[..Math.Min(cleanTitle.Length, 200)], parsedUrl.AbsoluteUri);
-                                changed = true;
-                            }
-                        }
+                            SaveFavorite(parsedUrl, cleanTitle);
                     }
+                    break;
+                case "removeReadingList":
+                    if (ReferenceEquals(tab, ActiveTab) && IsOwnStartPageDocument(tab.Engine.State.Uri) &&
+                        root.TryGetProperty("url", out var readingUrl) && readingUrl.ValueKind == JsonValueKind.String &&
+                        Uri.TryCreate(readingUrl.GetString(), UriKind.Absolute, out var readingUri) && IsSavableWebsite(readingUri))
+                        RemoveSavedReadingListItem(readingUri);
                     break;
                 case "removeBookmark":
                     if (root.TryGetProperty("url", out var removeUrl))
                     {
                         var existing = Store.Bookmarks.FirstOrDefault(bookmark =>
-                            string.Equals(bookmark.Url, removeUrl.GetString(), StringComparison.OrdinalIgnoreCase));
+                            string.Equals(bookmark.Url, removeUrl.GetString(), StringComparison.Ordinal));
                         if (existing is not null)
                         {
                             Store.RemoveBookmark(existing);
-                            changed = true;
+                            BroadcastSavedStartPageUpdate();
                         }
                     }
                     break;
@@ -2053,6 +2297,8 @@ public sealed partial class MainWindow : Window
 
     private void OnTabSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        DismissTabHoverPreview();
+        if (MeridianEggNotice is not null) MeridianEggNotice.IsOpen = false;
         CheckStartPageFirstPaintSelection();
         StopTabPageSwipe();
         var previous = e.RemovedItems.OfType<BrowserTab>().FirstOrDefault();
@@ -2075,6 +2321,7 @@ public sealed partial class MainWindow : Window
                     _ = UpdateToolbarTintAsync(tab, uri);
             }
         }
+        if (ActiveTab is { } savedHome) _ = ApplySavedStartPageUpdateAsync(savedHome);
         PresentTabPointerSelection(previous);
         SaveCurrentSession();
         UpdateTabDividers();
@@ -2241,7 +2488,8 @@ public sealed partial class MainWindow : Window
     {
         // Theme only the browser controls, never the page or WebView2 profile.
         var theme = !_isHighContrast && pageColor is { } color ? PickChromeTheme(color) : ElementTheme.Default;
-        UpdateTabOverviewPalette(pageColor);
+        RefreshBrightToolbarInk(pageColor);
+        UpdateTabOverviewPalette();
         var tint = theme == ElementTheme.Default ? null : pageColor;
         SidebarGlass.SetPageTint(SidebarPanel, tint);
         RefreshSidebarGutter(tint);
@@ -2265,7 +2513,8 @@ public sealed partial class MainWindow : Window
     {
         var theme = _appliedVerticalTabs ? AddressMenuTheme :
             _chromeTheme == ElementTheme.Default ? CurrentTheme : _chromeTheme;
-        tab.SetTheme(theme, _appliedVerticalTabs ? null : _chromePageTint, _isHighContrast, brightHorizontal: !_appliedVerticalTabs);
+        tab.SetTheme(theme, _appliedVerticalTabs ? null : _chromePageTint, _isHighContrast,
+            brightHorizontal: !_appliedVerticalTabs, brightTabTitles: !_appliedVerticalTabs && _brightToolbarInkApplied);
     }
 
     private static ElementTheme PickChromeTheme(Color color) =>
@@ -2324,10 +2573,10 @@ public sealed partial class MainWindow : Window
     }
 
     internal static (Color Fill, Color Text, Color Outline)? CreateBrightSelectedTabPalette(
-        Color selected, Color? pageColor, ElementTheme theme, bool highContrast, bool brightHorizontal)
+        Color selected, Color? pageColor, ElementTheme theme, bool highContrast, bool brightHorizontal, bool forceBrightTitle = false)
     {
         if (highContrast || !brightHorizontal ||
-            (pageColor is { } tint ? ChromeLuminance(tint) < 0.70 : theme != ElementTheme.Light))
+            (!forceBrightTitle && (pageColor is { } tint ? ChromeLuminance(tint) < 0.70 : theme != ElementTheme.Light)))
             return null;
 
         // Keep a little of the sampled hue, but do not let white show through
@@ -2490,6 +2739,14 @@ public sealed partial class MainWindow : Window
     private void OnRootGridPreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
         HideToolbarTooltip();
+        if (e.Key == VirtualKey.V && OverviewModifierDown(VirtualKey.Control) &&
+            !OverviewModifierDown(VirtualKey.Menu) && !OverviewModifierDown(VirtualKey.Shift) &&
+            FindAddressEditor(AddressBar) is { FocusState: not FocusState.Unfocused } addressEditor &&
+            TryStartAddressClipboardPaste(addressEditor))
+        {
+            e.Handled = true;
+            return;
+        }
         if (TryHandleSearchSuggestionKey(e.Key)) { e.Handled = true; return; }
         if (e.Key == VirtualKey.Escape && (CloseReaderView(focusSource: true) || DismissTabOverviewFromEscape()))
         {
@@ -2569,7 +2826,7 @@ public sealed partial class MainWindow : Window
 
     private void OnSidebarHistoryClick(object sender, RoutedEventArgs e)
     {
-        HistoryFlyout.ShowAt(SidebarHistoryButton);
+        if (_historyPopupOpen) DismissUtilityPopupWithMotion(HistoryFlyout); else HistoryFlyout.ShowAt(SidebarHistoryButton);
     }
 
     private void OnSidebarDownloadsClick(object sender, RoutedEventArgs e) =>
@@ -2600,7 +2857,8 @@ public sealed partial class MainWindow : Window
     private void OnShareAddBookmarkClick(object sender, RoutedEventArgs e)
     {
         ShareFlyout.Hide();
-        OnAddBookmarkClick(sender, e);
+        if (ActiveTab is { } tab)
+            SaveFavorite(GetSavableTabUri(tab), tab.Title);
     }
 
     private async void OnShareViaWindowsClick(object sender, RoutedEventArgs e)
@@ -2644,18 +2902,12 @@ public sealed partial class MainWindow : Window
 
     internal bool ToggleBookmarkForUri(Uri? uri, string? title)
     {
-        if (uri is null || IsStartPageUri(uri) || (uri.Scheme != "http" && uri.Scheme != "https"))
-            return false;
-        var existing = Store.Bookmarks.FirstOrDefault(b => string.Equals(b.Url, uri.AbsoluteUri, StringComparison.OrdinalIgnoreCase));
-        if (existing is not null)
-        {
-            Store.RemoveBookmark(existing);
-            return false;
-        }
-        var cleanTitle = string.IsNullOrWhiteSpace(title) ? uri.Host : title.Trim();
-        if (cleanTitle.Length > 200) cleanTitle = cleanTitle[..200];
-        Store.AddBookmark(cleanTitle, uri.AbsoluteUri);
-        return true;
+        if (!IsSavableWebsite(uri)) return false;
+        var existing = Store.Bookmarks.FirstOrDefault(b => string.Equals(b.Url, uri!.AbsoluteUri, StringComparison.Ordinal));
+        if (existing is null) return SaveFavorite(uri, title);
+        Store.RemoveBookmark(existing);
+        BroadcastSavedStartPageUpdate();
+        return false;
     }
 
 
@@ -2711,7 +2963,7 @@ public sealed partial class MainWindow : Window
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(SidebarDownloadsButton, active ? $"Downloads, {count} active" : "Downloads");
     }
 
-    private void OnNewTabClick(object sender, RoutedEventArgs e) => _ = OpenProfileNewTabWithMotionAsync();
+    private void OnNewTabClick(object sender, RoutedEventArgs e) => _ = OpenProfileNewTabWithMotionAsync(sender as FrameworkElement);
     private void OnCloseTabClick(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { Tag: BrowserTab tab } source)
@@ -2879,6 +3131,8 @@ public sealed partial class MainWindow : Window
 
     private void OnAddressBarLostFocus(object sender, RoutedEventArgs e)
     {
+        if (_addressEditorMenuOpen) return;
+        ++_addressPasteRequest;
         _suppressInitialAddressSuggestions = false;
         _isAddressEditing = false;
         DismissSearchSuggestions(restoreText: false);
@@ -2889,29 +3143,213 @@ public sealed partial class MainWindow : Window
             SyncToolbarToTab(ActiveTab);
     }
 
-    private async void OnAddressEditorPaste(object sender, TextControlPasteEventArgs e)
+    private long _addressPasteRequest;
+
+    private void OnAddressEditorPaste(object sender, TextControlPasteEventArgs e)
     {
-        if (sender is not TextBox editor) return;
+        if (sender is TextBox editor && TryStartAddressClipboardPaste(editor)) e.Handled = true;
+    }
+
+    private bool TryStartAddressClipboardPaste(TextBox editor)
+    {
+        if (editor.IsReadOnly || ReadAddressClipboard() is not { } read) return false;
+        _ = PasteIntoAddressAsync(editor, read);
+        return true;
+    }
+
+    private static Func<Task<string>>? ReadAddressClipboard()
+    {
         try
         {
             var data = Clipboard.GetContent();
-            if (!data.Contains(StandardDataFormats.Text)) return;
+            if (data.Contains(StandardDataFormats.Text)) return async () => await data.GetTextAsync();
+            if (data.Contains(StandardDataFormats.WebLink)) return async () => (await data.GetWebLinkAsync()).AbsoluteUri;
+            return null;
+        }
+        catch (Exception ex) { Diagnostics.Log("Address", $"Clipboard unavailable ({ex.GetType().Name})"); return null; }
+    }
+
+    private bool _addressEditorMenuOpen;
+    private MenuFlyout? _addressEditorMenu;
+    private TextBox? _addressMenuEditor;
+    private long _addressMenuPointerRevision;
+
+    private void OnAddressMenuPointerReleased(object sender, PointerRoutedEventArgs e)
+    {
+        var pointer = e.GetCurrentPoint(RootGrid);
+        if (pointer.Properties.PointerUpdateKind == Microsoft.UI.Input.PointerUpdateKind.RightButtonReleased &&
+            _addressMenuEditor is { } editor && ShowAddressEditorContextMenu(editor, pointer.Position))
+        {
+            ++_addressMenuPointerRevision;
             e.Handled = true;
-            var tab = ActiveTab;
-            var original = editor.Text;
-            var start = editor.SelectionStart;
-            var length = editor.SelectionLength;
-            var pasted = await data.GetTextAsync();
-            if (!ReferenceEquals(tab, ActiveTab) || !_isAddressEditing || editor.Text != original ||
-                editor.SelectionStart != start || editor.SelectionLength != length) return;
+        }
+    }
+
+    private void OnAddressMenuRightTapped(object sender, RightTappedRoutedEventArgs e)
+    {
+        if (_addressMenuEditor is { } editor && ShowAddressEditorContextMenu(editor, e.GetPosition(RootGrid)))
+        {
+            ++_addressMenuPointerRevision;
+            e.Handled = true;
+        }
+    }
+
+    private void OnAddressEditorContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        if (sender is not TextBox editor || !ReferenceEquals(editor, _addressMenuEditor)) return;
+        e.Handled = true;
+        // The native event reports the caret. Give the pointer event first choice of the anchor.
+        // With Shift+F10 or the Menu key, the caret is still the correct fallback.
+        var revision = _addressMenuPointerRevision;
+        var caret = new Windows.Foundation.Point(Math.Clamp(e.CursorLeft, 0, editor.ActualWidth),
+            Math.Clamp(e.CursorTop, 0, editor.ActualHeight));
+        var position = editor.TransformToVisual(RootGrid).TransformPoint(caret);
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (revision == _addressMenuPointerRevision && editor.IsLoaded)
+                ShowAddressEditorContextMenu(editor, position);
+        });
+    }
+
+    private bool ShowAddressEditorContextMenu(TextBox editor, Windows.Foundation.Point rootPosition)
+    {
+        if (!ReferenceEquals(editor, _addressMenuEditor) || _addressEditorMenu is not { } menu) return false;
+        if (!_addressEditorMenuOpen && !menu.IsOpen)
+            menu.ShowAt(RootGrid, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions
+            {
+                Position = rootPosition,
+                Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft,
+                ShowMode = Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowMode.Standard
+            });
+        return true;
+    }
+
+    private MenuFlyout CreateAddressEditorMenu(TextBox editor, Func<Func<Task<string>>?> clipboard)
+    {
+        var menu = new MenuFlyout();
+        var undo = new MenuFlyoutItem { Text = "Undo" };
+        var cut = new MenuFlyoutItem { Text = "Cut" };
+        var copy = new MenuFlyoutItem { Text = "Copy" };
+        var paste = new MenuFlyoutItem { Text = "Paste" };
+        var all = new MenuFlyoutItem { Text = "Select all" };
+        menu.Items.Add(undo);
+        menu.Items.Add(cut);
+        menu.Items.Add(copy);
+        menu.Items.Add(paste);
+        menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Items.Add(all);
+
+        BrowserTab? tab = null;
+        var original = "";
+        var start = 0;
+        var count = 0;
+        var commandChosen = false;
+        menu.Opening += (_, _) =>
+        {
+            commandChosen = false;
+            _addressEditorMenuOpen = true;
+            if (!_isAddressEditing) OnAddressBarGotFocus(AddressBar, new RoutedEventArgs());
+            tab = ActiveTab;
+            original = editor.Text;
+            start = editor.SelectionStart;
+            count = editor.SelectionLength;
+            undo.Visibility = editor.CanUndo && !editor.IsReadOnly ? Visibility.Visible : Visibility.Collapsed;
+            cut.IsEnabled = count > 0 && !editor.IsReadOnly;
+            copy.IsEnabled = count > 0;
+            paste.IsEnabled = !editor.IsReadOnly && clipboard() is not null;
+            all.IsEnabled = original.Length > 0;
+            DismissSearchSuggestions(restoreText: false);
+        };
+        menu.Closed += (_, _) =>
+        {
+            _addressEditorMenuOpen = false;
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (!commandChosen && !_addressEditorMenuOpen && _isAddressEditing &&
+                    editor.FocusState == FocusState.Unfocused && AddressBar.FocusState == FocusState.Unfocused)
+                    OnAddressBarLostFocus(AddressBar, new RoutedEventArgs());
+            });
+        };
+
+        void Run(Func<Task> command)
+        {
+            commandChosen = true;
+            menu.Hide();
+            var intendedTab = tab;
+            var intendedText = original;
+            var intendedStart = start;
+            var intendedCount = count;
+            DispatcherQueue.TryEnqueue(async () =>
+            {
+                if (!ReferenceEquals(intendedTab, ActiveTab) || editor.Text != intendedText ||
+                    !ReferenceEquals(editor, FindAddressEditor(AddressBar))) return;
+                editor.Focus(FocusState.Programmatic);
+                editor.Select(intendedStart, intendedCount);
+                await command();
+            });
+        }
+        paste.Click += (_, _) =>
+        {
+            if (clipboard() is { } read) Run(() => PasteIntoAddressAsync(editor, read));
+        };
+        undo.Click += (_, _) => Run(() =>
+        {
+            if (editor.CanUndo)
+            {
+                editor.Undo();
+                RefreshSmartAddressSuggestions(AddressBar);
+            }
+            return Task.CompletedTask;
+        });
+        copy.Click += (_, _) => Run(() => CopySelected(cutSelection: false));
+        cut.Click += (_, _) => Run(() => CopySelected(cutSelection: true));
+        all.Click += (_, _) => Run(() => { editor.SelectAll(); return Task.CompletedTask; });
+        return menu;
+
+        Task CopySelected(bool cutSelection)
+        {
+            if (editor.SelectionLength == 0) return Task.CompletedTask;
+            try
+            {
+                var data = new DataPackage();
+                data.SetText(editor.SelectedText);
+                Clipboard.SetContent(data);
+                if (cutSelection)
+                {
+                    var caret = editor.SelectionStart;
+                    AddressBar.Text = editor.Text.Remove(caret, editor.SelectionLength);
+                    editor.Select(caret, 0);
+                    RefreshSmartAddressSuggestions(AddressBar);
+                }
+            }
+            catch (Exception ex) { Diagnostics.Log("Address", $"Clipboard unavailable ({ex.GetType().Name})"); }
+            return Task.CompletedTask;
+        }
+    }
+
+    private async Task<bool> PasteIntoAddressAsync(TextBox editor, Func<Task<string>> read)
+    {
+        var request = ++_addressPasteRequest;
+        var tab = ActiveTab;
+        var original = editor.Text;
+        var start = editor.SelectionStart;
+        var length = editor.SelectionLength;
+        try
+        {
+            var pasted = await read();
+            if (request != _addressPasteRequest || !ReferenceEquals(tab, ActiveTab) ||
+                !ReferenceEquals(editor, FindAddressEditor(AddressBar)) || editor.Text != original ||
+                (editor.FocusState == FocusState.Unfocused && !_isAddressEditing)) return false;
             var (text, caret) = InsertAddressPaste(original, start, length, pasted);
-            editor.Text = text;
-            editor.Select(caret, 0);
             _holdSuggestionsForSidebar = false;
             _suppressInitialAddressSuggestions = false;
+            if (!_isAddressEditing) OnAddressBarGotFocus(AddressBar, new RoutedEventArgs());
+            AddressBar.Text = text;
+            editor.Select(caret, 0);
             RefreshSmartAddressSuggestions(AddressBar);
+            return true;
         }
-        catch (Exception ex) { Diagnostics.Log("Address", $"Paste unavailable ({ex.GetType().Name})"); }
+        catch (Exception ex) { Diagnostics.Log("Address", $"Paste unavailable ({ex.GetType().Name})"); return false; }
     }
 
     internal static (string Text, int Caret) InsertAddressPaste(string existing, int start, int length, string pasted)
@@ -3165,7 +3603,7 @@ public sealed partial class MainWindow : Window
 
     private void RegisterShortcuts()
     {
-        AddAccel(VirtualKey.T, VirtualKeyModifiers.Control, () => _ = OpenProfileNewTabAsync());
+        AddAccel(VirtualKey.T, VirtualKeyModifiers.Control, () => _ = OpenProfileNewTabWithMotionAsync());
         AddAccel(VirtualKey.T, VirtualKeyModifiers.Menu | VirtualKeyModifiers.Shift, ShowToolbarCustomization);
         AddAccel(VirtualKey.N, VirtualKeyModifiers.Control, OpenAnotherProfileWindow);
         AddAccel(VirtualKey.Q, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, QuitAndSaveWindows);
@@ -3217,6 +3655,9 @@ internal sealed partial class BrowserTab : INotifyPropertyChanged
     public DateTime LastActiveUtc { get; set; } = DateTime.UtcNow;
     public bool IsSuspended { get; set; }
     internal Uri? PendingChromeNavigation { get; set; }
+    internal Uri? InitialTabAddress { get; set; }
+    internal long AppliedSavedHomeRevision { get; set; }
+    internal long SavedStartPageDocumentRevision { get; set; }
 
     private BitmapImage? _previewImage;
     internal Uri? OverviewPreviewUri { get; set; }
@@ -3298,6 +3739,8 @@ internal sealed partial class BrowserTab : INotifyPropertyChanged
             {
                 _isHovered = value;
                 Changed(nameof(IsHovered));
+                Changed(nameof(VerticalHighlightVisibility));
+                Changed(nameof(TabStripTextBrush));
                 Changed(nameof(CloseVisibility));
             }
         }
@@ -3313,6 +3756,7 @@ internal sealed partial class BrowserTab : INotifyPropertyChanged
                 _isSelected = value;
                 Changed(nameof(IsSelected));
                 Changed(nameof(SelectedVisibility));
+                Changed(nameof(VerticalHighlightVisibility));
                 Changed(nameof(TabStripTextBrush));
             }
         }
@@ -3365,7 +3809,11 @@ internal sealed partial class BrowserTab : INotifyPropertyChanged
     public Brush TabStripSelectedBrush => _brightTabStripFill ?? SelectedBrush;
     public double TabStripSelectedOpacity => _brightTabStripFill is null ? 0.84 : 1;
     public Brush TabStripSelectedOutlineBrush => _brightTabStripOutline ?? SelectedOutlineBrush;
-    public Brush TabStripTextBrush => IsSelected ? _brightTabStripText ?? TextBrush : TextBrush;
+    private Brush? _verticalHighlightInk;
+    private Brush? _brightHorizontalTitleInk;
+    public Brush TabStripTextBrush => _verticalTabPresentation
+        ? VerticalHighlightVisibility == Visibility.Visible ? _verticalHighlightInk ?? TextBrush : TextBrush
+        : _brightHorizontalTitleInk ?? (IsSelected ? _brightTabStripText ?? TextBrush : TextBrush);
     public Visibility AudioVisibility => (IsAudioPlaying || IsMuted) && !IsPinned ? Visibility.Visible : Visibility.Collapsed;
 
     public string Title
@@ -3412,7 +3860,7 @@ internal sealed partial class BrowserTab : INotifyPropertyChanged
     public BrowserTab(IBrowserTabEngine engine) => Engine = engine;
 
     internal void SetTheme(ElementTheme theme, Color? pageColor = null, bool highContrast = false,
-        bool brightHorizontal = false)
+        bool brightHorizontal = false, bool brightTabTitles = false)
     {
         var dark = theme == ElementTheme.Dark;
         var selected = dark
@@ -3431,7 +3879,15 @@ internal sealed partial class BrowserTab : INotifyPropertyChanged
         SelectedOutlineBrush = new SolidColorBrush(highContrast
             ? new Windows.UI.ViewManagement.UISettings().GetColorValue(Windows.UI.ViewManagement.UIColorType.Foreground)
             : dark ? Color.FromArgb(255, 145, 155, 170) : Color.FromArgb(255, 111, 117, 126));
-        var bright = MainWindow.CreateBrightSelectedTabPalette(selected, pageColor, theme, highContrast, brightHorizontal);
+        _verticalHighlightInk = new SolidColorBrush(highContrast
+            ? new Windows.UI.ViewManagement.UISettings().UIElementColor(Windows.UI.ViewManagement.UIElementType.HighlightText)
+            : Microsoft.UI.Colors.White);
+        _brightHorizontalTitleInk = !highContrast && brightHorizontal && brightTabTitles
+            ? new SolidColorBrush(MainWindow.BrightBackgroundInk) : null;
+        // Preserve a readable selected pill when Home's translucent strip has bright
+        // wallpaper under it but the application itself is in Dark mode.
+        var bright = MainWindow.CreateBrightSelectedTabPalette(selected, pageColor, theme, highContrast, brightHorizontal,
+            forceBrightTitle: _brightHorizontalTitleInk is not null);
         _brightTabStripFill = bright is { } palette ? new SolidColorBrush(palette.Fill) : null;
         _brightTabStripText = bright is { } contrast ? new SolidColorBrush(contrast.Text) : null;
         _brightTabStripOutline = bright is { } edge ? new SolidColorBrush(edge.Outline) : null;
@@ -3449,7 +3905,9 @@ internal sealed partial class BrowserTab : INotifyPropertyChanged
     {
         Title = string.IsNullOrWhiteSpace(state.Title) ? "New Tab" : state.Title;
         IsLoading = _loadingForTest ?? state.IsLoading;
-        if (state.FaviconUri is not null && Favicon?.UriSource != state.FaviconUri)
+        if (state.FaviconUri is null)
+            Favicon = null;
+        else if (Favicon?.UriSource != state.FaviconUri)
             Favicon = new BitmapImage(state.FaviconUri);
     }
 

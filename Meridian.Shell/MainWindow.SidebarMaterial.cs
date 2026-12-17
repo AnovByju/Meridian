@@ -12,6 +12,8 @@ public sealed partial class MainWindow
 
     private async void RefreshOpticalSidebar()
     {
+        // Keep the last glass frame stable throughout the exit.
+        if (SidebarExitIsAnimating) return;
         SidebarGlass.Refresh(SidebarPanel);
         if (!IsSidebarVisible || !OpticalGlassAllowed() || SidebarPanel.ActualWidth < 20 ||
             SidebarPanel.ActualHeight < 20 || ActiveTab is not { } tab ||

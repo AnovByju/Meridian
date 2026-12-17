@@ -76,7 +76,7 @@ public sealed partial class MainWindow
             var clip = new RectangleGeometry { Rect = new Rect(0, 0, width, WebViewHost.ActualHeight) };
             var animation = compositor.CreateVector3KeyFrameAnimation();
             animation.Target = nameof(UIElement.Translation);
-            animation.Duration = TimeSpan.FromMilliseconds(historyGesture ? 214 : 188);
+            animation.Duration = MotionTokens.Extended(historyGesture ? 214 : 188);
             animation.StopBehavior = AnimationStopBehavior.SetToFinalValue;
             animation.InsertKeyFrame(0, baseline + new Vector3(start, 0, 0));
             // Both curves begin and end at rest. History eases in a little

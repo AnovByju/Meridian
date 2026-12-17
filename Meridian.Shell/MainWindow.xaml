@@ -195,9 +195,10 @@
                         </AutoSuggestBox.ItemContainerStyle>
                         <AutoSuggestBox.ItemTemplate>
                             <DataTemplate>
-                                <StackPanel AutomationProperties.Name="{Binding AccessibleLabel}">
+                                <StackPanel Margin="0,0,5,0" AutomationProperties.Name="{Binding AccessibleLabel}">
                                     <Border x:Name="AddressSuggestionHeading" Background="Transparent"
                                             Visibility="{Binding HeadingVisibility}" PointerEntered="OnAddressSectionTitleEntered"
+                                            PointerMoved="OnAddressSectionTitleEntered"
                                             PointerPressed="OnAddressSectionTitlePressed" PointerReleased="OnAddressSectionTitleReleased"
                                             Tapped="OnAddressSectionTitleTapped">
                                         <TextBlock Margin="12,4,8,2" Text="{Binding SectionHeading}"
@@ -512,7 +513,7 @@
 
     </Grid>
 
-        <Border x:Name="TabStripContainer" Grid.Row="1" ManipulationMode="Scale" ManipulationCompleted="OnChromePinchCompleted" Visibility="Collapsed" Margin="12,2,12,4" CornerRadius="19" Height="38" Padding="3,2" Background="Transparent" BorderBrush="Transparent" BorderThickness="0">
+        <Border x:Name="TabStripContainer" Loaded="OnTabContextTargetLoaded" Grid.Row="1" ManipulationMode="Scale" ManipulationCompleted="OnChromePinchCompleted" Visibility="Collapsed" Margin="12,2,12,4" CornerRadius="19" Height="38" Padding="3,2" Background="Transparent" BorderBrush="Transparent" BorderThickness="0">
             <Grid>
 
                 <Border x:Name="TabStripTrack" Height="30" VerticalAlignment="Center" CornerRadius="15"
@@ -591,26 +592,8 @@
             </ListView.ItemContainerStyle>
             <ListView.ItemTemplate>
                 <DataTemplate>
-                    <Border x:Name="TabSpotTarget" Loaded="OnStyledContextTargetLoaded" CornerRadius="15" Padding="0" Height="30" Width="{Binding TabWidth}" Background="Transparent" PointerEntered="OnTabPillPointerEntered" PointerExited="OnTabPillPointerExited" PointerPressed="OnTabPillPointerPressed" Tag="{Binding}">
-                        <Border.ContextFlyout>
-                            <MenuFlyout MenuFlyoutPresenterStyle="{StaticResource MeridianContextMenuPresenterStyle}">
-                                <MenuFlyoutItem Text="Add to Favorites" Click="OnAddTabToFavoritesClick" Tag="{Binding}" />
-                                <MenuFlyoutItem Text="Add to Reading List" Click="OnAddTabToReadingListClick" Tag="{Binding}" />
-                                <MenuFlyoutSeparator />
-                                <MenuFlyoutItem Text="Duplicate" Click="OnTabDuplicateClick" Tag="{Binding}" />
-                                <MenuFlyoutItem Text="{Binding PinMenuText}" Click="OnTabPinClick" Tag="{Binding}" />
-                                <MenuFlyoutItem Text="{Binding MuteMenuText}" Click="OnTabMuteClick" Tag="{Binding}" />
-                                <MenuFlyoutItem Text="Picture-in-Picture" Click="OnPictureInPictureClick" Tag="{Binding}" />
-                                <MenuFlyoutSeparator />
-                                <MenuFlyoutItem Text="{Binding TabGroupMenuText}" Click="OnEditTabGroupClick" Tag="{Binding}" />
-                                <MenuFlyoutItem Text="Rename Tab Group…" IsEnabled="{Binding HasTabGroup}" Click="OnRenameTabGroupClick" Tag="{Binding}" />
-                                <MenuFlyoutItem Text="Toggle Vertical Tabs" Click="OnToggleVerticalTabsClick" />
-                                <MenuFlyoutSeparator />
-                                <MenuFlyoutItem Text="Close Other Tabs" Click="OnTabCloseOthersClick" Tag="{Binding}" />
-                                <MenuFlyoutItem Text="Move to New Window" Click="OnTabMoveToNewWindowClick" Tag="{Binding}" />
-                            </MenuFlyout>
-                        </Border.ContextFlyout>
-                        <Grid>
+                    <Border x:Name="TabSpotTarget" Loaded="OnTabContextTargetLoaded" CornerRadius="15" Padding="0" Height="30" Width="{Binding TabWidth}" Background="Transparent" PointerEntered="OnTabPillPointerEntered" PointerExited="OnTabPillPointerExited" PointerPressed="OnTabPillPointerPressed" Tag="{Binding}">
+                        <Grid x:Name="TabZoomFace">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
@@ -628,9 +611,12 @@
                                 Visibility="{Binding SelectedVisibility}" />
                             <Border Grid.ColumnSpan="4" CornerRadius="15" IsHitTestVisible="False"
                                     Visibility="{Binding SelectedVisibility}" BorderThickness="1" BorderBrush="{Binding TabStripSelectedOutlineBrush}" />
-                            <Border Grid.ColumnSpan="4" Width="1" Height="22" HorizontalAlignment="Right" VerticalAlignment="Center"
+                            <Border Grid.ColumnSpan="4" CornerRadius="10" Margin="1"
+                                    Visibility="{Binding VerticalHighlightVisibility}" IsHitTestVisible="False"
+                                    Background="{ThemeResource MeridianChromeSelection}" />
+                            <Border x:Name="TabDividerMark" Grid.ColumnSpan="4" Width="1" Height="30" HorizontalAlignment="Right" VerticalAlignment="Center"
                                     Background="{Binding TextBrush}" Opacity="0.24" IsHitTestVisible="False" Visibility="{Binding TabDividerVisibility}" />
-                            <Button Grid.Column="{Binding TabCloseColumn}" Loaded="OnTabCloseMotionLoaded" Click="OnCloseTabClick" Tag="{Binding}" Visibility="{Binding CloseVisibility}" Width="24" Height="24" Padding="0" Background="Transparent" BorderThickness="0" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
+                            <Button Grid.Column="{Binding TabCloseColumn}" Margin="{Binding TabCloseInset}" Loaded="OnTabCloseMotionLoaded" Click="OnCloseTabClick" Tag="{Binding}" Visibility="{Binding CloseVisibility}" Width="24" Height="24" Padding="0" Background="Transparent" BorderThickness="0" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
                                 <FontIcon Glyph="&#xE711;" FontSize="10" />
                             </Button>
                             <Grid Grid.Column="1" HorizontalAlignment="{Binding TabTitleAlignment}" VerticalAlignment="Center" Margin="{Binding TabTitleInset}">
@@ -653,7 +639,7 @@
                                 <Ellipse Grid.Column="2" Width="7" Height="7" Margin="5,0,0,0" Fill="{Binding TabGroupMarkerBrush}"
                                          Visibility="{Binding TabGroupMarkerVisibility}" ToolTipService.ToolTip="{Binding TabGroupName}" AutomationProperties.Name="{Binding TabGroupName}" />
                             </Grid>
-                            <Button Grid.Column="2" Click="OnTabAudioClick" Tag="{Binding}" Visibility="{Binding AudioVisibility}" Width="22" Height="22" Padding="0" Background="Transparent" BorderThickness="0" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
+                            <Button Grid.Column="2" Loaded="OnTabActionFeedbackLoaded" Click="OnTabAudioClick" Tag="{Binding}" Visibility="{Binding AudioVisibility}" Width="22" Height="22" Padding="0" Background="Transparent" BorderThickness="0" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
                                 <FontIcon Glyph="{Binding AudioGlyph}" FontSize="11" />
                             </Button>
     </Grid>
@@ -682,6 +668,9 @@
                 <Button Content="Add to Meridian" Click="OnStoreBannerInstallClick" />
             </InfoBar.ActionButton>
         </InfoBar>
+        <InfoBar x:Name="MeridianEggNotice" Grid.Row="4" IsOpen="False" Severity="Informational"
+                 IsIconVisible="False" IsClosable="True" VerticalAlignment="Bottom" HorizontalAlignment="Center"
+                 Margin="15,10,15,20" MaxWidth="510" />
         <Border x:Name="TabHandoffLayer" Grid.Row="0" Grid.RowSpan="5" IsHitTestVisible="False" />
         <Border x:Name="TabOverviewInputShield" Grid.Row="1" Grid.RowSpan="4" Background="Transparent"
                 Visibility="Collapsed" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"
@@ -691,7 +680,7 @@
                 Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                 ManipulationMode="Scale" ManipulationCompleted="OnOverviewPinchCompleted">
             <Grid>
-                <Border x:Name="TabOverviewRefraction" IsHitTestVisible="False" />
+                <Border x:Name="TabOverviewWallpaper" IsHitTestVisible="False" />
                 <Border x:Name="TabOverviewTint" IsHitTestVisible="False" />
                 <Grid RowSpacing="19" Padding="34,7,34,16">
                     <Grid.RowDefinitions>
@@ -716,6 +705,12 @@
                             <FontIcon Glyph="&#xE721;" FontSize="11" HorizontalAlignment="Left" VerticalAlignment="Center"
                                       Margin="8,0,0,0" IsHitTestVisible="False" />
                         </Grid>
+                        <Border x:Name="OverviewMemeNotice" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                CornerRadius="12" Padding="8,4" Background="{ThemeResource MeridianOverviewControlFill}"
+                                Margin="4,0,172,0" Visibility="Collapsed" IsHitTestVisible="False">
+                            <TextBlock x:Name="OverviewMemeText" FontSize="12"
+                                       TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite" />
+                        </Border>
                         <Border x:Name="OverviewBatchControls" HorizontalAlignment="Left" VerticalAlignment="Center" CornerRadius="15" Padding="2,1" Visibility="Collapsed"
                                 Background="{ThemeResource MeridianOverviewControlFill}"
                                 BorderBrush="{ThemeResource MeridianOverviewControlEdge}" BorderThickness="1">
@@ -774,7 +769,11 @@
                             <SolidColorBrush x:Key="GridViewItemSelectedPressedBorderBrush" Color="Transparent" />
                             <SolidColorBrush x:Key="GridViewItemSelectedInnerBorderBrush" Color="Transparent" />
                             <DataTemplate x:Key="OverviewPageTile">
-                                <Grid Margin="10,0,10,12" CornerRadius="12" AutomationProperties.ItemStatus="{Binding OverviewBatchSelectionStatus}">
+                                <Grid Margin="10,0,10,12" CornerRadius="12" Background="{ThemeResource MeridianOverviewControlFill}"
+                                      Loaded="OnOverviewCardShadowLoaded" PointerEntered="OnOverviewCardHover" PointerMoved="OnOverviewCardHover"
+                                      PointerExited="OnOverviewCardHoverEnd" PointerCanceled="OnOverviewCardHoverEnd"
+                                      Unloaded="OnOverviewCardUnloaded"
+                                      AutomationProperties.ItemStatus="{Binding OverviewBatchSelectionStatus}">
                                     <Grid.ContextFlyout>
                                         <MenuFlyout Opening="OnOverviewSelectionMenuOpening">
                                             <MenuFlyoutItem Text="Close Selected Tabs" Tag="close" Click="OnCloseSelectedOverviewCards" />
@@ -818,6 +817,9 @@
                                             <Image x:Name="OverviewPreviewImage" Source="{Binding PreviewImage}" Stretch="UniformToFill" />
                                         </Grid>
                                     </Border>
+                                    <Border x:Name="OverviewHoverRim" Grid.RowSpan="2" CornerRadius="12" BorderThickness="2"
+                                            BorderBrush="{ThemeResource MeridianOverviewBatchBlue}"
+                                            Visibility="Collapsed" IsHitTestVisible="False" />
                                     <Border Grid.RowSpan="2" CornerRadius="14" BorderThickness="2"
                                             BorderBrush="{ThemeResource MeridianOverviewBatchBlue}"
                                             Visibility="{Binding OverviewBatchSelectionVisibility}" IsHitTestVisible="False">
@@ -833,9 +835,17 @@
                             </DataTemplate>
                             <DataTemplate x:Key="OverviewNewTabTile">
                                 <Border x:Name="OverviewNewTabCard" Margin="10,0,10,12" CornerRadius="12" BorderThickness="0"
+                                        Loaded="OnOverviewCardShadowLoaded"
                                         BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource MeridianOverviewControlEdge}"
-                                        AutomationProperties.Name="New tab">
-                                    <FontIcon Glyph="&#xE710;" FontSize="46" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        PointerEntered="OnOverviewCardHover" PointerMoved="OnOverviewCardHover"
+                                        PointerExited="OnOverviewCardHoverEnd" PointerCanceled="OnOverviewCardHoverEnd"
+                                        Unloaded="OnOverviewCardUnloaded" AutomationProperties.Name="New tab">
+                                    <Grid>
+                                        <FontIcon Glyph="&#xE710;" FontSize="46" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        <Border x:Name="OverviewHoverRim" CornerRadius="12" BorderThickness="2"
+                                                BorderBrush="{ThemeResource MeridianOverviewBatchBlue}"
+                                                Visibility="Collapsed" IsHitTestVisible="False" />
+                                    </Grid>
                                 </Border>
                             </DataTemplate>
                             <local:OverviewTileTemplateSelector x:Key="OverviewTileSelector"
@@ -861,17 +871,36 @@
                         <ResourceDictionary.ThemeDictionaries>
                             <ResourceDictionary x:Key="Default">
                                 <SolidColorBrush x:Key="MeridianSidebarGlyph" Color="#73B9FF" />
-                                <SolidColorBrush x:Key="MeridianSidebarRowGlow" Color="#293685E1" />
+                                <LinearGradientBrush x:Key="MeridianSidebarRowGlow" StartPoint="0,0" EndPoint="1,0">
+                                    <GradientStop Offset="0" Color="#096CD5" /><GradientStop Offset="1" Color="#0056C4" />
+                                </LinearGradientBrush>
+                                <SolidColorBrush x:Key="MeridianSidebarSelectionInk" Color="White" />
+                                <LinearGradientBrush x:Key="ButtonBackgroundPointerOver" StartPoint="0,0" EndPoint="1,0">
+                                    <GradientStop Offset="0" Color="#096CD5" /><GradientStop Offset="1" Color="#0056C4" />
+                                </LinearGradientBrush>
+                                <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#0056C4" />
+                                <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="White" />
+                                <SolidColorBrush x:Key="ButtonForegroundPressed" Color="White" />
                                 <SolidColorBrush x:Key="MeridianSidebarRowEdge" Color="#5173B9FF" />
                             </ResourceDictionary>
                             <ResourceDictionary x:Key="Light">
                                 <SolidColorBrush x:Key="MeridianSidebarGlyph" Color="#005FC8" />
-                                <SolidColorBrush x:Key="MeridianSidebarRowGlow" Color="#1E0A84FF" />
+                                <LinearGradientBrush x:Key="MeridianSidebarRowGlow" StartPoint="0,0" EndPoint="1,0">
+                                    <GradientStop Offset="0" Color="#096CD5" /><GradientStop Offset="1" Color="#0056C4" />
+                                </LinearGradientBrush>
+                                <SolidColorBrush x:Key="MeridianSidebarSelectionInk" Color="White" />
+                                <LinearGradientBrush x:Key="ButtonBackgroundPointerOver" StartPoint="0,0" EndPoint="1,0">
+                                    <GradientStop Offset="0" Color="#096CD5" /><GradientStop Offset="1" Color="#0056C4" />
+                                </LinearGradientBrush>
+                                <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#0056C4" />
+                                <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="White" />
+                                <SolidColorBrush x:Key="ButtonForegroundPressed" Color="White" />
                                 <SolidColorBrush x:Key="MeridianSidebarRowEdge" Color="#55005FC8" />
                             </ResourceDictionary>
                             <ResourceDictionary x:Key="HighContrast">
                                 <SolidColorBrush x:Key="MeridianSidebarGlyph" Color="{ThemeResource SystemColorWindowTextColor}" />
-                                <SolidColorBrush x:Key="MeridianSidebarRowGlow" Color="Transparent" />
+                                <SolidColorBrush x:Key="MeridianSidebarRowGlow" Color="{ThemeResource SystemColorHighlightColor}" />
+                                <SolidColorBrush x:Key="MeridianSidebarSelectionInk" Color="{ThemeResource SystemColorHighlightTextColor}" />
                                 <SolidColorBrush x:Key="MeridianSidebarRowEdge" Color="{ThemeResource SystemColorHighlightColor}" />
                             </ResourceDictionary>
                         </ResourceDictionary.ThemeDictionaries>
@@ -924,21 +953,25 @@
                         </ListView.ItemContainerStyle>
                         <ListView.ItemTemplate>
                             <DataTemplate>
-                                <Grid Height="30" Padding="8,0" ColumnSpacing="8"
+                                <Grid Height="30" Padding="8,0" ColumnSpacing="8" Background="Transparent" Loaded="OnTabContextTargetLoaded"
                                       PointerEntered="OnSidebarQuickRowEntered" PointerExited="OnSidebarQuickRowExited"
                                       PointerCanceled="OnSidebarQuickRowExited" Unloaded="OnSidebarQuickRowUnloaded">
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                    <Border x:Name="SidebarQuickRowSelection" Grid.ColumnSpan="2" Margin="-8,0" CornerRadius="8" Background="{Binding SelectedBrush}"
-                                            Visibility="{Binding SelectedVisibility}" Opacity="0.92" IsHitTestVisible="False"
+                                    <Border x:Name="SidebarQuickRowSelection" Grid.ColumnSpan="2" Margin="-7,1" CornerRadius="10" Background="{ThemeResource MeridianSidebarRowGlow}"
+                                            Visibility="{Binding SelectedVisibility}" IsHitTestVisible="False"
                                             BorderThickness="1" BorderBrush="{ThemeResource MeridianSidebarRowEdge}" />
-                                    <Border x:Name="SidebarQuickRowGlow" Grid.ColumnSpan="2" Margin="-7,1" CornerRadius="8"
+                                    <Border x:Name="SidebarQuickRowGlow" Grid.ColumnSpan="2" Margin="-7,1" CornerRadius="10"
                                             Background="{ThemeResource MeridianSidebarRowGlow}" BorderThickness="1"
                                             BorderBrush="{ThemeResource MeridianSidebarRowEdge}" Opacity="0" IsHitTestVisible="False" />
                                     <Grid Width="15" Height="15">
                                         <FontIcon Glyph="&#xE774;" FontSize="13" Foreground="{ThemeResource MeridianSidebarGlyph}" />
                                         <Image Source="{Binding Favicon}" Visibility="{Binding FaviconVisibility}" Width="15" Height="15" />
                                     </Grid>
-                                    <TextBlock Grid.Column="1" Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock x:Name="SidebarQuickRowTitle" Grid.Column="1" Text="{Binding Title}"
+                                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Title}" Visibility="{Binding SelectedVisibility}"
+                                               Foreground="{ThemeResource MeridianSidebarSelectionInk}" VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
                                 </Grid>
                             </DataTemplate>
                         </ListView.ItemTemplate>
@@ -946,27 +979,19 @@
                     <StackPanel x:Name="SidebarTabsSection" Visibility="Collapsed">
                         <Border x:Name="SidebarTabsHost" AutomationProperties.Name="Vertical tabs" />
                     </StackPanel>
-                    <Button x:Name="SidebarVerticalTabsButton" Click="OnToggleVerticalTabsClick" Height="32"
-                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="8,0"
-                            CornerRadius="9" Background="Transparent" BorderThickness="0" AutomationProperties.Name="Show Vertical Tabs">
-                        <StackPanel Orientation="Horizontal" Spacing="10">
-                            <FontIcon Glyph="&#xE71D;" FontSize="14" Foreground="{ThemeResource MeridianSidebarGlyph}" />
-                            <TextBlock x:Name="SidebarVerticalTabsLabel" Text="Show Vertical Tabs" FontSize="14" />
-                        </StackPanel>
-                    </Button>
                 </StackPanel>
                 <ScrollViewer Grid.Row="2" Margin="0,8,0,0" IsTabStop="True" AutomationProperties.Name="Sidebar library and bookmarks" VerticalScrollMode="Enabled" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Spacing="2" Margin="0,0,6,4">
                         <TextBlock Text="Library" FontWeight="SemiBold" FontSize="12" Margin="8,5,0,4" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         <Button x:Name="SidebarStartPageButton" Click="OnSidebarStartPageClick" Height="30" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="8,0" Background="Transparent" BorderThickness="0" CornerRadius="8" AutomationProperties.Name="Open Start Page" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
                             <StackPanel Orientation="Horizontal" Spacing="10">
-                                <FontIcon Glyph="&#xE80F;" FontSize="15" Foreground="{ThemeResource MeridianSidebarGlyph}" />
+                                <FontIcon Glyph="&#xE80F;" FontSize="15" />
                                 <TextBlock Text="Start Page" FontSize="14" />
                             </StackPanel>
                         </Button>
                         <Button x:Name="SidebarHistoryButton" Click="OnSidebarHistoryClick" Height="30" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="8,0" Background="Transparent" BorderThickness="0" CornerRadius="8" AutomationProperties.Name="History" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
                             <StackPanel Orientation="Horizontal" Spacing="10">
-                                <FontIcon Glyph="&#xE81C;" FontSize="15" Foreground="{ThemeResource MeridianSidebarGlyph}" />
+                                <FontIcon Glyph="&#xE81C;" FontSize="15" />
                                 <TextBlock Text="History" FontSize="14" />
                             </StackPanel>
                         </Button>
@@ -975,7 +1000,7 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <FontIcon Glyph="&#xE896;" FontSize="15" Foreground="{ThemeResource MeridianSidebarGlyph}" />
+                                <FontIcon Glyph="&#xE896;" FontSize="15" />
                                 <TextBlock Grid.Column="1" Text="Downloads" FontSize="14" />
                                 <StackPanel x:Name="SidebarDownloadingBadge" Grid.Column="2" Orientation="Horizontal"
                                             Spacing="4" Visibility="Collapsed" IsHitTestVisible="False">

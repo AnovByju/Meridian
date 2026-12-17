@@ -141,11 +141,11 @@ public sealed partial class SettingsWindow
 
     private Color SettingsAccent(bool dark) => _main.Store.GetSetting(SettingsColorTint, "slate") switch
     {
-        "blue" => dark ? Color.FromArgb(255, 115, 187, 255) : Color.FromArgb(255, 17, 88, 178),
+        "blue" => dark ? Color.FromArgb(255, 115, 187, 255) : Color.FromArgb(255, 0, 91, 199),
         "teal" => dark ? Color.FromArgb(255, 108, 214, 202) : Color.FromArgb(255, 12, 104, 96),
         "violet" => dark ? Color.FromArgb(255, 190, 168, 254) : Color.FromArgb(255, 95, 61, 162),
         "rose" => dark ? Color.FromArgb(255, 245, 163, 196) : Color.FromArgb(255, 157, 47, 93),
-        _ => dark ? Color.FromArgb(255, 112, 183, 252) : Color.FromArgb(255, 22, 96, 179)
+        _ => dark ? Color.FromArgb(255, 112, 183, 252) : Color.FromArgb(255, 0, 93, 202)
     };
 
     private static Color MixSettings(Color from, Color to, double amount, byte alpha = 255) =>
@@ -229,11 +229,11 @@ public sealed partial class SettingsWindow
         row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         var label = new TextBlock { Text = name, TextWrapping = TextWrapping.Wrap,
-            FontSize = 13, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Right };
+            FontSize = 13, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Left,
+            Visibility = string.IsNullOrEmpty(name) ? Visibility.Collapsed : Visibility.Visible };
         AutomationProperties.SetLabeledBy(input, label);
-        var max = input.Width;
         input.Width = double.NaN;
-        if (!double.IsNaN(max)) input.MaxWidth = max;
+        input.MinWidth = 0;
         input.HorizontalAlignment = HorizontalAlignment.Stretch;
         input.VerticalAlignment = VerticalAlignment.Center;
         row.Children.Add(label);
@@ -241,10 +241,9 @@ public sealed partial class SettingsWindow
 
         void Arrange(double width)
         {
-            row.Width = Math.Clamp(width > 0 ? width : 500, 180, 610);
-            var stacked = row.Width < 410;
+            row.Width = Math.Max(0, width);
+            var stacked = width < 420;
             row.ColumnDefinitions[0].Width = stacked ? new GridLength(1, GridUnitType.Star) : new GridLength(194);
-            label.TextAlignment = stacked ? TextAlignment.Left : TextAlignment.Right;
             row.ColumnDefinitions[1].Width = stacked ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
             Grid.SetRow(input, stacked ? 1 : 0);
             Grid.SetColumn(input, stacked ? 0 : 1);
@@ -307,6 +306,26 @@ public sealed partial class SettingsWindow
         }
         catch (Exception ex) { result = $"FAIL: {ex.GetType().Name}: {ex.Message}"; }
         finally { File.WriteAllText(Path.Combine(_main.Store.RootDir, report), result); }
+    }
+
+    internal async Task<bool> VerifyNormalSettingsSearchForTestAsync()
+    {
+        ShowSettingsFind();
+        SettingsRoot.UpdateLayout();
+        await Task.Delay(150);
+        try
+        {
+            SettingsSearchBox.Text = ":tea";
+            for (var i = 0; i < 30 && SettingsSearchSummary.Text != "No matching categories."; i++)
+                await Task.Delay(25);
+            var noEgg = SettingsSearchSummary.Text == "No matching categories.";
+            SettingsSearchBox.Text = "vertical tabs";
+            for (var i = 0; i < 30 && !SettingsSearchSummary.Text.StartsWith("1 matching", StringComparison.Ordinal); i++)
+                await Task.Delay(25);
+            return noEgg && _settingsCategories.Where(entry => entry.Button.Visibility == Visibility.Visible)
+                .Select(entry => entry.Button.Tag as string).SequenceEqual(new[] { "Tabs" });
+        }
+        finally { HideSettingsFind(); }
     }
 
     private void OnSettingsSearchKeyDown(object sender, KeyRoutedEventArgs e)

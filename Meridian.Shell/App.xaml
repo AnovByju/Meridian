@@ -7,17 +7,20 @@
         <ResourceDictionary>
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Default">
-                    <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#4D9FFF" />
-                    <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="#66B0FF" />
-                    <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="#368DF5" />
-                    <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="#92C8FF" />
-                    <SolidColorBrush x:Key="AccentTextFillColorSecondaryBrush" Color="#92C8FF" />
-                    <SolidColorBrush x:Key="AccentTextFillColorTertiaryBrush" Color="#4D9FFF" />
+                    <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#409CFF" />
+                    <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="#64AEFF" />
+                    <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="#2387F8" />
+                    <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="#8CC5FF" />
+                    <SolidColorBrush x:Key="AccentTextFillColorSecondaryBrush" Color="#8CC5FF" />
+                    <SolidColorBrush x:Key="AccentTextFillColorTertiaryBrush" Color="#409CFF" />
                     <SolidColorBrush x:Key="AccentFillColorSelectedTextBackgroundBrush" Color="#316EBB" />
                     <SolidColorBrush x:Key="TextControlSelectionHighlightColor" Color="#316EBB" />
-                    <SolidColorBrush x:Key="SystemControlHighlightAccentBrush" Color="#4D9FFF" />
-                    <SolidColorBrush x:Key="FocusStrokeColorOuterBrush" Color="#4D9FFF" />
+                    <SolidColorBrush x:Key="SystemControlHighlightAccentBrush" Color="#409CFF" />
+                    <SolidColorBrush x:Key="FocusStrokeColorOuterBrush" Color="#409CFF" />
                     <SolidColorBrush x:Key="MeridianOverviewBatchBlue" Color="#0A84FF" />
+                    <LinearGradientBrush x:Key="MeridianChromeSelection" StartPoint="0,0" EndPoint="1,0">
+                        <GradientStop Offset="0" Color="#096CD5" /><GradientStop Offset="1" Color="#0056C4" />
+                    </LinearGradientBrush>
                     <SolidColorBrush x:Key="MeridianOverviewBatchCheck" Color="#FFFFFF" />
                     <SolidColorBrush x:Key="MeridianOverviewControlFill" Color="#193A78B6" />
                     <SolidColorBrush x:Key="MeridianOverviewControlEdge" Color="#554D9FFF" />
@@ -44,17 +47,20 @@
                     <SolidColorBrush x:Key="ToggleMenuFlyoutItemBackgroundPressed" Color="#2CC7D5E7" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Light">
-                    <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#005FC8" />
+                    <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#0063D6" />
                     <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="#006DDF" />
                     <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="#0054B6" />
-                    <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="#005FC8" />
-                    <SolidColorBrush x:Key="AccentTextFillColorSecondaryBrush" Color="#005FC8" />
-                    <SolidColorBrush x:Key="AccentTextFillColorTertiaryBrush" Color="#005FC8" />
-                    <SolidColorBrush x:Key="AccentFillColorSelectedTextBackgroundBrush" Color="#B7D9FF" />
-                    <SolidColorBrush x:Key="TextControlSelectionHighlightColor" Color="#B7D9FF" />
-                    <SolidColorBrush x:Key="SystemControlHighlightAccentBrush" Color="#005FC8" />
-                    <SolidColorBrush x:Key="FocusStrokeColorOuterBrush" Color="#005FC8" />
-                    <SolidColorBrush x:Key="MeridianOverviewBatchBlue" Color="#005FC8" />
+                    <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="#0063D6" />
+                    <SolidColorBrush x:Key="AccentTextFillColorSecondaryBrush" Color="#0063D6" />
+                    <SolidColorBrush x:Key="AccentTextFillColorTertiaryBrush" Color="#0063D6" />
+                    <SolidColorBrush x:Key="AccentFillColorSelectedTextBackgroundBrush" Color="#B3D7FF" />
+                    <SolidColorBrush x:Key="TextControlSelectionHighlightColor" Color="#B3D7FF" />
+                    <SolidColorBrush x:Key="SystemControlHighlightAccentBrush" Color="#0063D6" />
+                    <SolidColorBrush x:Key="FocusStrokeColorOuterBrush" Color="#0063D6" />
+                    <SolidColorBrush x:Key="MeridianOverviewBatchBlue" Color="#0063D6" />
+                    <LinearGradientBrush x:Key="MeridianChromeSelection" StartPoint="0,0" EndPoint="1,0">
+                        <GradientStop Offset="0" Color="#096CD5" /><GradientStop Offset="1" Color="#0056C4" />
+                    </LinearGradientBrush>
                     <SolidColorBrush x:Key="MeridianOverviewBatchCheck" Color="#FFFFFF" />
                     <SolidColorBrush x:Key="MeridianOverviewControlFill" Color="#1461A8FC" />
                     <SolidColorBrush x:Key="MeridianOverviewControlEdge" Color="#49005FC8" />
@@ -92,6 +98,7 @@
                     <SolidColorBrush x:Key="SystemControlHighlightAccentBrush" Color="{ThemeResource SystemColorHighlightColor}" />
                     <SolidColorBrush x:Key="FocusStrokeColorOuterBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
                     <SolidColorBrush x:Key="MeridianOverviewBatchBlue" Color="{ThemeResource SystemColorHighlightColor}" />
+                    <SolidColorBrush x:Key="MeridianChromeSelection" Color="{ThemeResource SystemColorHighlightColor}" />
                     <SolidColorBrush x:Key="MeridianOverviewBatchCheck" Color="{ThemeResource SystemColorHighlightTextColor}" />
                     <SolidColorBrush x:Key="MeridianOverviewControlFill" Color="{ThemeResource SystemColorWindowColor}" />
                     <SolidColorBrush x:Key="MeridianOverviewControlEdge" Color="{ThemeResource SystemColorWindowTextColor}" />
@@ -139,6 +146,36 @@
                                                 <Setter Target="Face.Background" Value="{ThemeResource ButtonBackgroundDisabled}" />
                                                 <Setter Target="Face.Foreground" Value="{ThemeResource ButtonForegroundDisabled}" />
                                                 <Setter Target="Face.BorderBrush" Value="{ThemeResource ButtonBorderBrushDisabled}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <!-- Tab actions keep real Buttons. The general chrome template has
+                 an empty PointerOver state. These rows paint their own focus and hover. -->
+            <Style x:Key="MeridianTabContextButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Grid>
+                                <ContentPresenter x:Name="ContextButtonFace"
+                                    Background="{TemplateBinding Background}" Foreground="{TemplateBinding Foreground}"
+                                    Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                    CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}"
+                                    HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                    VerticalContentAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal" />
+                                        <VisualState x:Name="PointerOver" />
+                                        <VisualState x:Name="Pressed" />
+                                        <VisualState x:Name="Disabled">
+                                            <VisualState.Setters>
+                                                <Setter Target="ContextButtonFace.Foreground" Value="{ThemeResource ButtonForegroundDisabled}" />
                                             </VisualState.Setters>
                                         </VisualState>
                                     </VisualStateGroup>

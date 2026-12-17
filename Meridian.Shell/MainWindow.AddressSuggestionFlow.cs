@@ -30,13 +30,14 @@ public sealed partial class MainWindow
 
     private void BeginSearchSuggestions(string raw)
     {
+        DismissTabHoverPreview();
         CancelSearchFetch();
         var number = _searchRequestNumber;
         _typedSearchText = raw;
         _addressHeadingPressed = false;
         SelectSearchRow(-1, scroll: false);
         var query = raw.Trim();
-        if (query.Length == 0)
+        if (query.Length == 0 || query.StartsWith("meridian://", StringComparison.OrdinalIgnoreCase))
         {
             PublishAddressResults(AddressBar, []);
             return;
@@ -119,6 +120,9 @@ private void SelectSearchRow(int index, bool scroll, bool fromPointer = false)
             if (SearchSuggestionList is { } list)
             {
                 if (list.SelectedIndex != _searchSelection) list.SelectedIndex = _searchSelection;
+                // Paint explicitly; template reassignment can make native SelectionChanged
+                // run before the visible row's selection state reaches its content.
+                SizeVisibleSearchRows(list);
                 if (scroll && _searchSelection >= 0)
                     list.ScrollIntoView(_liveAddressResults[_searchSelection]);
             }
@@ -151,7 +155,7 @@ private void SelectSearchRow(int index, bool scroll, bool fromPointer = false)
         };
         if (selection.Kind is AddressKind.WebSearch or AddressKind.RecentSearch)
         {
-            var ink = AddressMenuTheme == ElementTheme.Dark
+            var ink = !_brightToolbarInkApplied && AddressMenuTheme == ElementTheme.Dark
                 ? Color.FromArgb(188, 225, 238, 255) : Color.FromArgb(225, 41, 68, 101);
             AddressInlineSuggestion.Inlines.Add(new Run { Text = $" — Search {engine}", Foreground = new SolidColorBrush(ink) });
         }
@@ -188,12 +192,26 @@ private void SelectSearchRow(int index, bool scroll, bool fromPointer = false)
 
     private void OnSearchSuggestionPointerEntered(object sender, PointerRoutedEventArgs args)
     {
-        if (sender is FrameworkElement { DataContext: AddressSuggestion row } && AddressBar.IsSuggestionListOpen)
-        {
-            int index = _liveAddressResults.IndexOf(row);
-            _addressHeadingPressed = false;
-            if (index >= 0) SelectSearchRow(index, scroll: false, fromPointer: true);
-        }
+        if (args.Pointer.PointerDeviceType != Microsoft.UI.Input.PointerDeviceType.Mouse ||
+            sender is not FrameworkElement { DataContext: AddressSuggestion row } body ||
+            !AddressBar.IsSuggestionListOpen) return;
+        var position = args.GetCurrentPoint(body).Position;
+        if (position.X < 0 || position.X >= body.ActualWidth ||
+            position.Y < 0 || position.Y >= body.ActualHeight) return;
+        int index = _liveAddressResults.IndexOf(row);
+        _addressHeadingPressed = false;
+        if (index < 0) return;
+        if (index != _searchSelection || !_searchSelectionFromPointer)
+            SelectSearchRow(index, scroll: false, fromPointer: true);
+        // The native popup can appear before our optical observer has cached it.
+        if (SearchSuggestionList is null)
+            for (DependencyObject? parent = body; parent is not null; parent = VisualTreeHelper.GetParent(parent))
+                if (parent is ListView list)
+                {
+                    if (list.SelectedIndex != index) list.SelectedIndex = index;
+                    SizeVisibleSearchRows(list);
+                    break;
+                }
     }
 
     private void ClearAddressHeadingHover()
@@ -203,7 +221,11 @@ private void SelectSearchRow(int index, bool scroll, bool fromPointer = false)
         if (_searchSelectionFromPointer) SelectSearchRow(-1, scroll: false);
     }
 
-    private void OnAddressSectionTitleEntered(object sender, PointerRoutedEventArgs e) => ClearAddressHeadingHover();
+    private void OnAddressSectionTitleEntered(object sender, PointerRoutedEventArgs e)
+    {
+        if (e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Mouse && _searchSelectionFromPointer)
+            ClearAddressHeadingHover();
+    }
 
     private void OnAddressSectionTitlePressed(object sender, PointerRoutedEventArgs e)
     {

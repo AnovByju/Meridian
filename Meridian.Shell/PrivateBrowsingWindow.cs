@@ -78,6 +78,7 @@ internal sealed class PrivateBrowsingWindow : Window
         shell.Children.Add(_pageSlot);
         shell.ActualThemeChanged += (_, _) => ApplyColors();
         ApplyColors();
+        MotionTokens.AttachWindowButtonFeedback(shell, null);
         Content = shell;
 
         _tabs.AddTabButtonClick += (_, _) => _ = AddTabAsync();

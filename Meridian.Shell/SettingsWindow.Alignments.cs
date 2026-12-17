@@ -11,12 +11,49 @@ public sealed partial class SettingsWindow
     private void AlignSettingsContent(string pane)
     {
         if (PaneContentHost is not { } content || SettingsContentScroll is not { } scroll) return;
-        var width = Math.Min(672, Math.Max(0, scroll.ActualWidth - 36));
+        var viewport = scroll.ActualWidth;
+        var inset = SettingsPaneSurface.Padding.Left + SettingsPaneSurface.Padding.Right;
+        var width = Math.Min(content.MaxWidth, Math.Max(0, viewport - inset));
         // Profiles can reflow; legacy form groups remain scrollable rather than clipped.
         content.MinWidth = width;
         content.Width = width > 0 ? width : double.NaN;
         foreach (var element in SettingsPaneItems().OfType<FrameworkElement>())
-            if (element.Tag is Action<double> adapt) adapt(Math.Max(0, width - 28));
+            if (element.Tag is Action<double> adapt) adapt(width);
+    }
+
+    internal (int Fields, bool Aligned, string Detail) MeasureSettingsFormAlignment()
+    {
+        var count = 0;
+        var aligned = true;
+        var detail = new List<string>();
+        double? commonInputWidth = null;
+        double? commonInputStart = null;
+        foreach (var row in SettingsPaneItems().OfType<Grid>())
+        {
+            if (row.Tag is not Action<double> || row.Children.Count != 2 ||
+                row.Children[0] is not TextBlock label || row.Children[1] is not Control control)
+                continue;
+            var labelBounds = label.TransformToVisual(PaneContentHost).TransformBounds(
+                new Windows.Foundation.Rect(0, 0, label.ActualWidth, label.ActualHeight));
+            var inputBounds = control.TransformToVisual(PaneContentHost).TransformBounds(
+                new Windows.Foundation.Rect(0, 0, control.ActualWidth, control.ActualHeight));
+            var stacked = Grid.GetRow(control) == 1;
+            // Compact action buttons share the field edge, not the text-box width.
+            var isAction = control is Button;
+            if (!isAction) commonInputWidth ??= inputBounds.Width;
+            commonInputStart ??= inputBounds.X;
+            aligned &= (string.IsNullOrEmpty(label.Text) || Math.Abs(labelBounds.X) <= 1) && inputBounds.Width > 0 &&
+                inputBounds.Right <= PaneContentHost.ActualWidth + 1 &&
+                (isAction || Math.Abs(inputBounds.Width - commonInputWidth!.Value) <= 1) &&
+                Math.Abs(inputBounds.X - commonInputStart.Value) <= 1 &&
+                (string.IsNullOrEmpty(label.Text) || (stacked ? Math.Abs(inputBounds.X - labelBounds.X) <= 1 && inputBounds.Y >= labelBounds.Bottom
+                         : inputBounds.X >= labelBounds.Right &&
+                           Math.Abs((inputBounds.Y + inputBounds.Height / 2) -
+                                    (labelBounds.Y + labelBounds.Height / 2)) <= 1));
+            detail.Add($"{count + 1}:{labelBounds.X:F0}>{inputBounds.X:F0}/{inputBounds.Width:F0}{(stacked ? "s" : "")}");
+            count++;
+        }
+        return (count, aligned && count > 0, string.Join(",", detail));
     }
 
     internal (int Count, string Detail) MeasureSettingsCategoryViewport()

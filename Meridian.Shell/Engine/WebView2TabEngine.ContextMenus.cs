@@ -10,15 +10,22 @@ namespace Meridian.Shell.Engine;
 public sealed partial class WebView2TabEngine
 {
     private MenuFlyout? _pageContextMenu;
+    internal Action<MenuFlyoutPresenter>? StylePageContextMenu { get; set; }
     private Action? _dismissPageContextMenu;
 
     private void InstallPageContextMenus(CoreWebView2 core)
     {
-        core.ContextMenuRequested += OnPageContextMenuRequested;
+        // Keep the owned projection for the operation's lifetime checks.
+        // A WinRT event can project the same native sender as a different wrapper.
+        core.ContextMenuRequested += (_, args) =>
+        {
+            if (ReferenceEquals(_core, core)) OnPageContextMenuRequested(core, args);
+        };
     }
 
     private void OnPageContextMenuRequested(CoreWebView2 sender, CoreWebView2ContextMenuRequestedEventArgs args)
     {
+
         // A WebView request, not a XAML RightTapped handler, is the source of truth.
         // This preserves a page cancelling the event and WebView deciding what belongs in it.
         if (args.Handled || _webView.XamlRoot is null || !_webView.IsLoaded ||
@@ -56,8 +63,10 @@ public sealed partial class WebView2TabEngine
                 if (selectedCommand is { } command)
                 {
                     var target = imageTarget;
-                    if (saveImageSelected && target is null)
-                        target = await TryFindContextPngAtClickAsync(sender, clickLocation, originalDocument);
+                    if (saveImageSelected && (target is null || target.Image.Scheme == "data" &&
+                        target.Image.OriginalString.StartsWith("data:image/png", StringComparison.OrdinalIgnoreCase) &&
+                        !TryDecodeContextPng(target.Image.OriginalString, out _)))
+                        target = await TryFindContextPngAtClickAsync(sender, clickLocation, originalDocument) ?? target;
                     if (!(saveImageSelected && target is not null && await TrySaveMenuImageAsync(sender, target)))
                         args.SelectedCommandId = command;
                 }
@@ -85,7 +94,30 @@ public sealed partial class WebView2TabEngine
         void OnUnloaded(object o, RoutedEventArgs e) => Dismiss();
         void OnNavigation(CoreWebView2 o, CoreWebView2NavigationStartingEventArgs e) => Dismiss();
 
-        void OnOpened(object? o, object e) => opened = true;
+        void OnOpened(object? o, object e)
+        {
+            opened = true;
+            if (StylePageContextMenu is null || menu is null) return;
+            var visibleMenu = menu;
+            // The root may already have completed layout when this WebView
+            // popup opens. Style its own presenter instead of waiting for
+            // a future browser window layout change.
+            _webView.DispatcherQueue.TryEnqueue(async () =>
+            {
+                var row = visibleMenu.Items.FirstOrDefault(item => item is not MenuFlyoutSeparator);
+                for (var attempt = 0; attempt < 12 && ReferenceEquals(_pageContextMenu, visibleMenu) && visibleMenu.IsOpen; attempt++)
+                {
+                    for (DependencyObject? parent = row; parent is not null;
+                        parent = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(parent))
+                    {
+                        if (parent is not MenuFlyoutPresenter { ActualWidth: > 8, ActualHeight: > 8 } presenter) continue;
+                        StylePageContextMenu?.Invoke(presenter);
+                        return;
+                    }
+                    await Task.Delay(16);
+                }
+            });
+        }
 
         async void OnClosed(object? o, object e)
         {
@@ -116,11 +148,13 @@ public sealed partial class WebView2TabEngine
         try
         {
             _dismissPageContextMenu?.Invoke();
-            imageTarget = TryGetImageSaveTarget(sender, args);
+
             menu = new MenuFlyout { MenuFlyoutPresenterStyle = (Style)Application.Current.Resources["MeridianContextMenuPresenterStyle"] };
             int remaining = 300;
             if (!TryBuildWebMenu(args.MenuItems, menu.Items, Select, 0, ref remaining) || menu.Items.Count == 0)
                 return;
+            if (menu.Items.OfType<MenuFlyoutItem>().Any(row => row.Tag is "saveImageAs"))
+                imageTarget = TryGetImageSaveTarget(sender, args);
 
             var location = args.Location;
             double scale = _webView.XamlRoot.RasterizationScale;
@@ -155,6 +189,7 @@ public sealed partial class WebView2TabEngine
         {
             // An unsupported runtime, model or presenter must not remove the browser menu.
             Diagnostics.Log("INFO", $"WebView custom menu unavailable ({ex.GetType().Name}); using the native menu.");
+
             if (!completed) args.Handled = false;
             Dismiss();
         }
@@ -197,9 +232,8 @@ public sealed partial class WebView2TabEngine
                 continue;
             }
 
-            // An extension may provide SVG/bitmap icons. Keep its native menu rather
-            // than presenting an incomplete item or decoding unbounded assets on right-click.
-            if (item.Icon is not null) return false;
+            // A decorative icon must not send the entire menu back to Chromium.
+            // Keep the label and command; don't read or decode icon streams.
             if (kind is not (CoreWebView2ContextMenuItemKind.Command or CoreWebView2ContextMenuItemKind.CheckBox
                 or CoreWebView2ContextMenuItemKind.Radio or CoreWebView2ContextMenuItemKind.Submenu))
                 return false;
@@ -209,7 +243,7 @@ public sealed partial class WebView2TabEngine
             if (kind == CoreWebView2ContextMenuItemKind.Submenu)
             {
                 var submenu = new MenuFlyoutSubItem { Text = label, IsEnabled = item.IsEnabled };
-                CompactPageMenuRow(submenu);
+                ContextMenuAppearance.ApplyRow(submenu);
                 if (accessKey is not null) submenu.AccessKey = accessKey;
                 if (!TryBuildWebMenu(item.Children, submenu.Items, select, depth + 1, ref remaining))
                     return false;
@@ -227,10 +261,11 @@ public sealed partial class WebView2TabEngine
                 },
                 _ => new MenuFlyoutItem()
             };
-            CompactPageMenuRow(row);
+            ContextMenuAppearance.ApplyRow(row);
             row.Text = label;
             var commandName = item.Name;
             row.Tag = commandName;
+            row.Icon = ContextMenuAppearance.CreateCommandIcon(commandName);
             row.IsEnabled = item.IsEnabled;
             if (accessKey is not null) row.AccessKey = accessKey;
             string shortcut = item.ShortcutKeyDescription;
@@ -250,19 +285,6 @@ public sealed partial class WebView2TabEngine
         public void Execute(object? parameter) => invoke();
     }
 
-    private static void CompactPageMenuRow(MenuFlyoutItemBase row)
-    {
-        // Keep the native item template, focus visuals and UI Automation contract.
-        // The larger system density remains available in contrast themes.
-        try
-        {
-            if (new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast) return;
-        }
-        catch { return; }
-
-        row.Padding = new Thickness(9, 3, 9, 3);
-        row.MinHeight = 30;
-    }
     internal static (string Label, string? AccessKey) ReadWebMenuLabel(string text)
     {
         var label = new StringBuilder(text.Length);

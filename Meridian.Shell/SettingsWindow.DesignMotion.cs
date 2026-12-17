@@ -8,7 +8,7 @@ namespace Meridian.Shell;
 
 public sealed partial class SettingsWindow
 {
-    private static readonly TimeSpan SettingsPaneTransition = TimeSpan.FromMilliseconds(168);
+    private static readonly TimeSpan SettingsPaneTransition = MotionTokens.Extended(168);
     private Visual? _settingsPaneFade;
     private Visual? _settingsHeadingMotion;
     private long _settingsMotionRevision;
@@ -20,6 +20,9 @@ public sealed partial class SettingsWindow
         SelectPane(pane);
         AnimateSettingsPane();
     }
+
+    private void RegisterSettingsButtonMotion() =>
+        MotionTokens.AttachWindowButtonFeedback(SettingsRoot, _main.Store);
 
     private void AnimateSettingsPane()
     {

@@ -62,7 +62,9 @@ public sealed partial class MainWindow
     private void ApplyAddressMenuMaterial(Border panel)
     {
         panel.CornerRadius = new CornerRadius(17);
-        panel.Padding = new Thickness(6, 4, 6, 5);
+        // Keep the suggestions inset, but let the ScrollViewer's own
+        // scrollbar sit close to the glass rim instead of the text column.
+        panel.Padding = new Thickness(6, 4, 1, 5);
         panel.BorderThickness = new Thickness(1);
         var theme = AddressMenuTheme;
         panel.RequestedTheme = theme;
@@ -123,12 +125,12 @@ public sealed partial class MainWindow
         }
     }
 
-    private static void ApplyCompactSearchRow(ListViewItem row, AddressSuggestion suggestion)
+    private static void ApplyCompactSearchRow(ListViewItem row, AddressSuggestion suggestion, bool? selected = null)
     {
         double scale = 1;
         try { scale = Math.Max(1, new UISettings().TextScaleFactor); } catch { }
-        var height = Math.Ceiling((suggestion.SectionHeading is null ? 28 : 49) * scale);
-        ApplySearchRowContent(row, scale);
+        var height = Math.Ceiling((ContextMenuAppearance.SuggestionRowHeight + (suggestion.SectionHeading is null ? 0 : 21)) * scale);
+        ApplySearchRowContent(row, scale, selected ?? row.IsSelected);
         if (row.Height == height && row.MinHeight == 0 && row.MaxHeight == height) return;
         row.MinHeight = 0;
         row.MaxHeight = height;
@@ -142,7 +144,7 @@ public sealed partial class MainWindow
     {
         for (var index = 0; index < _liveAddressResults.Count; index++)
             if (rows.ContainerFromIndex(index) is ListViewItem row)
-                ApplyCompactSearchRow(row, _liveAddressResults[index]);
+                ApplyCompactSearchRow(row, _liveAddressResults[index], index == _searchSelection);
     }
 
     private static Color AddressFrostTone(bool dark) =>

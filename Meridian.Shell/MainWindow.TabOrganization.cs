@@ -52,43 +52,35 @@ public sealed partial class MainWindow
     private void OnToggleVerticalTabsClick(object sender, RoutedEventArgs e) =>
         SetVerticalTabs(!Store.GetBoolSetting(VerticalTabSetting, false));
 
-    private void SyncSidebarVerticalTabsButton()
-    {
-        if (SidebarVerticalTabsButton is null || SidebarVerticalTabsLabel is null) return;
-        var enabled = Store.GetBoolSetting(VerticalTabSetting, false);
-        var label = enabled ? "Hide Vertical Tabs" : "Show Vertical Tabs";
-        SidebarVerticalTabsLabel.Text = label;
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(SidebarVerticalTabsButton, label);
-        var enoughRoom = RootGrid.ActualWidth >= 560;
-        SidebarVerticalTabsButton.IsEnabled = enoughRoom || enabled;
-        ToolTipService.SetToolTip(SidebarVerticalTabsButton, !enoughRoom && !enabled
-            ? "Widen the window to show tabs in the sidebar." : null);
-    }
-
-    internal async Task<bool> VerifySidebarVerticalButtonForTestAsync()
+    internal async Task<bool> VerifyVerticalTabsSettingsForTestAsync()
     {
         if (!IsTestRun || RootGrid.ActualWidth < 560 || Tabs.Count < 2) return false;
         var original = Store.GetBoolSetting(VerticalTabSetting, false);
         var wasVisible = IsSidebarVisible;
         var selected = ActiveTab;
+        var settings = OpenSettingsWindow();
         try
         {
             SetVerticalTabs(false);
             if (!IsSidebarVisible) ToggleSidebar();
-            var peer = new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(SidebarVerticalTabsButton);
-            if (peer.GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Invoke) is not
-                Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider click) return false;
-            click.Invoke();
+            settings.SelectPane("Tabs");
+            if (settings.FindVerticalTabsCheckBoxForTest() is not { IsChecked: false } check) return false;
+            var peer = new Microsoft.UI.Xaml.Automation.Peers.CheckBoxAutomationPeer(check);
+            if (peer.GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Toggle) is not
+                Microsoft.UI.Xaml.Automation.Provider.IToggleProvider toggle) return false;
+            toggle.Toggle();
             for (var i = 0; i < 20 && !_appliedVerticalTabs; i++) await Task.Delay(25);
-            var shown = _appliedVerticalTabs && SidebarVerticalTabsLabel.Text == "Hide Vertical Tabs" &&
-                ReferenceEquals(SidebarTabsHost.Child, TabStripContainer) && ReferenceEquals(ActiveTab, selected);
-            click.Invoke();
+            var shown = _appliedVerticalTabs && check.IsChecked == true &&
+                ReferenceEquals(SidebarTabsHost.Child, TabStripContainer) && ReferenceEquals(ActiveTab, selected) &&
+                SidebarPanel.FindName("SidebarVerticalTabsButton") is null;
+            toggle.Toggle();
             for (var i = 0; i < 20 && _appliedVerticalTabs; i++) await Task.Delay(25);
-            return shown && !_appliedVerticalTabs && SidebarVerticalTabsLabel.Text == "Show Vertical Tabs" &&
+            return shown && !_appliedVerticalTabs && check.IsChecked == false &&
                 IsSidebarVisible && ReferenceEquals(ActiveTab, selected);
         }
         finally
         {
+            settings.Close();
             SetVerticalTabs(original);
             if (wasVisible != IsSidebarVisible) ToggleSidebar();
         }
@@ -97,7 +89,6 @@ public sealed partial class MainWindow
     private void ApplyTabOrganization()
     {
         if (!_tabOrganizationInitialized) return;
-        SyncSidebarVerticalTabsButton();
         ApplySidebarFrame();
 
         // The existing sidebar owns vertical tabs. Closing it exposes the horizontal fallback.
@@ -162,7 +153,7 @@ public sealed partial class MainWindow
         if (!_appliedVerticalTabs) TabStripContainer.Margin = new Thickness(12 + SidebarDockInset, 2, 12, 4);
         FindBar.Margin = new Thickness(SidebarDockInset, 0, 0, 0);
         TabOverviewInputShield.Margin = new Thickness(SidebarDockInset, 0, 0, 0);
-        TabOverviewOverlay.Margin = new Thickness(SidebarDockInset + 8, 3, 8, 8);
+        TabOverviewOverlay.Margin = new Thickness(SidebarDockInset + 8, 3, 8, 0);
         UpdateVerticalTabViewport(TabStripContainer.Visibility);
         UpdateTitleBarInsets();
     }
@@ -172,7 +163,7 @@ public sealed partial class MainWindow
         var visible = _sidebarDocked && _sidebarTargetOpen;
         SidebarDockHeader.IsHitTestVisible = visible;
         SidebarDockHeader.Visibility = _sidebarDocked ? Visibility.Visible : Visibility.Collapsed;
-        SidebarDockHeader.Opacity = visible ? 1 : 0;
+        SidebarDockHeader.Opacity = visible || (_sidebarDocked && _sidebarExitKeepsLayout) ? 1 : 0;
     }
 
     private void OnSidebarQuickRowEntered(object sender, PointerRoutedEventArgs e)
@@ -198,7 +189,14 @@ public sealed partial class MainWindow
         {
             // Only the light behind the row moves. Text, favicon and hit target stay still.
             var visual = ElementCompositionPreview.GetElementVisual(glow);
-            var opacity = hovered ? 1f : 0f;
+            var opacity = hovered && row.DataContext is not BrowserTab { IsSelected: true } ? 1f : 0f;
+            if (row.FindName("SidebarQuickRowTitle") is TextBlock title)
+            {
+                if (opacity > 0 && !_isHighContrast) title.Foreground = new SolidColorBrush(Microsoft.UI.Colors.White);
+                else if (opacity > 0) title.Foreground = new SolidColorBrush(new Windows.UI.ViewManagement.UISettings()
+                    .UIElementColor(Windows.UI.ViewManagement.UIElementType.HighlightText));
+                else title.ClearValue(TextBlock.ForegroundProperty);
+            }
             if (!animate || !MotionTokens.ShouldAnimate(Store))
             {
                 visual.StopAnimation("Opacity");
@@ -475,12 +473,18 @@ internal sealed partial class BrowserTab
             Changed(nameof(TabTitleAlignment));
             Changed(nameof(TabTitleInset));
             Changed(nameof(TabCloseColumn));
+            Changed(nameof(TabCloseInset));
+            Changed(nameof(VerticalHighlightVisibility));
+            Changed(nameof(TabStripTextBrush));
         }
     }
 
     public HorizontalAlignment TabTitleAlignment => _verticalTabPresentation ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
     public Thickness TabTitleInset => _verticalTabPresentation ? new Thickness(12, 0, 4, 0) : new Thickness(4, 0, 4, 0);
     public int TabCloseColumn => _verticalTabPresentation ? 3 : 0;
+    public Thickness TabCloseInset => _verticalTabPresentation ? new Thickness(0, 0, 6, 0) : new Thickness(8, 0, 0, 0);
+    public Visibility VerticalHighlightVisibility => _verticalTabPresentation && (IsSelected || IsHovered)
+        ? Visibility.Visible : Visibility.Collapsed;
 
     public bool HasTabGroup => TabGroupName.Length != 0;
     public string TabGroupMenuText => HasTabGroup ? $"Tab Group: {TabGroupName}…" : "Tab Group…";

@@ -18,10 +18,22 @@ public sealed partial class MainWindow
         {
             if (parent is ListViewItem row && body.DataContext is AddressSuggestion suggestion)
             {
-                ApplyCompactSearchRow(row, suggestion);
+                var index = _liveAddressResults.IndexOf(suggestion);
+                ApplyCompactSearchRow(row, suggestion, index >= 0 && index == _searchSelection);
+                body.AddHandler(UIElement.PointerMovedEvent,
+                    new Microsoft.UI.Xaml.Input.PointerEventHandler(OnSearchSuggestionPointerEntered), true);
+                body.Unloaded -= OnAddressSuggestionRowUnloaded;
+                body.Unloaded += OnAddressSuggestionRowUnloaded;
                 return;
             }
         }
+    }
+
+    private void OnAddressSuggestionRowUnloaded(object sender, RoutedEventArgs args)
+    {
+        if (sender is UIElement body)
+            body.RemoveHandler(UIElement.PointerMovedEvent,
+                new Microsoft.UI.Xaml.Input.PointerEventHandler(OnSearchSuggestionPointerEntered));
     }
 
     private static IEnumerable<DependencyObject> SearchRowDescendants(DependencyObject root)
@@ -34,31 +46,41 @@ public sealed partial class MainWindow
         }
     }
 
-    private static void ApplySearchRowContent(ListViewItem item, double scale)
+    private static void ApplySearchRowContent(ListViewItem item, double scale, bool selected)
     {
         var body = SearchRowDescendants(item).OfType<Grid>().FirstOrDefault(e => e.Name == "AddressSuggestionRow");
         if (body is null) return;
-        var height = Math.Ceiling(28 * scale);
+        var height = Math.Ceiling(ContextMenuAppearance.SuggestionRowHeight * scale);
         if (body.Height != height) body.Height = height;
         var pill = body.Children.OfType<Border>().FirstOrDefault(e => e.Name == "AddressSuggestionSelection");
         if (pill is null) return;
-        var visible = item.IsSelected ? Visibility.Visible : Visibility.Collapsed;
+        var visible = selected ? Visibility.Visible : Visibility.Collapsed;
         if (pill.Visibility == visible && pill.Background is not null) return;
         pill.Visibility = visible;
-        if (!item.IsSelected) return;
         var settings = new AccessibilitySettings();
-        if (settings.HighContrast)
-            pill.Background = new SolidColorBrush(new UISettings().GetColorValue(UIColorType.Accent));
-        else
-            pill.Background = new LinearGradientBrush
+        Brush? ink = null;
+        if (selected)
+        {
+            var system = new UISettings();
+            pill.Background = settings.HighContrast
+                ? new SolidColorBrush(system.UIElementColor(UIElementType.Highlight))
+                : ContextMenuAppearance.CreateHighlight();
+            ink = new SolidColorBrush(settings.HighContrast
+                ? system.UIElementColor(UIElementType.HighlightText) : Microsoft.UI.Colors.White);
+        }
+        foreach (var element in SearchRowDescendants(body))
+        {
+            if (element is TextBlock text)
             {
-                StartPoint = new Point(0, 0), EndPoint = new Point(1, 0),
-                GradientStops =
-                {
-                    new GradientStop { Offset = 0, Color = Color.FromArgb(255, 43, 116, 179) },
-                    new GradientStop { Offset = 1, Color = Color.FromArgb(255, 35, 101, 186) }
-                }
-            };
+                if (ink is null) text.ClearValue(TextBlock.ForegroundProperty);
+                else text.Foreground = ink;
+            }
+            if (element is FontIcon icon)
+            {
+                if (ink is null) icon.ClearValue(IconElement.ForegroundProperty);
+                else icon.Foreground = ink;
+            }
+        }
     }
 
     internal async Task<(bool Dark, bool Light, bool Heading, string Detail)> VerifySearchRowPaintAsync()

@@ -49,6 +49,8 @@ public sealed partial class MainWindow
     internal void InitTrafficLights()
     {
         ApplyWindowButtonStyle();
+        foreach (var light in new[] { CloseTrafficLight, MinTrafficLight, MaxTrafficLight })
+            MotionTokens.AttachChromeSurfaceFeedback(light, light, Store);
         AppWindow.Changed += (_, args) =>
         {
             if (args.DidPresenterChange) ApplyRoundedWindowCorners();
@@ -66,6 +68,7 @@ public sealed partial class MainWindow
             ApplyRoundedWindowCorners();
             if (!_isWindowActive)
             {
+                if (!_checkingTabHoverPreview) DismissTabHoverPreview();
                 RestoreFullscreenVideoCursor();
                 PointerSpot.ClearPolled(ref _chromeSpot);
             }

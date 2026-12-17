@@ -12,19 +12,28 @@ public sealed partial class WebView2TabEngine
 
     private static ImageSaveTarget? TryGetImageSaveTarget(CoreWebView2 web, CoreWebView2ContextMenuRequestedEventArgs args)
     {
-        var target = args.ContextMenuTarget;
-        // Keep iframe and non-image cases on the browser's command path. Do not
-        // reach into a different origin/frame than the displayed top-level document.
-        if (!target.HasSourceUri || !Uri.TryCreate(target.SourceUri, UriKind.Absolute, out var source)) return null;
-        // Embedded PNG bytes are supplied by the trusted context hit target
-        // itself. They require no access to a frame or a cross-origin fetch.
-        if (source.Scheme == "data" && source.OriginalString.StartsWith("data:image/png;base64,", StringComparison.OrdinalIgnoreCase))
+        try
+        {
+            var target = args.ContextMenuTarget;
+            // Some WebView runtimes throw when querying image metadata for a
+            // non-image target, even if HasSourceUri reports true.
+            if (target.Kind != CoreWebView2ContextMenuTargetKind.Image || !target.HasSourceUri ||
+                !Uri.TryCreate(target.SourceUri, UriKind.Absolute, out var source))
+                return null;
+            // Embedded PNG bytes belong to the hit target and need no fetch.
+            if (source.Scheme == "data" && source.OriginalString.StartsWith("data:image/png;base64,", StringComparison.OrdinalIgnoreCase))
+                return new(web.Source, source);
+            if (source.Scheme is not ("http" or "https" or "data" or "blob") ||
+                (!string.IsNullOrEmpty(target.FrameUri) && !StringComparer.Ordinal.Equals(target.FrameUri, target.PageUri)))
+                return null;
             return new(web.Source, source);
-        if (target.Kind != CoreWebView2ContextMenuTargetKind.Image ||
-            source.Scheme is not ("http" or "https" or "data" or "blob") ||
-            (!string.IsNullOrEmpty(target.FrameUri) && !StringComparer.Ordinal.Equals(target.FrameUri, target.PageUri)))
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
+        {
+            // Missing optional image metadata must never reject the entire menu.
+            // Save Image As can use the existing WebView command instead.
             return null;
-        return new(web.Source, source);
+        }
     }
 
     private async Task<ImageSaveTarget?> TryFindContextPngAtClickAsync(CoreWebView2 web, Windows.Foundation.Point point, string document)
@@ -67,8 +76,9 @@ public sealed partial class WebView2TabEngine
             // download from the same document. A clicked embedded PNG already
             // contains the complete bytes, so stage it through the usual save
             // pipeline without another Chromium download or HTTP request.
-            if (TryDecodeContextPng(source, out var png) && Current())
-                return await SaveEmbeddedContextPngAsync(target, png);
+            if (source.StartsWith("data:image/png", StringComparison.OrdinalIgnoreCase))
+                return TryDecodeContextPng(source, out var png) && Current() &&
+                    await SaveEmbeddedContextPngAsync(target, png);
             var direct = scheme == "blob" || scheme == "data" &&
                 source.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase) &&
                 source.Length <= MaxContextImageBytes * 4 / 3 + 256;

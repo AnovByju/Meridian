@@ -139,7 +139,7 @@ public sealed partial class SettingsWindow
             return;
         }
 
-        var switcher = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, HorizontalAlignment = HorizontalAlignment.Center };
+        var switcher = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, HorizontalAlignment = HorizontalAlignment.Left };
         var general = ProfileAction("General", "Profile general settings", () => { _showProfileExtensions = false; RenderPane("Profiles"); });
         var extensions = ProfileAction("Extensions", "Profile extensions", () => { _showProfileExtensions = true; RenderPane("Profiles"); });
         general.FontWeight = _showProfileExtensions ? FontWeights.Normal : FontWeights.SemiBold;
@@ -179,7 +179,7 @@ public sealed partial class SettingsWindow
         AddProfileRow(fields, "Name:", name);
         var save = ProfileAction("Save name", "Save profile name", () =>
             SaveProfileIdentity(profile with { Name = name.Text }));
-        save.HorizontalAlignment = HorizontalAlignment.Right;
+        save.HorizontalAlignment = HorizontalAlignment.Left;
         AddProfileRow(fields, "", save);
         name.KeyDown += (_, args) =>
         {
@@ -193,7 +193,9 @@ public sealed partial class SettingsWindow
             ("Symbol:", ProfileSymbols, profile.Symbol), ("Color:", ProfileColors, profile.Color)
         })
         {
-            var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3 };
+            var panel = new Grid { ColumnSpacing = 3, RowSpacing = 3 };
+            panel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            panel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             foreach (var choice in choices)
             {
                 var key = choice.Key;
@@ -209,6 +211,27 @@ public sealed partial class SettingsWindow
                 button.Click += (_, _) => SaveProfileIdentity(color ? profile with { Color = key } : profile with { Symbol = key });
                 panel.Children.Add(button);
             }
+            void ArrangeProfileChoices(double width)
+            {
+                var columns = Math.Clamp((int)((width + panel.ColumnSpacing) / 38), 1, choices.Length);
+                if (panel.ColumnDefinitions.Count != columns)
+                {
+                    panel.ColumnDefinitions.Clear();
+                    for (var i = 0; i < columns; i++)
+                        panel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(35) });
+                }
+                for (var i = 0; i < panel.Children.Count; i++)
+                {
+                    var row = i / columns;
+                    while (panel.RowDefinitions.Count <= row)
+                        panel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                    var choice = (FrameworkElement)panel.Children[i];
+                    Grid.SetColumn(choice, i % columns);
+                    Grid.SetRow(choice, row);
+                }
+            }
+            panel.SizeChanged += (_, args) => ArrangeProfileChoices(args.NewSize.Width);
+            ArrangeProfileChoices(228);
             AddProfileRow(fields, label, panel);
         }
 
@@ -306,8 +329,12 @@ public sealed partial class SettingsWindow
         grid.Children.Add(caption);
         Grid.SetRow(control, row);
         Grid.SetColumn(control, 1);
-        if (!string.IsNullOrEmpty(label))
+        if (string.IsNullOrEmpty(label)) caption.Visibility = Visibility.Collapsed;
+        else
+        {
             AutomationProperties.SetName(control, label.TrimEnd(':'));
+            AutomationProperties.SetLabeledBy(control, caption);
+        }
         grid.Children.Add(control);
     }
 

@@ -94,28 +94,68 @@ internal sealed class LocalDataStore
         return Path.Combine(dir, $"{hash}.ico");
     }
 
+    private static readonly string YouTubeStartPageIcon = "data:image/svg+xml;base64," +
+        Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(
+            """<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><rect x="4" y="13" width="56" height="38" rx="11" fill="#ff0033"/><path d="M27 23.8 43 32 27 40.2Z" fill="white"/></svg>"""));
+
+    private static bool HasYouTubeStartPageIcon(string pageUrl) =>
+        Uri.TryCreate(pageUrl, UriKind.Absolute, out var page) && page.Scheme is "http" or "https" &&
+        page.IdnHost.ToLowerInvariant() is "youtube.com" or "www.youtube.com" or "m.youtube.com" or "youtu.be" or "www.youtu.be";
+
     public string? GetCachedFaviconDataUri(string pageUrl)
     {
+        // A branded local icon also repairs installations with an older mixed-up cache entry.
+        if (HasYouTubeStartPageIcon(pageUrl)) return YouTubeStartPageIcon;
         try
         {
             var path = GetFaviconCachePath(pageUrl);
             if (!File.Exists(path)) return null;
+            if (new FileInfo(path).Length >= FaviconByteLimit) return null;
             var bytes = File.ReadAllBytes(path);
-            if (bytes.Length == 0) return null;
-            return "data:image/png;base64," + Convert.ToBase64String(bytes);
+            var mime = FaviconMimeType(bytes);
+            return mime is null ? null : $"data:{mime};base64,{Convert.ToBase64String(bytes)}";
         }
         catch { return null; }
     }
 
+    private const int FaviconByteLimit = 512 * 1024;
+
+    private static string? FaviconMimeType(byte[] bytes)
+    {
+        ReadOnlySpan<byte> data = bytes;
+        if (data.Length < 6 || data.Length >= FaviconByteLimit) return null;
+        if (data.StartsWith(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 })) return "image/png";
+        if (data.StartsWith(new byte[] { 0, 0, 1, 0 })) return "image/x-icon";
+        if (data.StartsWith(new byte[] { 255, 216, 255 })) return "image/jpeg";
+        if (data.StartsWith("GIF87a"u8) || data.StartsWith("GIF89a"u8)) return "image/gif";
+        if (data.Length >= 12 && data.StartsWith("RIFF"u8) && data[8..].StartsWith("WEBP"u8)) return "image/webp";
+        if (data.StartsWith("BM"u8)) return "image/bmp";
+        // Preserve real SVGs, not HTML error pages or unsupported downloads.
+        try
+        {
+            using var stream = new MemoryStream(bytes, writable: false);
+            using var xml = System.Xml.XmlReader.Create(stream, new System.Xml.XmlReaderSettings
+            {
+                DtdProcessing = System.Xml.DtdProcessing.Prohibit, XmlResolver = null,
+                MaxCharactersInDocument = FaviconByteLimit
+            });
+            xml.MoveToContent();
+            return xml.LocalName == "svg" && xml.NamespaceURI == "http://www.w3.org/2000/svg"
+                ? "image/svg+xml" : null;
+        }
+        catch (System.Xml.XmlException) { return null; }
+    }
+
     public async Task CacheFaviconAsync(string pageUrl, Uri faviconUri)
     {
+        if (HasYouTubeStartPageIcon(pageUrl)) return;
         try
         {
             var path = GetFaviconCachePath(pageUrl);
-            if (File.Exists(path)) return;
+            if (File.Exists(path) && GetCachedFaviconDataUri(pageUrl) is not null) return;
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
             var bytes = await http.GetByteArrayAsync(faviconUri);
-            if (bytes.Length > 0 && bytes.Length < 512 * 1024)
+            if (FaviconMimeType(bytes) is not null)
                 await File.WriteAllBytesAsync(path, bytes);
         }
         catch { }

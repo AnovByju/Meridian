@@ -119,6 +119,36 @@ public partial class App : Application
             else if (cmd.Contains("--startup-smoke", StringComparer.OrdinalIgnoreCase) &&
                      cmd.Contains("--popup-first-paint-preview", StringComparer.OrdinalIgnoreCase))
                 _ = mainWindow.CheckPopupFirstPaintPreviewAsync();
+            else if (cmd.Contains("--startup-smoke", StringComparer.OrdinalIgnoreCase) &&
+                     cmd.Contains("--context-menu-preview", StringComparer.OrdinalIgnoreCase))
+                _ = mainWindow.CheckContextMenuPreviewAsync();
+            else if (cmd.Contains("--startup-smoke", StringComparer.OrdinalIgnoreCase) &&
+                     cmd.Contains("--context-image-preview", StringComparer.OrdinalIgnoreCase))
+                _ = mainWindow.CheckContextImageOnlyAsync();
+            else if (cmd.Contains("--startup-smoke", StringComparer.OrdinalIgnoreCase) &&
+                     cmd.Contains("--chrome-hover-ripple-preview", StringComparer.OrdinalIgnoreCase))
+                _ = mainWindow.CheckChromeHoverRippleAsync();
+            else if (cmd.Contains("--startup-smoke", StringComparer.OrdinalIgnoreCase) &&
+                     cmd.Contains("--startpage-eggs-preview", StringComparer.OrdinalIgnoreCase))
+                _ = mainWindow.CheckStartPageEggsPreviewAsync();
+            else if (cmd.Contains("--startup-smoke", StringComparer.OrdinalIgnoreCase) &&
+                     cmd.Contains("--overview-wallpaper-preview", StringComparer.OrdinalIgnoreCase))
+                _ = mainWindow.CheckOverviewWallpaperPreviewAsync();
+            else if (cmd.Contains("--startup-smoke", StringComparer.OrdinalIgnoreCase) &&
+                     cmd.Contains("--bright-toolbar-preview", StringComparer.OrdinalIgnoreCase))
+                _ = mainWindow.CheckBrightToolbarPreviewAsync();
+            else if (cmd.Contains("--startup-smoke", StringComparer.OrdinalIgnoreCase) &&
+                     cmd.Contains("--safari-tab-hover-preview", StringComparer.OrdinalIgnoreCase))
+                _ = mainWindow.CheckSafariTabHoverPreviewAsync();
+            else if (cmd.Contains("--startup-smoke", StringComparer.OrdinalIgnoreCase) &&
+                     cmd.Contains("--sidebar-edge-tuck-preview", StringComparer.OrdinalIgnoreCase))
+                _ = mainWindow.CheckSidebarEdgeTuckPreviewAsync();
+            else if (cmd.Contains("--startup-smoke", StringComparer.OrdinalIgnoreCase) &&
+                     cmd.Contains("--chrome-button-zoom-preview", StringComparer.OrdinalIgnoreCase))
+                _ = mainWindow.CheckChromeButtonZoomAsync();
+            else if (cmd.Contains("--startup-smoke", StringComparer.OrdinalIgnoreCase) &&
+                     cmd.Contains("--chrome-polish-preview", StringComparer.OrdinalIgnoreCase))
+                _ = mainWindow.CheckChromePolishPreviewAsync();
             else if (TryParseLaunchUrl(cmd, out var launchUri))
                 _ = mainWindow.OpenTabAsync(launchUri, activate: true);
         }
