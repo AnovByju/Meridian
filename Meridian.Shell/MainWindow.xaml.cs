@@ -2596,7 +2596,9 @@ public sealed partial class MainWindow : Window
     {
         if (e.ClickedItem is BrowserTab tab)
             ActivateOverviewCard(tab, OverviewModifierDown(VirtualKey.Control), OverviewModifierDown(VirtualKey.Shift));
-        else if (ReferenceEquals(e.ClickedItem, OverviewTileTemplateSelector.NewTabMarker)) _ = OpenNewTabFromOverviewAsync();
+        else if (ReferenceEquals(e.ClickedItem, OverviewTileTemplateSelector.NewTabMarker) &&
+                 !OverviewModifierDown(VirtualKey.Control) && !OverviewModifierDown(VirtualKey.Shift))
+            _ = OpenNewTabFromOverviewAsync();
     }
 
     private void OnTabOverviewKeyDown(object sender, KeyRoutedEventArgs e)

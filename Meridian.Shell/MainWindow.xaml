@@ -717,7 +717,6 @@
                                         <ControlTemplate TargetType="GridViewItem">
                                             <ListViewItemPresenter Content="{TemplateBinding Content}"
                                                 ContentTemplate="{TemplateBinding ContentTemplate}"
-                                                ContentTemplateSelector="{TemplateBinding ContentTemplateSelector}"
                                                 ContentTransitions="{TemplateBinding ContentTransitions}"
                                                 HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
                                                 VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
@@ -796,7 +795,7 @@
                                 </Grid>
                             </DataTemplate>
                             <DataTemplate x:Key="OverviewNewTabTile">
-                                <Border Margin="10,0,10,12" CornerRadius="12" BorderThickness="0"
+                                <Border x:Name="OverviewNewTabCard" Margin="10,0,10,12" CornerRadius="12" BorderThickness="0"
                                         BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource MeridianOverviewControlEdge}"
                                         AutomationProperties.Name="New tab">
                                     <FontIcon Glyph="&#xE710;" FontSize="46" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -805,9 +804,13 @@
                             <local:OverviewTileTemplateSelector x:Key="OverviewTileSelector"
                                 PageTile="{StaticResource OverviewPageTile}" NewTabTile="{StaticResource OverviewNewTabTile}" />
                         </GridView.Resources>
-                        <GridView.ItemTemplateSelector>
-                            <StaticResource ResourceKey="OverviewTileSelector" />
-                        </GridView.ItemTemplateSelector>
+                        <GridView.ItemTemplate>
+                            <DataTemplate>
+                                <ContentControl Content="{Binding}" ContentTemplateSelector="{StaticResource OverviewTileSelector}"
+                                                HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                                                IsTabStop="False" />
+                            </DataTemplate>
+                        </GridView.ItemTemplate>
                     </GridView>
                     <TextBlock x:Name="TabOverviewNoResults" Grid.Row="1" Text="No tabs match your search." Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
 

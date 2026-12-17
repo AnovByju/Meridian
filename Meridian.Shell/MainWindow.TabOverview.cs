@@ -942,7 +942,13 @@ public sealed partial class MainWindow
             UpdateOverviewCardLayout();
             var tiles = TabOverviewGrid.Items.OfType<BrowserTab>().Count();
             var noDefaultHighlight = OverviewUsesPlainCards();
-            var plus = ReferenceEquals(TabOverviewGrid.Items.LastOrDefault(), OverviewTileTemplateSelector.NewTabMarker);
+            var plus = false;
+            for (var attempt = 0; attempt < 18 && !plus; attempt++)
+            {
+                RootGrid.UpdateLayout();
+                plus = OverviewShowsCorrectTileTemplates();
+                if (!plus) await Task.Delay(35);
+            }
             var columns = TabOverviewGrid.ItemsPanelRoot is ItemsWrapGrid panel && panel.ItemWidth > 0
                 ? (int)Math.Floor(TabOverviewGrid.ActualWidth / panel.ItemWidth) : 0;
             result = $"{(reference && plus && tiles >= 2 && columns >= 2 && noDefaultHighlight && pinchAttached && pinchIn && pinchOut ? "PASS" : "FAIL")}: " +
@@ -950,6 +956,26 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) { result = $"FAIL: {ex.GetType().Name}: {ex.Message}"; }
         finally { File.WriteAllText(Path.Combine(RequestedDataRoot ?? Store.RootDir, "overview-preview.txt"), result); }
+    }
+
+    private bool OverviewShowsCorrectTileTemplates()
+    {
+        var marker = OverviewTileTemplateSelector.NewTabMarker;
+        if (!ReferenceEquals(TabOverviewGrid.Items.LastOrDefault(), marker) ||
+            TabOverviewGrid.ContainerFromItem(marker) is not DependencyObject plus ||
+            !HasNamedChild(plus, "OverviewNewTabCard") || FindPreviewImage(plus) is not null) return false;
+
+        var cards = TabOverviewGrid.Items.OfType<BrowserTab>()
+            .Select(tab => TabOverviewGrid.ContainerFromItem(tab)).OfType<DependencyObject>().ToArray();
+        return cards.Length > 0 && cards.All(card => FindPreviewImage(card) is not null && !HasNamedChild(card, "OverviewNewTabCard"));
+
+        static bool HasNamedChild(DependencyObject element, string name)
+        {
+            if (element is FrameworkElement control && control.Name == name) return true;
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++)
+                if (HasNamedChild(VisualTreeHelper.GetChild(element, i), name)) return true;
+            return false;
+        }
     }
 
     private bool OverviewUsesPlainCards()
