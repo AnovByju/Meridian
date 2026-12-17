@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Media;
 using Windows.Foundation;
 using Windows.UI;
+using Windows.System;
 
 namespace Meridian.Shell;
 
@@ -17,18 +18,105 @@ public sealed partial class MainWindow
     private readonly CollectionViewSource _historyPopupGroups = new() { IsSourceGrouped = true };
     private Brush? _historySearchIdle;
     private Brush? _historySearchFocus;
+    private bool _historyPopupOpen;
+    private long _historyFrostRevision;
 
     private void OnHistoryPopupOpening(object sender, object args)
     {
+        _historyPopupOpen = true;
         SetHistoryClearConfirmation(false);
         if (RootGrid.ActualWidth > 0)
-            HistoryPopupContent.Width = Math.Clamp(RootGrid.ActualWidth - 42, 188, 352);
+            HistoryPopupContent.Width = Math.Clamp(RootGrid.ActualWidth - 42, 188, 320);
+        if (RootGrid.ActualHeight > 0) HistoryList.MaxHeight = Math.Clamp(RootGrid.ActualHeight - 124, 120, 396);
         ApplyHistoryPopupMaterial();
-        HistorySearchBox.Text = "";
+        SetHistorySearchVisible(false, focus: false);
         RefreshHistoryPopup();
     }
 
-    private void OnHistoryPopupClosed(object sender, object args) => SetHistoryClearConfirmation(false);
+    private void OnHistoryPopupClosed(object sender, object args)
+    {
+        _historyPopupOpen = false;
+        ++_historyFrostRevision;
+        if (HistoryPopupSurface.Background is ImageBrush) HistoryPopupSurface.ClearValue(Border.BackgroundProperty);
+        SetHistoryClearConfirmation(false);
+    }
+
+    private async void QueueHistoryPageFrost()
+    {
+        var revision = ++_historyFrostRevision;
+        await RefreshUtilityPageFrostAsync(HistoryPopupSurface,
+            () => _historyPopupOpen && _historyFrostRevision == revision);
+    }
+
+    private void SetHistorySearchVisible(bool show, bool focus = true)
+    {
+        HistorySearchRow.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (!show) HistorySearchBox.Text = "";
+        if (focus) (show ? (Control)HistorySearchBox : HistorySearchToggle).Focus(FocusState.Programmatic);
+    }
+
+    private void OnHistorySearchToggleClick(object sender, RoutedEventArgs e) =>
+        SetHistorySearchVisible(HistorySearchRow.Visibility != Visibility.Visible);
+
+    private void OnHistoryPopupPreviewKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs args)
+    {
+        if (args.Key == VirtualKey.F &&
+            (Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control) & Windows.UI.Core.CoreVirtualKeyStates.Down) != 0)
+        {
+            SetHistorySearchVisible(true);
+            args.Handled = true;
+        }
+        else if (args.Key == VirtualKey.Escape && HistorySearchRow.Visibility == Visibility.Visible)
+        {
+            SetHistorySearchVisible(false);
+            args.Handled = true;
+        }
+    }
+
+    internal async Task<(bool Passed, string Detail)> VerifySidebarHistoryStyleForTestAsync()
+    {
+        var wasOpen = IsSidebarVisible;
+        var originalTheme = RootGrid.RequestedTheme;
+        try
+        {
+            if (!wasOpen) SetSidebarOpenWithMotion(true, animate: false);
+            foreach (var theme in new[] { ElementTheme.Light, ElementTheme.Dark })
+            {
+                RootGrid.RequestedTheme = theme;
+                await Task.Delay(120);
+                OnSidebarHistoryClick(SidebarHistoryButton, null!);
+                bool Matches()
+                {
+                    if (!_historyPopupOpen || HistoryPopupSurface.ActualWidth < 100) return false;
+                    var titleCenter = HistoryPopupTitle.TransformToVisual(HistoryPopupHeader).TransformPoint(
+                        new Point(HistoryPopupTitle.ActualWidth / 2, 0)).X;
+                    return (!OpticalGlassAllowed() || HistoryPopupSurface.Background is ImageBrush) &&
+                        Math.Abs(titleCenter - HistoryPopupHeader.ActualWidth / 2) < 2;
+                }
+                for (var i = 0; i < 28 && !Matches(); i++) await Task.Delay(65);
+                if (!Matches() || HistorySearchRow.Visibility != Visibility.Collapsed ||
+                    HistoryClearConfirmation.Visibility != Visibility.Collapsed ||
+                    HistoryPopupSurface.CornerRadius != DownloadsPopupSurface.CornerRadius)
+                    return (false, $"{theme}: layout={Matches()}, open={_historyPopupOpen}, surface={HistoryPopupSurface.ActualWidth}, header={HistoryPopupHeader.ActualWidth}, title={HistoryPopupTitle.ActualWidth}, material={HistoryPopupSurface.Background?.GetType().Name}, search={HistorySearchRow.Visibility}, confirm={HistoryClearConfirmation.Visibility}, corner={HistoryPopupSurface.CornerRadius.TopLeft}/{DownloadsPopupSurface.CornerRadius.TopLeft}");
+                OnHistorySearchToggleClick(HistorySearchToggle, null!);
+                HistorySearchBox.Text = "zzq9-no-matching-history-57cb";
+                for (var i = 0; i < 12 && HistoryEmptyText.Visibility != Visibility.Visible; i++)
+                    await Task.Delay(40);
+                if (HistorySearchRow.Visibility != Visibility.Visible ||
+                    HistoryEmptyText.Visibility != Visibility.Visible) return (false, $"{theme}: search={HistorySearchRow.Visibility}, empty={HistoryEmptyText.Visibility}");
+                HistoryFlyout.Hide();
+                for (var i = 0; i < 15 && _historyPopupOpen; i++) await Task.Delay(40);
+                if (_historyPopupOpen || HistoryPopupSurface.Background is ImageBrush) return (false, $"{theme}: close={_historyPopupOpen}, material={HistoryPopupSurface.Background?.GetType().Name}");
+            }
+            return (true, "Both themes");
+        }
+        finally
+        {
+            HistoryFlyout.Hide();
+            if (!wasOpen && IsSidebarVisible) SetSidebarOpenWithMotion(false, animate: false);
+            RootGrid.RequestedTheme = originalTheme;
+        }
+    }
 
     private void RefreshHistoryPopup()
     {
@@ -71,7 +159,8 @@ public sealed partial class MainWindow
         Store.ClearHistory();
         SetHistoryClearConfirmation(false);
         RefreshHistoryPopup();
-        HistorySearchBox.Focus(FocusState.Programmatic);
+        if (HistorySearchRow.Visibility == Visibility.Visible) HistorySearchBox.Focus(FocusState.Programmatic);
+        else HistorySearchToggle.Focus(FocusState.Programmatic);
     }
 
     private void SetHistoryClearConfirmation(bool visible)
@@ -91,7 +180,7 @@ public sealed partial class MainWindow
         var theme = RootGrid.ActualTheme;
         bool dark = theme == ElementTheme.Dark;
         var highContrast = _isHighContrast || IsDownloadsBackdropHighContrast();
-        ApplyPopupRustGlass(HistoryPopupSurface, theme, highContrast, strongerBackdrop: true);
+        ApplyPopupRustGlass(HistoryPopupSurface, theme, highContrast, bevel: false, strongerBackdrop: true);
         ApplyUtilityPopupAcrylic(HistoryFlyout, HistoryPopupSurface, theme, highContrast);
         static Brush Resource(string key) => (Brush)Application.Current.Resources[key];
         if (highContrast)
@@ -105,7 +194,7 @@ public sealed partial class MainWindow
         }
         else
         {
-            var page = (ToolbarGlassSurface.Background as AcrylicBrush)?.TintColor;
+            var page = GetUtilityBackdropTint(dark);
             var neutral = dark ? Color.FromArgb(255,35,38,42) : Color.FromArgb(255,245,247,249);
             var ink = dark ? Color.FromArgb(255,243,246,252) : Color.FromArgb(255,28,34,43);
             var tint = Mix(neutral, page ?? neutral, .29);

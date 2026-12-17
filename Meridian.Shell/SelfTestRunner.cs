@@ -855,6 +855,8 @@ internal static class SelfTestRunner
             Record("FileIconPackRendersInBothThemes", downloadPopup.Icons);
             Record("DownloadsPopupSearchAndClearUseGlassInBothThemes", downloadPopup.GlassHeader);
             Record("DownloadsPopupUsesRenderedPageFrost", downloadPopup.PageFrost);
+            var historyStyle = await window.VerifySidebarHistoryStyleForTestAsync();
+            Record("SidebarHistoryMatchesDownloadsGlassAndLayout", historyStyle.Passed, historyStyle.Detail);
             Record("DownloadsPopupCenteredHeaderAndOptionalSearch", downloadPopup.CompactHeader);
             Record("DownloadsClearCanBeUndoneAfterReopening", downloadPopup.PersistentUndo);
             Record("DownloadsSearchContrastAndWideFileDragTarget", downloadPopup.RowsReadableAndDraggable);

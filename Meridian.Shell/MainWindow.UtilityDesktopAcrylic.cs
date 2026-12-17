@@ -164,10 +164,10 @@ public sealed partial class MainWindow
         if (!_utilityPopupBackdrops.TryGetValue(flyout, out var native) || !ReferenceEquals(native.Panel, panel))
             return;
         var effectsAllowed = !highContrast && OpticalGlassAllowed();
-        var downloadsGlass = ReferenceEquals(flyout, DownloadsFlyout);
-        if (downloadsGlass && effectsAllowed && HasDownloadsPageFrost) return;
+        var downloadsGlass = ReferenceEquals(flyout, DownloadsFlyout) || ReferenceEquals(flyout, HistoryFlyout);
+        if (downloadsGlass && effectsAllowed && panel.Background is ImageBrush) return;
         var dark = theme == ElementTheme.Dark;
-        var pageTint = downloadsGlass && effectsAllowed ? GetDownloadsBackdropTint(dark) : null;
+        var pageTint = downloadsGlass && effectsAllowed ? GetUtilityBackdropTint(dark) : null;
         native.Material.Configure(theme, _utilityPopupAcrylicStrength,
             effectsAllowed && IsUtilityPopupOwnerActive(native.OwnerHwnd), highContrast, downloadsGlass, pageTint);
         if (!effectsAllowed)

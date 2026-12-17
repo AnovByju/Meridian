@@ -287,14 +287,8 @@
                                 <Setter Property="Padding" Value="0" />
                             </Style>
                         </Flyout.FlyoutPresenterStyle>
-                        <Grid x:Name="DownloadsPopoverFrame" PreviewKeyDown="OnDownloadsPopupPreviewKeyDown">
-                            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                            <Path x:Name="DownloadsPopoverPointer" Grid.Row="0" HorizontalAlignment="Right" Margin="0,0,34,-1"
-                                  Width="20" Height="8" Stretch="Fill" Canvas.ZIndex="1" IsHitTestVisible="False"
-                                  Data="M0,8 L7,2 Q10,-1 13,2 L20,8"
-                                  Fill="{Binding Background, ElementName=DownloadsPopupSurface}"
-                                  Stroke="{Binding BorderBrush, ElementName=DownloadsPopupSurface}" StrokeThickness="1" />
-                            <Border x:Name="DownloadsPopupSurface" Grid.Row="1" CornerRadius="16" Padding="11,6,11,8" BorderThickness="1"
+                        <Grid PreviewKeyDown="OnDownloadsPopupPreviewKeyDown">
+                            <Border x:Name="DownloadsPopupSurface" CornerRadius="16" Padding="11,6,11,8" BorderThickness="1"
                                 Background="{ThemeResource MeridianDownloadsSurface}" BorderBrush="{ThemeResource MeridianDownloadsRim}">
                             <StackPanel x:Name="DownloadsPopupContent" Width="320" Spacing="4">
                             <Grid x:Name="DownloadsHeader" Height="34" Margin="1,0">
@@ -382,7 +376,7 @@
     </Border>
     <Button x:Name="HistoryFlyoutHost" Visibility="Collapsed" IsTabStop="False">
         <Button.Flyout>
-            <Flyout x:Name="HistoryFlyout" Placement="BottomEdgeAlignedRight" Opening="OnHistoryPopupOpening" Closed="OnHistoryPopupClosed">
+            <Flyout x:Name="HistoryFlyout" Placement="RightEdgeAlignedTop" Opening="OnHistoryPopupOpening" Closed="OnHistoryPopupClosed">
                 <Flyout.FlyoutPresenterStyle>
                     <Style TargetType="FlyoutPresenter" BasedOn="{StaticResource DefaultFlyoutPresenterStyle}">
                         <Setter Property="Background" Value="Transparent" />
@@ -392,13 +386,25 @@
                         <Setter Property="Padding" Value="0" />
                     </Style>
                 </Flyout.FlyoutPresenterStyle>
-                <Border x:Name="HistoryPopupSurface" CornerRadius="15" Padding="10" BorderThickness="1"
+                <Border x:Name="HistoryPopupSurface" CornerRadius="16" Padding="11,6,11,8" BorderThickness="1"
                         Background="{ThemeResource MeridianDownloadsSurface}" BorderBrush="{ThemeResource MeridianDownloadsRim}">
-                    <StackPanel x:Name="HistoryPopupContent" Width="352" Spacing="5">
-                        <Grid Height="32" MaxHeight="32" ColumnSpacing="8" Margin="3,1,3,1">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                            <TextBlock Text="History" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level1" />
-                            <Grid Grid.Column="1" Height="30" VerticalAlignment="Center">
+                    <StackPanel x:Name="HistoryPopupContent" Width="320" Spacing="4" PreviewKeyDown="OnHistoryPopupPreviewKeyDown">
+                        <Grid x:Name="HistoryPopupHeader" Height="34" Margin="1,0">
+                            <TextBlock x:Name="HistoryPopupTitle" Text="History" FontWeight="SemiBold" FontSize="15"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level1" />
+                            <Button x:Name="HistorySearchToggle" Width="28" Height="28" Padding="0" MinWidth="0" MinHeight="0"
+                                    CornerRadius="8" BorderThickness="0" Background="Transparent" Opacity=".74"
+                                    HorizontalAlignment="Left" VerticalAlignment="Center" Click="OnHistorySearchToggleClick"
+                                    AutomationProperties.Name="Search history" ToolTipService.ToolTip="Search history (Ctrl+F)">
+                                <FontIcon Glyph="&#xE721;" FontSize="12" />
+                            </Button>
+                            <Button x:Name="HistoryClearButton" Content="Clear" Click="OnClearHistoryClick"
+                                    MinWidth="49" Height="26" MinHeight="0" MaxHeight="26" Padding="10,0" FontSize="12"
+                                    CornerRadius="8" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                    VerticalContentAlignment="Center" BorderThickness="0"
+                                    AutomationProperties.Name="Review clearing browsing history" />
+                        </Grid>
+                        <Grid x:Name="HistorySearchRow" Height="30" Margin="1,0,1,2" Visibility="Collapsed">
                                 <Border x:Name="HistorySearchChrome" CornerRadius="10" BorderThickness="1"
                                         Background="{ThemeResource ControlFillColorSecondaryBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" IsHitTestVisible="False" />
                                 <TextBox x:Name="HistorySearchBox" PlaceholderText="Search" AutomationProperties.Name="Search history" FontSize="12"
@@ -416,10 +422,6 @@
                                 </TextBox>
                                 <FontIcon Glyph="&#xE721;" FontSize="11" Margin="9,0,0,0" HorizontalAlignment="Left"
                                           VerticalAlignment="Center" IsHitTestVisible="False" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            </Grid>
-                            <Button x:Name="HistoryClearButton" Grid.Column="2" Content="Clear" Click="OnClearHistoryClick"
-                                    MinWidth="47" Height="28" MinHeight="0" MaxHeight="28" Padding="8,0" FontSize="12" CornerRadius="14"
-                                    VerticalAlignment="Center" AutomationProperties.Name="Review clearing browsing history" />
                         </Grid>
                         <StackPanel x:Name="HistoryClearConfirmation" Visibility="Collapsed" Spacing="8" Margin="4">
                             <TextBlock Text="Clear browsing history and recent searches? This can’t be undone."
@@ -431,7 +433,7 @@
                         </StackPanel>
                         <TextBlock x:Name="HistoryEmptyText" Text="No history yet." FontSize="12" Margin="5,5,5,8"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed" />
-                        <ListView x:Name="HistoryList" MaxHeight="286" ItemClick="OnHistoryItemClick" IsItemClickEnabled="True"
+                        <ListView x:Name="HistoryList" MaxHeight="396" Margin="0,0,-7,0" ItemClick="OnHistoryItemClick" IsItemClickEnabled="True"
                                   SelectionMode="None" Background="Transparent" Padding="0"
                                   ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollMode="Disabled"
                                   ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.IsVerticalScrollChainingEnabled="False"
@@ -440,7 +442,7 @@
                                 <GroupStyle>
                                     <GroupStyle.HeaderTemplate>
                                         <DataTemplate>
-                                            <TextBlock Text="{Binding Header}" Margin="4,5,0,2" FontSize="11"
+                                            <TextBlock Text="{Binding Header}" Margin="4,5,7,2" FontSize="11"
                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.HeadingLevel="Level2" />
                                         </DataTemplate>
                                     </GroupStyle.HeaderTemplate>
@@ -449,8 +451,8 @@
                             <ListView.ItemContainerStyle>
                                 <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
                                     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                                    <Setter Property="MinHeight" Value="35" />
-                                    <Setter Property="Padding" Value="4,2" />
+                                    <Setter Property="MinHeight" Value="49" />
+                                    <Setter Property="Padding" Value="4,2,11,2" />
                                     <Setter Property="CornerRadius" Value="8" />
                                 </Style>
                             </ListView.ItemContainerStyle>
@@ -458,7 +460,7 @@
                                 <DataTemplate>
                                     <Grid ColumnSpacing="8">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                        <Border Width="28" Height="30" CornerRadius="8" Background="{ThemeResource ControlFillColorSecondaryBrush}" AutomationProperties.AccessibilityView="Raw">
+                                        <Border Width="31" Height="35" CornerRadius="8" Background="{ThemeResource ControlFillColorSecondaryBrush}" AutomationProperties.AccessibilityView="Raw">
                                             <FontIcon Glyph="&#xE81C;" FontSize="13" />
                                         </Border>
                                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">

@@ -27,11 +27,12 @@ public sealed partial class MainWindow
         SidebarGlass.SetTintStrength(SidebarPanel, value);
 
         foreach (var (panel, binding) in _tintPopupBindings.ToArray())
-            if (panel.IsLoaded && !(ReferenceEquals(panel, DownloadsPopupSurface) && HasDownloadsPageFrost))
+            if (panel.IsLoaded && !((ReferenceEquals(panel, DownloadsPopupSurface) || ReferenceEquals(panel, HistoryPopupSurface)) && panel.Background is ImageBrush))
                 ApplyPopupRustGlass(panel, binding.Theme, binding.HighContrast, binding.Bevel, binding.Stronger);
 
         RefreshUtilityPopupAcrylicTint(value);
         if (_downloadsPopupOpen) QueueDownloadsPageFrost();
+        if (_historyPopupOpen) QueueHistoryPageFrost();
         RefreshTabOverviewGlassTint();
         RefreshChromePopupAcrylic();
         PrepareNativeAddressPaint();

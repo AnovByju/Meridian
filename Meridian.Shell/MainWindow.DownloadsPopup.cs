@@ -40,21 +40,16 @@ public sealed partial class MainWindow
         {
             if (DownloadsStatusGlyph.Glyph == "\uE73E") DownloadsStatusGlyph.Foreground = DownloadCompletionAccent();
         };
-        DownloadsFlyout.Opened += (_, _) =>
-        {
-            AlignDownloadsPopoverPointer();
-            QueueDownloadsPageFrost();
-        };
-        DownloadsPopoverFrame.SizeChanged += (_, _) => AlignDownloadsPopoverPointer();
+        DownloadsFlyout.Opened += (_, _) => QueueDownloadsPageFrost();
         DownloadsPopupSurface.SizeChanged += (_, _) => QueueDownloadsPageFrost();
+        HistoryFlyout.Opened += (_, _) => QueueHistoryPageFrost();
+        HistoryPopupSurface.SizeChanged += (_, _) => QueueHistoryPageFrost();
         Closed += (_, _) => StopDownloadsBackdrop();
         LoadDownloadsClearState();
         foreach (var key in Store.GetSetting(DownloadsDismissedSetting).Split(',', StringSplitOptions.RemoveEmptyEntries).Take(300))
             _downloadPopupDismissed.Add(key);
         _ = RefreshDownloadsPopupHistoryAsync();
     }
-
-    private bool _downloadsFromToolbar = true;
 
     private void OnDownloadsToolbarClick(object sender, RoutedEventArgs args)
     {
@@ -64,32 +59,12 @@ public sealed partial class MainWindow
 
     private void ShowDownloadsPopover(bool fromToolbar)
     {
-        _downloadsFromToolbar = fromToolbar;
         HideToolbarTooltip();
-        if (fromToolbar)
+        if (fromToolbar) DownloadsFlyout.ShowAt(RightActionsPill);
+        else DownloadsFlyout.ShowAt(SidebarDownloadsButton, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions
         {
-            // The outside edge follows the entire toolbar group, while the notch follows Downloads.
-            var buttonBounds = DownloadsButton.TransformToVisual(RightActionsPill)
-                .TransformBounds(new Windows.Foundation.Rect(0, 0, DownloadsButton.ActualWidth, DownloadsButton.ActualHeight));
-            var offset = RightActionsPill.ActualWidth - buttonBounds.X - buttonBounds.Width / 2 - 10;
-            DownloadsPopoverPointer.Margin = new Thickness(0, 0, Math.Clamp(offset, 13, 230), -1);
-        }
-        DownloadsPopoverPointer.Visibility = fromToolbar ? Visibility.Visible : Visibility.Collapsed;
-        DownloadsFlyout.ShowAt(fromToolbar ? RightActionsPill : SidebarDownloadsButton);
-    }
-
-    private void AlignDownloadsPopoverPointer()
-    {
-        if (!_downloadsPopupOpen || !_downloadsFromToolbar || DownloadsPopoverFrame.ActualWidth < 42) return;
-        var center = DownloadsButton.TransformToVisual(DownloadsPopoverFrame)
-            .TransformPoint(new Windows.Foundation.Point(DownloadsButton.ActualWidth / 2, 0)).X;
-        var width = DownloadsPopoverFrame.ActualWidth;
-        if (!double.IsFinite(center) || center < 0 || center > width) return;
-        // Native placement can move the panel near a window edge. Align to the
-        // arranged flyout, not just the preferred toolbar-group position.
-        var right = Math.Clamp(width - center - DownloadsPopoverPointer.Width / 2, 16, width - 36);
-        if (Math.Abs(right - DownloadsPopoverPointer.Margin.Right) > .5)
-            DownloadsPopoverPointer.Margin = new Thickness(0, 0, right, -1);
+            Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.RightEdgeAlignedTop
+        });
     }
 
     private void SetDownloadsSearchVisible(bool show, bool focus = true)
@@ -135,7 +110,6 @@ public sealed partial class MainWindow
         }
         if (RootGrid.ActualWidth > 0) DownloadsPopupContent.Width = Math.Clamp(RootGrid.ActualWidth - 42, 188, 320);
         if (RootGrid.ActualHeight > 0) DownloadsList.MaxHeight = Math.Clamp(RootGrid.ActualHeight - 124, 120, 396);
-        DownloadsPopoverPointer.Visibility = _downloadsFromToolbar ? Visibility.Visible : Visibility.Collapsed;
         SetDownloadsSearchVisible(false, focus: false);
         UpdateDownloadsPopupPalette();
         ObserveDownloadsBackdropSettings();
@@ -155,7 +129,7 @@ public sealed partial class MainWindow
         var focused = DownloadsSearchBox?.FocusState != FocusState.Unfocused;
         DownloadsSearchChrome.BorderBrush = focused ? _downloadsSearchFocusRim : _downloadsSearchIdleRim;
     }
-    private Color? GetDownloadsBackdropTint(bool dark)
+    private Color? GetUtilityBackdropTint(bool dark)
     {
         if (ActiveTab?.Engine.State.Uri is { } uri && IsStartPageUri(uri))
             return Store.GetBoolSetting("startpage_bg_enabled", false)
@@ -191,7 +165,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        var page = GetDownloadsBackdropTint(dark);
+        var page = GetUtilityBackdropTint(dark);
         var neutral = dark ? Color.FromArgb(255, 35, 38, 42) : Color.FromArgb(255, 245, 247, 249);
         var tint = Mix(neutral, page ?? neutral, .29);
         var ink = dark ? Color.FromArgb(255, 243, 246, 252) : Color.FromArgb(255, 28, 34, 43);
@@ -264,15 +238,19 @@ public sealed partial class MainWindow
     private async void QueueDownloadsPageFrost()
     {
         var revision = ++_downloadsFrostRevision;
-        if (!_downloadsPopupOpen || !OpticalGlassAllowed()) return;
-        // Wait for the native flyout and any changing row height to settle.
+        await RefreshUtilityPageFrostAsync(DownloadsPopupSurface,
+            () => _downloadsPopupOpen && revision == _downloadsFrostRevision);
+    }
+
+    private async Task RefreshUtilityPageFrostAsync(Border surface, Func<bool> isCurrent)
+    {
+        if (!isCurrent() || !OpticalGlassAllowed()) return;
+        // Let the native flyout settle before sampling the active tab beneath it.
         await Task.Delay(75);
-        if (revision != _downloadsFrostRevision || !_downloadsPopupOpen) return;
-        var dark = DownloadsPopupSurface.ActualTheme == ElementTheme.Dark;
-        var tone = UtilityDesktopAcrylicBackdrop.DownloadsGlassTone(dark, GetDownloadsBackdropTint(dark));
-        await SetOpticalGlassAsync(DownloadsPopupSurface,
-            () => _downloadsPopupOpen && revision == _downloadsFrostRevision && OpticalGlassAllowed(),
-            downloadsTone: tone);
+        if (!isCurrent() || !OpticalGlassAllowed()) return;
+        var dark = surface.ActualTheme == ElementTheme.Dark;
+        var tone = UtilityDesktopAcrylicBackdrop.DownloadsGlassTone(dark, GetUtilityBackdropTint(dark));
+        await SetOpticalGlassAsync(surface, () => isCurrent() && OpticalGlassAllowed(), downloadsTone: tone);
     }
 
     private void StopDownloadsBackdrop()
@@ -746,13 +724,7 @@ public sealed partial class MainWindow
                 }
                 var listInset = DownloadsPopupSurface.ActualWidth - DownloadsList.TransformToVisual(DownloadsPopupSurface)
                     .TransformPoint(new Windows.Foundation.Point(DownloadsList.ActualWidth, 0)).X;
-                var notchX = DownloadsPopoverPointer.TransformToVisual(RootGrid)
-                    .TransformPoint(new Windows.Foundation.Point(DownloadsPopoverPointer.ActualWidth / 2, 0)).X;
-                var anchorX = DownloadsButton.TransformToVisual(RootGrid)
-                    .TransformPoint(new Windows.Foundation.Point(DownloadsButton.ActualWidth / 2, 0)).X;
-                var defaultLayout = DownloadsSearchRow.Visibility == Visibility.Collapsed &&
-                    DownloadsPopoverPointer.Visibility == Visibility.Visible &&
-                    listInset is >= 4 and <= 6 && Math.Abs(notchX - anchorX) < 3;
+                var defaultLayout = DownloadsSearchRow.Visibility == Visibility.Collapsed && listInset is >= 4 and <= 6;
                 SetDownloadsSearchVisible(true, focus: false);
                 var aligned = false;
                 for (int retry = 0; retry < 15 && !aligned; retry++)
@@ -829,7 +801,10 @@ public sealed partial class MainWindow
             if (DownloadsPopupContent.FindName("DownloadsOpenVaultButton") is null && Invoke(SidebarDownloadsButton))
             {
                 for (int retry = 0; retry < 20 && !_downloadsPopupOpen; retry++) await Task.Delay(40);
-                sidebarDownloads = _downloadsPopupOpen && ReferenceEquals(source, ActiveTab);
+                for (int retry = 0; retry < 28 && OpticalGlassAllowed() && !HasDownloadsPageFrost; retry++)
+                    await Task.Delay(65);
+                sidebarDownloads = _downloadsPopupOpen && ReferenceEquals(source, ActiveTab) &&
+                    (!OpticalGlassAllowed() || HasDownloadsPageFrost);
             }
 
             if (fixture is not null)
