@@ -179,6 +179,9 @@ public sealed partial class SettingsWindow
         SettingsCategoriesSurface.Background = null;
         UpdateSettingsNavigation();
         ApplySettingsDetailMaterials();
+        foreach (var row in SettingsPaneItems().OfType<StackPanel>())
+            foreach (var host in row.Children.OfType<Grid>())
+                if (host.Name == "SettingsGlassSliderHost" && host.Tag is Action paint) paint();
     }
 
     private void UpdateSettingsNavigation()
@@ -263,14 +266,28 @@ public sealed partial class SettingsWindow
             var categories = _settingsCategories.Count;
             var (visible, _) = MeasureSettingsCategoryViewport();
             var opened = 0;
+            var largestButton = 0d;
+            var currentPageWidth = 0d;
             foreach (var (button, _, _, _) in _settingsCategories)
             {
                 if (button.Tag is not string pane) continue;
                 SelectPane(pane);
                 if (PaneContentHost.Children.Count > 1 && Title.StartsWith(pane, StringComparison.Ordinal)) opened++;
+                SettingsRoot.UpdateLayout();
+                foreach (var action in SettingsPaneButtons().Where(b => b is not HyperlinkButton))
+                {
+                    largestButton = Math.Max(largestButton, action.ActualHeight);
+                    if (Equals(action.Content, "Set to Current Page")) currentPageWidth = action.ActualWidth;
+                }
             }
 
             var tint = VerifySettingsGlassTintForTest();
+            SettingsRoot.UpdateLayout();
+            var sliderHost = SettingsPaneItems().OfType<StackPanel>().SelectMany(row => row.Children.OfType<Grid>())
+                .FirstOrDefault(grid => grid.Name == "SettingsGlassSliderHost");
+            var sliderArt = sliderHost?.Children.OfType<Grid>().SingleOrDefault();
+            var sliderFrost = sliderArt is not null && (!CanUseSettingsGlass || sliderArt.Children.OfType<Border>()
+                .Any(element => element.Name == "SettingsGlassSliderThumb" && element.Background is LinearGradientBrush));
             ShowSettingsFind();
             SettingsSearchBox.Text = "search engine";
             for (var i = 0; i < 12 && _settingsCategories.Count(e => e.Button.Visibility == Visibility.Visible) != 1; i++)
@@ -285,8 +302,8 @@ public sealed partial class SettingsWindow
             AppWindow.Resize(size);
             SelectPane("General");
             await Task.Delay(120);
-            var pass = categories == 10 && visible >= 8 && opened == 10 && tint && found == "Search" && narrow;
-            result = $"{(pass ? "PASS" : "FAIL")}: toolbar={visible}/{categories}; panes={opened}; tint={tint}; search={found}; narrow={narrow}";
+            var pass = categories == 10 && visible >= 8 && opened == 10 && tint && found == "Search" && narrow && sliderFrost && largestButton is > 0 and <= 38 && currentPageWidth is > 0 and < 200;
+            result = $"{(pass ? "PASS" : "FAIL")}: toolbar={visible}/{categories}; panes={opened}; tint={tint}; search={found}; narrow={narrow}; maxButton={largestButton:F0}; actionWidth={currentPageWidth:F0}; glassSlider={sliderFrost}";
         }
         catch (Exception ex) { result = $"FAIL: {ex.GetType().Name}: {ex.Message}"; }
         finally { File.WriteAllText(Path.Combine(_main.Store.RootDir, report), result); }

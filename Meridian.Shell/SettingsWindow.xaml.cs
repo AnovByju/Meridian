@@ -84,6 +84,7 @@ public sealed partial class SettingsWindow : Window
             case "Advanced": BuildAdvancedPane(); break;
             case "About": BuildAboutPane(); break;
         }
+        ApplyCompactSettingsButtons();
         AlignSettingsContent(pane);
     }
 

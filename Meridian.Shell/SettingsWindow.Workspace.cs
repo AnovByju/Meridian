@@ -57,6 +57,41 @@ public sealed partial class SettingsWindow
         (_settingsSectionRows ?? PaneContentHost).Children.Add(element);
     }
 
+    private IEnumerable<Microsoft.UI.Xaml.Controls.Primitives.ButtonBase> SettingsPaneButtons()
+    {
+        return Walk(PaneContentHost);
+
+        static IEnumerable<Microsoft.UI.Xaml.Controls.Primitives.ButtonBase> Walk(UIElement node)
+        {
+            if (node is Microsoft.UI.Xaml.Controls.Primitives.ButtonBase button) yield return button;
+            if (node is Border { Child: { } child })
+                foreach (var nested in Walk(child)) yield return nested;
+            if (node is Panel panel)
+                foreach (var item in panel.Children)
+                    foreach (var nested in Walk(item)) yield return nested;
+        }
+    }
+
+    private void ApplyCompactSettingsButtons()
+    {
+        var scale = Math.Max(1, _settingsUi.TextScaleFactor);
+        foreach (var button in SettingsPaneButtons())
+        {
+            if (button is HyperlinkButton) continue;
+            var fixedIcon = double.IsFinite(button.Width) && button.Width <= 40;
+            var size = (fixedIcon ? 32 : 27) + Math.Ceiling(16 * (scale - 1));
+            button.MinHeight = 0;
+            button.MinWidth = 0;
+            button.Height = size;
+            button.MaxHeight = size;
+            button.HorizontalAlignment = HorizontalAlignment.Left;
+            button.VerticalContentAlignment = VerticalAlignment.Center;
+            button.Padding = fixedIcon ? new Thickness(2) : new Thickness(10, 2, 10, 2);
+            button.FontSize = 12;
+            button.CornerRadius = new CornerRadius(6);
+        }
+    }
+
     private IEnumerable<UIElement> SettingsPaneItems()
     {
         foreach (var child in PaneContentHost.Children)
