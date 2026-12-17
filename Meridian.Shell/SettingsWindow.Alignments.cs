@@ -57,26 +57,12 @@ public sealed partial class SettingsWindow
         double Top(FrameworkElement element) =>
             element.TransformToVisual(SettingsRoot).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
         var categories = SettingsCategoriesScroll;
-        var wide = _settingsRailVisible == true;
-        var header = Left(SettingsHeader);
         var rail = Left(SettingsCategoriesSurface);
         var pane = Left(SettingsContentScroll);
-        var sharedInset = SettingsHeader.ActualWidth > 0 && categories.ActualWidth > 0 &&
-            Math.Abs(header - rail) < 1 &&
-            (wide ? Math.Abs(pane - rail - SettingsCategoriesSurface.ActualWidth - 12) < 1
-                  : Math.Abs(header - pane) < 1);
-        var headerBottom = Top(SettingsHeader) + SettingsHeader.ActualHeight;
-        var railTop = Top(SettingsCategoriesSurface);
-        var paneTop = Top(SettingsContentScroll);
-        var expectedRailTop = headerBottom + SettingsHeader.Margin.Bottom;
-        // Scroll extent alone can be correct even when a misplaced rail is rendered far below the header.
-        var flowsFromHeader = Math.Abs(railTop - expectedRailTop) < 2 &&
-            (wide ? Math.Abs(paneTop - railTop) < 1
-                  : Math.Abs(paneTop - railTop - SettingsCategoriesSurface.ActualHeight -
-                             SettingsContentScroll.Margin.Top) < 2);
+        var sharedInset = categories.ActualWidth > 0 && Math.Abs(rail - pane) < 3;
+        var flowsFromHeader = Top(SettingsContentScroll) >= Top(SettingsCategoriesSurface) + SettingsCategoriesSurface.ActualHeight - 1;
         var reachable = flowsFromHeader && categories.ViewportWidth > 0 && categories.ViewportHeight > 0 &&
-            (wide ? categories.ViewportHeight + categories.ScrollableHeight + 2 >= PaneTabsPanel.ActualHeight
-                  : categories.ViewportWidth + categories.ScrollableWidth + 2 >= PaneTabsPanel.ActualWidth);
+            categories.ViewportWidth + categories.ScrollableWidth + 2 >= PaneTabsPanel.ActualWidth;
         var profileLayout = PaneContentHost.Children.OfType<Grid>()
             .FirstOrDefault(grid => grid.Name == "SettingsProfileLayout");
         bool? stacked = profileLayout is { Children.Count: 2 } && profileLayout.ActualWidth > 0

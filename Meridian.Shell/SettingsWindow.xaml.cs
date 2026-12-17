@@ -169,6 +169,18 @@ public sealed partial class SettingsWindow : Window
             hpBox.Text = val;
         };
         AddSettingsControl(CreateSettingsField("Homepage:", hpBox));
+        var currentPage = _main.ActiveTab?.Engine.State.Uri;
+        var useCurrent = new Button { Content = "Set to Current Page",
+            IsEnabled = currentPage?.Scheme is "http" or "https" };
+        useCurrent.Click += (_, _) =>
+        {
+            if (_main.ActiveTab?.Engine.State.Uri is { Scheme: "http" or "https" } uri)
+            {
+                hpBox.Text = uri.AbsoluteUri;
+                _main.Store.SetSetting("homepage", hpBox.Text);
+            }
+        };
+        AddSettingsControl(CreateSettingsField("", useCurrent));
 
         AddSettingsSection("Downloads");
         var dlDefault = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
@@ -217,8 +229,9 @@ public sealed partial class SettingsWindow : Window
                 _ = _main.SetThemeAsync(theme);
             });
 
-        AddComboRow("Glass intensity:", "glass_intensity", "medium",
-            [("low", "Low"), ("medium", "Medium"), ("high", "High")]);
+        AddComboRow("Settings tint color:", SettingsColorTint, "slate",
+            [("slate", "Neutral"), ("blue", "Blue"), ("teal", "Teal"), ("violet", "Violet"), ("rose", "Rose")],
+            _ => ApplySettingsMaterials());
 
         AddGlassTintSetting();
 
@@ -339,8 +352,12 @@ public sealed partial class SettingsWindow : Window
         AddHeading("Extensions");
         AddSettingsSection("AdGuard and extensions");
         var status = new TextBlock { Text = _main.AdGuardDisplayStatus, TextWrapping = TextWrapping.Wrap };
-        AddSettingsControl(status);
-        var adGuardActions = CreateSettingsActionRow(520);
+        var extensionLayout = new Grid { ColumnSpacing = 10, RowSpacing = 8, HorizontalAlignment = HorizontalAlignment.Stretch };
+        extensionLayout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(200) });
+        extensionLayout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        extensionLayout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        extensionLayout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var adGuardActions = new StackPanel { Spacing = 7 };
         var install = new Button { Content = "Install or retry AdGuard" };
         var skip = new Button { Content = "Keep automatic install off" };
         var manage = new Button { Content = "Manage extensions" };
@@ -365,8 +382,30 @@ public sealed partial class SettingsWindow : Window
         manage.Click += async (sender, _) => await _main.ShowExtensionsManagerAsync((FrameworkElement)sender, WinRT.Interop.WindowNative.GetWindowHandle(this));
         adGuardActions.Children.Add(install);
         adGuardActions.Children.Add(skip);
-        adGuardActions.Children.Add(manage);
-        AddSettingsControl(adGuardActions);
+        var leftPanel = new StackPanel { Spacing = 9, Padding = new Thickness(12) };
+        leftPanel.Children.Add(new TextBlock { Text = "Extensions", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+        leftPanel.Children.Add(manage);
+        var left = new Border { CornerRadius = new CornerRadius(9), BorderThickness = new Thickness(1),
+            BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"], Child = leftPanel };
+        extensionLayout.Children.Add(left);
+        var information = new StackPanel { Spacing = 9, Padding = new Thickness(14) };
+        information.Children.Add(new FontIcon { Glyph = "\uEA86", FontSize = 26, HorizontalAlignment = HorizontalAlignment.Left });
+        information.Children.Add(new TextBlock { Text = "AdGuard", FontSize = 16, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+        information.Children.Add(status);
+        information.Children.Add(adGuardActions);
+        var right = new Border { CornerRadius = new CornerRadius(9), BorderThickness = new Thickness(1),
+            BorderBrush = left.BorderBrush, Child = information };
+        Grid.SetColumn(right, 1);
+        extensionLayout.Children.Add(right);
+        extensionLayout.SizeChanged += (_, args) =>
+        {
+            bool stack = args.NewSize.Width < 520;
+            extensionLayout.ColumnDefinitions[0].Width = stack ? new GridLength(1, GridUnitType.Star) : new GridLength(200);
+            extensionLayout.ColumnDefinitions[1].Width = stack ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+            Grid.SetColumn(right, stack ? 0 : 1);
+            Grid.SetRow(right, stack ? 1 : 0);
+        };
+        AddSettingsControl(extensionLayout);
         RefreshAdGuard();
         AddSettingsSection("Diagnostics");
         string wv2Ver;

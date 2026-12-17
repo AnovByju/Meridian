@@ -47,7 +47,7 @@ public sealed partial class SettingsWindow
         };
         AutomationProperties.SetName(slider, "Glass tint");
         AutomationProperties.SetLabeledBy(slider, label);
-        AutomationProperties.SetHelpText(slider, "Adjusts the sidebar and pop-ups as you move the slider. Lower values are clearer; higher values are more tinted.");
+        AutomationProperties.SetHelpText(slider, "Adjusts Settings, sidebar, and pop-ups as you move the slider. Lower values are clearer; higher values are more tinted.");
 
         var valueLabel = new TextBlock { HorizontalAlignment = HorizontalAlignment.Right };
         AutomationProperties.SetAccessibilityView(valueLabel, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
@@ -67,7 +67,7 @@ public sealed partial class SettingsWindow
         endpoints.Children.Add(more);
         var help = new TextBlock
         {
-            Text = "Adjusts the color in the sidebar and pop-ups. Windows accessibility settings still apply.",
+            Text = "Adjusts the strength of the glass in Settings, the sidebar, and pop-ups. Windows accessibility settings still apply.",
             FontSize = 12, TextWrapping = TextWrapping.Wrap
         };
         var row = new StackPanel { Name = "SettingsGlassTintControl", Spacing = 4,
@@ -92,6 +92,7 @@ public sealed partial class SettingsWindow
             if (tint == ReadGlassTint()) return;
             QueueGlassTintSave(tint);
             _main.ApplyGlassTintPreference(tint);
+            ApplySettingsMaterials();
         };
     }
 
@@ -110,7 +111,19 @@ public sealed partial class SettingsWindow
             SelectPane("Appearance");
             if (FindSlider() is not { Minimum: 0, Maximum: 100, Value: 50, StepFrequency: 1, IsTabStop: true } slider ||
                 AutomationProperties.GetName(slider) != "Glass tint") return false;
+            var before = SettingsRoot.Background;
             slider.Value = 73;
+            if (CanUseSettingsGlass && ReferenceEquals(before, SettingsRoot.Background)) return false;
+            var color = SettingsPaneItems().OfType<Grid>().SelectMany(row => row.Children.OfType<ComboBox>())
+                .FirstOrDefault(box => box.Items.OfType<ComboBoxItem>().Any(item => Equals(item.Tag, "violet")));
+            if (color is null) return false;
+            var priorColor = color.SelectedIndex;
+            var beforeAccent = SettingsAccent(SettingsRoot.ActualTheme == ElementTheme.Dark);
+            color.SelectedIndex = color.Items.OfType<ComboBoxItem>().ToList().FindIndex(item => Equals(item.Tag, "violet"));
+            var colorApplied = _main.Store.GetSetting(SettingsColorTint) == "violet" &&
+                (priorColor == color.SelectedIndex || SettingsAccent(SettingsRoot.ActualTheme == ElementTheme.Dark) != beforeAccent);
+            color.SelectedIndex = priorColor;
+            if (!colorApplied) return false;
             SavePendingGlassTint();
             if (_main.Store.GetSetting(GlassTintSetting, "") != "73") return false;
             SelectPane("General");

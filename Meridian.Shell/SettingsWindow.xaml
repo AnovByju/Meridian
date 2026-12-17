@@ -17,7 +17,7 @@
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
-        <Grid x:Name="SettingsHeader" Grid.Row="1" Grid.ColumnSpan="2" Margin="16,12,16,10" ColumnSpacing="12" RowSpacing="4">
+        <Grid x:Name="SettingsHeader" Visibility="Collapsed" Grid.Row="1" Grid.ColumnSpan="2" Margin="18,4,18,6" ColumnSpacing="12" RowSpacing="4">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="*" MaxWidth="260" />
@@ -26,25 +26,24 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
-            <TextBlock Text="Meridian Settings" FontSize="21" FontWeight="SemiBold"
+            <TextBlock Text="Find a setting" FontSize="13" FontWeight="SemiBold"
                        VerticalAlignment="Center" TextTrimming="CharacterEllipsis" AutomationProperties.HeadingLevel="Level1" />
             <TextBox x:Name="SettingsSearchBox" Grid.Column="1" PlaceholderText="Search settings"
                      AutomationProperties.Name="Search settings" TextChanged="OnSearchChanged" KeyDown="OnSettingsSearchKeyDown"
-                     CornerRadius="10" MinHeight="34" />
+                     CornerRadius="7" MinHeight="28" />
             <TextBlock x:Name="SettingsSearchSummary" Grid.Row="1" Grid.ColumnSpan="2" Visibility="Collapsed"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="12" TextWrapping="Wrap"
                        AutomationProperties.LiveSetting="Polite" />
         </Grid>
 
         <Border x:Name="SettingsCategoriesSurface" Grid.Row="2" Grid.ColumnSpan="2" Margin="16,0"
-                CornerRadius="21" BorderThickness="1">
-            <Grid>
-                <Border x:Name="SettingsNavigationLens" Margin="1" CornerRadius="20" BorderThickness="1"
-                        IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
-                <ScrollViewer x:Name="SettingsCategoriesScroll" Padding="8"
+                CornerRadius="0" BorderThickness="0,0,0,1">
+            <Grid ColumnSpacing="4">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <ScrollViewer x:Name="SettingsCategoriesScroll" Padding="1,0,1,3"
                           HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto"
                           VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
-                <StackPanel x:Name="PaneTabsPanel" Orientation="Horizontal" Spacing="4">
+                <StackPanel x:Name="PaneTabsPanel" Orientation="Horizontal" Spacing="2" HorizontalAlignment="Center">
                     <Button Tag="General" Click="OnPaneTabClick" Content="General" />
                     <Button Tag="Appearance" Click="OnPaneTabClick" Content="Appearance" />
                     <Button Tag="Tabs" Click="OnPaneTabClick" Content="Tabs" />
@@ -57,16 +56,22 @@
                     <Button Tag="About" Click="OnPaneTabClick" Content="About" />
                 </StackPanel>
                 </ScrollViewer>
+                <Button x:Name="SettingsFindButton" Grid.Column="1" Width="29" Height="29" MinWidth="0" MinHeight="0"
+                        Padding="0" Margin="0,0,0,3" Background="Transparent" BorderThickness="0"
+                        VerticalAlignment="Center" Click="OnSettingsFindClick"
+                        AutomationProperties.Name="Find settings" ToolTipService.ToolTip="Find settings (Ctrl+F)">
+                    <FontIcon Glyph="&#xE721;" FontSize="14" />
+                </Button>
             </Grid>
         </Border>
 
-        <ScrollViewer x:Name="SettingsContentScroll" Grid.Row="3" Grid.ColumnSpan="2" Margin="16,8,16,12"
+        <ScrollViewer x:Name="SettingsContentScroll" Grid.Row="3" Grid.ColumnSpan="2" Margin="16,6,16,12"
                       HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto"
                       VerticalScrollMode="Enabled" VerticalScrollBarVisibility="Auto"
                       SizeChanged="OnSettingsContentSizeChanged">
-            <Border x:Name="SettingsPaneSurface" Padding="18,14,18,22"
-                    HorizontalAlignment="Left" VerticalAlignment="Top">
-                <StackPanel x:Name="PaneContentHost" Spacing="9" MaxWidth="672" HorizontalAlignment="Left" />
+            <Border x:Name="SettingsPaneSurface" Padding="10,14,10,20"
+                    HorizontalAlignment="Center" VerticalAlignment="Top">
+                <StackPanel x:Name="PaneContentHost" Spacing="7" MaxWidth="680" HorizontalAlignment="Center" />
             </Border>
         </ScrollViewer>
         <Border x:Name="SettingsSpotlightSurface" Grid.RowSpan="4" Grid.ColumnSpan="2" Opacity="0" IsHitTestVisible="False" />

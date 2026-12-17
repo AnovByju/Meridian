@@ -203,7 +203,7 @@ public sealed partial class SettingsWindow
     {
         var text = $"{pane} — Meridian Settings";
         Title = text;
-        if (_settingsCaptionTitle is { } caption) caption.Text = text;
+        if (_settingsCaptionTitle is { } caption) caption.Text = pane;
     }
 
     private void PaintSettingsCaption()

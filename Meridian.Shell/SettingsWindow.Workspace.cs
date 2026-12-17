@@ -11,13 +11,11 @@ namespace Meridian.Shell;
 public sealed partial class SettingsWindow
 {
     private StackPanel? _settingsSectionRows;
-    private readonly List<Border> _settingsDetailCards = new();
     private TextBlock? _settingsPaneLead;
 
     private void AddSettingsPaneHeading(string title)
     {
-        _settingsDetailCards.Clear();
-        var heading = new TextBlock { Text = title, FontSize = 28, FontWeight = FontWeights.SemiBold,
+        var heading = new TextBlock { Text = title, FontSize = 1, Visibility = Visibility.Collapsed, FontWeight = FontWeights.SemiBold,
             TextWrapping = TextWrapping.Wrap, IsHitTestVisible = false };
         AutomationProperties.SetHeadingLevel(heading, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2);
         PaneContentHost.Children.Add(heading);
@@ -34,7 +32,7 @@ public sealed partial class SettingsWindow
             "Advanced" => "Find developer tools, reset preferences, and open local browser storage.",
             _ => "Version, browser engine, and open-source credits."
         };
-        _settingsPaneLead = new TextBlock { Text = description, FontSize = 13, TextWrapping = TextWrapping.Wrap,
+        _settingsPaneLead = new TextBlock { Text = description, FontSize = 12, TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 0, 0, 8) };
         PaneContentHost.Children.Add(_settingsPaneLead);
         ApplySettingsDetailMaterials();
@@ -48,8 +46,7 @@ public sealed partial class SettingsWindow
         PaneContentHost.Children.Add(heading);
         _settingsSectionRows = new StackPanel { Spacing = 7 };
         var card = new Border { Child = _settingsSectionRows, CornerRadius = new CornerRadius(14),
-            Padding = new Thickness(13, 10, 13, 10), BorderThickness = new Thickness(1) };
-        _settingsDetailCards.Add(card);
+            Padding = new Thickness(0, 3, 0, 8), BorderThickness = new Thickness(0) };
         PaneContentHost.Children.Add(card);
         ApplySettingsDetailMaterials();
     }
@@ -82,17 +79,8 @@ public sealed partial class SettingsWindow
     {
         var dark = SettingsRoot.ActualTheme == ElementTheme.Dark;
         var hc = _settingsAccessibility.HighContrast;
-        var field = hc ? _settingsUi.GetColorValue(UIColorType.Background)
-            : dark ? Color.FromArgb(255, 41, 43, 48) : Color.FromArgb(255, 253, 253, 254);
-        var rim = hc ? _settingsUi.GetColorValue(UIColorType.Foreground)
-            : dark ? Color.FromArgb(255, 60, 64, 73) : Color.FromArgb(255, 220, 224, 231);
         var ink = hc ? _settingsUi.GetColorValue(UIColorType.Foreground)
             : dark ? Color.FromArgb(255, 184, 191, 206) : Color.FromArgb(255, 74, 84, 103);
-        foreach (var card in _settingsDetailCards)
-        {
-            card.Background = new SolidColorBrush(field);
-            card.BorderBrush = new SolidColorBrush(rim);
-        }
         if (_settingsPaneLead is { } lead) lead.Foreground = new SolidColorBrush(ink);
     }
 }
