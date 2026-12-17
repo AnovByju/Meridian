@@ -110,6 +110,7 @@ public sealed partial class MainWindow
             if (!_compactSearchLists.TryGetValue(rows, out _))
             {
                 _compactSearchLists.Add(rows, new object());
+                rows.SelectionChanged += (_, _) => SizeVisibleSearchRows(rows);
                 rows.ContainerContentChanging += (_, args) =>
                 {
                     if (!args.InRecycleQueue && args.ItemContainer is ListViewItem item &&
@@ -127,7 +128,8 @@ public sealed partial class MainWindow
     {
         double scale = 1;
         try { scale = Math.Max(1, new UISettings().TextScaleFactor); } catch { }
-        var height = Math.Ceiling((suggestion.SectionHeading is null ? 28 : 48) * scale);
+        var height = Math.Ceiling((suggestion.SectionHeading is null ? 28 : 49) * scale);
+        ApplySearchRowContent(row, scale);
         if (row.Height == height && row.MinHeight == 0 && row.MaxHeight == height) return;
         row.MinHeight = 0;
         row.MaxHeight = height;

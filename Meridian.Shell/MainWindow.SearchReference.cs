@@ -22,11 +22,11 @@ public sealed partial class MainWindow
         byte Alpha(int value) => (byte)Math.Clamp(value + (strength - 50) / 2, 118, 205);
         LinearGradientBrush material = new() { StartPoint = new Point(0, 0), EndPoint = new Point(1, .48) };
         material.GradientStops.Add(new GradientStop { Offset = 0, Color = dark
-            ? Color.FromArgb(Alpha(155), 31, 44, 67) : Color.FromArgb(Alpha(193), 249, 252, 255) });
+            ? Color.FromArgb(Alpha(151), 51, 63, 83) : Color.FromArgb(Alpha(193), 249, 252, 255) });
         material.GradientStops.Add(new GradientStop { Offset = .47, Color = dark
-            ? Color.FromArgb(Alpha(139), 13, 31, 63) : Color.FromArgb(Alpha(181), 241, 247, 254) });
+            ? Color.FromArgb(Alpha(135), 19, 42, 76) : Color.FromArgb(Alpha(181), 241, 247, 254) });
         material.GradientStops.Add(new GradientStop { Offset = 1, Color = dark
-            ? Color.FromArgb(Alpha(172), 6, 20, 46) : Color.FromArgb(Alpha(200), 228, 240, 252) });
+            ? Color.FromArgb(Alpha(162), 8, 26, 54) : Color.FromArgb(Alpha(200), 228, 240, 252) });
         return material;
     }
 

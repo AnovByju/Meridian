@@ -1327,6 +1327,9 @@ internal static class SelfTestRunner
             using (var suggestionsJson = new MemoryStream(Encoding.UTF8.GetBytes("""["ca",["calicut","Calicut","javascript:bad",12,"calendar"]]""")))
                 Record("SearchDropdownParsesGoogleFixture",
                     AddressSuggestionProvider.ParseGoogleResponse(suggestionsJson, "ca").SequenceEqual(["calicut", "calendar"]));
+            var rowPaint = await window.VerifySearchRowPaintAsync();
+            Record("SearchDropdownLabelsAndIconsVisibleInDark", rowPaint.Dark, rowPaint.Detail);
+            Record("SearchDropdownLabelsAndIconsVisibleInLight", rowPaint.Light, rowPaint.Detail);
             Record("SearchDropdownDoesNotSendUrlsEmailsOrCustomSearch",
                 !AddressSuggestionProvider.AllowsWebQuery("https://example.com", "google") &&
                 !AddressSuggestionProvider.AllowsWebQuery("a@example.com", "google") &&
