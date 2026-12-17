@@ -25,6 +25,7 @@ public sealed partial class MainWindow
         {
             var items = await ExtensionService.ListAsync();
             ExtensionsButton.Visibility = items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            UpdateToolbarCustomizationVisibility();
         }
         catch (Exception ex)
         {

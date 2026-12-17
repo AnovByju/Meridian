@@ -368,6 +368,40 @@
                 <Border x:Name="ToolbarTabGroupGlow" CornerRadius="16" Opacity="0" IsHitTestVisible="False"
                         local:SpotlightHook.Enabled="True" />
             </Grid>
+            <Button x:Name="ExtensionsButton" Click="OnExtensionsButtonClick" Width="34" Height="34" Padding="0"
+                    Background="Transparent" BorderThickness="0" CornerRadius="17" Visibility="Collapsed"
+                    AutomationProperties.Name="Extensions" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
+                <FontIcon Glyph="&#xEA86;" FontSize="14" />
+                <Button.Flyout>
+                            <Flyout x:Name="ExtensionsFlyout" Opening="OnExtensionsFlyoutOpening">
+                                <StackPanel Width="320" Spacing="8">
+                                    <Grid>
+                                        <TextBlock Text="Extensions" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        <Button Content="Manage..." Click="OnManageExtensionsClick" HorizontalAlignment="Right" FontSize="11" Padding="8,4" />
+                                    </Grid>
+                                    <TextBlock x:Name="ExtensionsMenuEmptyText" Text="No extensions installed." Opacity="0.65" FontSize="12" Visibility="Collapsed" />
+                                    <ListView x:Name="ExtensionsMenuList" MaxHeight="200" SelectionMode="None">
+                                        <ListView.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Padding="2,4" ColumnSpacing="8">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Grid.Column="0" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                    <Button Grid.Column="1" Content="Popup" Click="OnOpenExtensionPopupClick" Tag="{Binding}" IsEnabled="{Binding HasPopup}" FontSize="11" Padding="6,2" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ListView.ItemTemplate>
+                                    </ListView>
+                                    <TextBlock x:Name="ExtensionPopupStatusText" FontSize="11" Opacity="0.75" TextWrapping="Wrap" Visibility="Collapsed" />
+                                    <Border x:Name="ExtensionPopupHost" Height="260" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" CornerRadius="4" Visibility="Collapsed">
+                                        <WebView2 x:Name="ExtensionPopupWebView" />
+                                    </Border>
+                                </StackPanel>
+                            </Flyout>
+                        </Button.Flyout>
+            </Button>
             <Button x:Name="PictureInPictureButton" Click="OnPictureInPictureClick" Width="34" Height="34" Padding="0" Background="Transparent" BorderThickness="0" CornerRadius="17" Visibility="Collapsed" AutomationProperties.Name="Picture-in-Picture" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
                 <FontIcon Glyph="&#xE8A7;" FontSize="14" />
             </Button>
@@ -984,41 +1018,6 @@
                     </StackPanel>
                 </ScrollViewer>
                 <StackPanel x:Name="SidebarFooterActions" Grid.Row="3" Spacing="3" Margin="2,8,2,0">
-                    <Button x:Name="ExtensionsButton" Click="OnExtensionsButtonClick" Height="32" Padding="8,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" CornerRadius="8" Visibility="Collapsed" AutomationProperties.Name="Extensions" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
-                        <StackPanel Orientation="Horizontal" Spacing="10">
-                            <FontIcon Glyph="&#xEA86;" FontSize="16" VerticalAlignment="Center" Foreground="{ThemeResource MeridianSidebarGlyph}" />
-                            <TextBlock Text="Extensions" FontSize="13" />
-                        </StackPanel>
-                        <Button.Flyout>
-                            <Flyout x:Name="ExtensionsFlyout" Opening="OnExtensionsFlyoutOpening">
-                                <StackPanel Width="320" Spacing="8">
-                                    <Grid>
-                                        <TextBlock Text="Extensions" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                        <Button Content="Manage..." Click="OnManageExtensionsClick" HorizontalAlignment="Right" FontSize="11" Padding="8,4" />
-                                    </Grid>
-                                    <TextBlock x:Name="ExtensionsMenuEmptyText" Text="No extensions installed." Opacity="0.65" FontSize="12" Visibility="Collapsed" />
-                                    <ListView x:Name="ExtensionsMenuList" MaxHeight="200" SelectionMode="None">
-                                        <ListView.ItemTemplate>
-                                            <DataTemplate>
-                                                <Grid Padding="2,4" ColumnSpacing="8">
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="*" />
-                                                        <ColumnDefinition Width="Auto" />
-                                                    </Grid.ColumnDefinitions>
-                                                    <TextBlock Grid.Column="0" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                                    <Button Grid.Column="1" Content="Popup" Click="OnOpenExtensionPopupClick" Tag="{Binding}" IsEnabled="{Binding HasPopup}" FontSize="11" Padding="6,2" />
-                                                </Grid>
-                                            </DataTemplate>
-                                        </ListView.ItemTemplate>
-                                    </ListView>
-                                    <TextBlock x:Name="ExtensionPopupStatusText" FontSize="11" Opacity="0.75" TextWrapping="Wrap" Visibility="Collapsed" />
-                                    <Border x:Name="ExtensionPopupHost" Height="260" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" CornerRadius="4" Visibility="Collapsed">
-                                        <WebView2 x:Name="ExtensionPopupWebView" />
-                                    </Border>
-                                </StackPanel>
-                            </Flyout>
-                        </Button.Flyout>
-                    </Button>
                     <Button x:Name="SettingsButton" Click="OnSettingsButtonClick" Height="32" Padding="8,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" CornerRadius="8" AutomationProperties.Name="Settings" PointerEntered="OnToolbarTipEnter" PointerExited="OnToolbarTipExit">
                         <StackPanel Orientation="Horizontal" Spacing="10">
                             <Image x:Name="TitleBarLogo" Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center"

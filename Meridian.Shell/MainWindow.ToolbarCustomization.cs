@@ -323,7 +323,7 @@ public sealed partial class MainWindow
         var rasterization = TitleBarGrid.XamlRoot?.RasterizationScale ?? 1;
         var caption = UseSafariWindowButtons ? 80
             : Math.Max(0, AppWindow.TitleBar.LeftInset + AppWindow.TitleBar.RightInset) / Math.Max(1, rasterization);
-        var fixedWidth = caption + Math.Max(86, NavPill.ActualWidth) + NewTabButton.Width + 42;
+        var fixedWidth = caption + Math.Max(86, NavPill.ActualWidth) + NewTabButton.Width + (ExtensionsButton.Visibility == Visibility.Visible ? 36 : 0) + 42;
         const double sidebarWidth = 49;
         var sidebarVisible = !_sidebarTargetOpen && _toolbarLayout.Allows("sidebar", false) && (width <= 0 || width >= fixedWidth + sidebarWidth);
         var capacity = width <= 0 ? ToolbarLayout.OptionalActions.Length

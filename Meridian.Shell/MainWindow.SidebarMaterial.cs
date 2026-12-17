@@ -64,7 +64,8 @@ public sealed partial class MainWindow
             var frost = SidebarPanel.Background is ImageBrush;
             var noBacking = RootGrid.FindName("SidebarDockBacking") is null &&
                 SidebarSurfaceRoot.FindName("SidebarOpticalHost") is null;
-            result = $"{(frost && noBacking ? "PASS" : "FAIL")}: frost={frost}; oneSurface={noBacking}";
+            var extensionsOutside = !SidebarFooterActions.Children.Contains(ExtensionsButton) && RightToolbarItems.Children.Contains(ExtensionsButton);
+            result = $"{(frost && noBacking && extensionsOutside ? "PASS" : "FAIL")}: frost={frost}; oneSurface={noBacking}; extensionsOutside={extensionsOutside}";
         }
         catch (Exception ex) { result = $"FAIL: {ex.GetType().Name}"; }
         finally { File.WriteAllText(Path.Combine(RequestedDataRoot ?? Store.RootDir, "sidebar-preview.txt"), result); }
