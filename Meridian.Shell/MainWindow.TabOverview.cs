@@ -929,6 +929,13 @@ public sealed partial class MainWindow
             if (Tabs.Count == 1) await OpenProfileNewTabAsync();
             var reference = await VerifyOverviewReferenceForTestAsync();
             await Task.Delay(OverviewCloseDuration + TimeSpan.FromMilliseconds(50));
+            var pinchAttached = PrecisionTouchpadOverviewAttachedForTest;
+            QueueTouchpadOverview(TouchpadOverviewMode.Open);
+            await Task.Delay(OverviewPinchFadeDuration + TimeSpan.FromMilliseconds(100));
+            var pinchIn = IsTabOverviewOpen;
+            QueueTouchpadOverview(TouchpadOverviewMode.Close);
+            await Task.Delay(OverviewPinchFadeDuration + TimeSpan.FromMilliseconds(100));
+            var pinchOut = !IsTabOverviewOpen && TabOverviewOverlay.Visibility == Visibility.Collapsed;
             SetTabOverviewOpen(true, select: null, surfaceMotion: true);
             await Task.Delay(OverviewPinchFadeDuration + TimeSpan.FromMilliseconds(100));
             RootGrid.UpdateLayout();
@@ -937,8 +944,8 @@ public sealed partial class MainWindow
             var plus = ReferenceEquals(TabOverviewGrid.Items.LastOrDefault(), OverviewTileTemplateSelector.NewTabMarker);
             var columns = TabOverviewGrid.ItemsPanelRoot is ItemsWrapGrid panel && panel.ItemWidth > 0
                 ? (int)Math.Floor(TabOverviewGrid.ActualWidth / panel.ItemWidth) : 0;
-            result = $"{(reference && plus && tiles >= 2 && columns >= 2 ? "PASS" : "FAIL")}: " +
-                $"search={reference}; cards={tiles}; plus={plus}; columns={columns}";
+            result = $"{(reference && plus && tiles >= 2 && columns >= 2 && pinchAttached && pinchIn && pinchOut ? "PASS" : "FAIL")}: " +
+                $"search={reference}; cards={tiles}; plus={plus}; columns={columns}; pinchAttached={pinchAttached}; pinchIn={pinchIn}; pinchOut={pinchOut}";
         }
         catch (Exception ex) { result = $"FAIL: {ex.GetType().Name}: {ex.Message}"; }
         finally { File.WriteAllText(Path.Combine(RequestedDataRoot ?? Store.RootDir, "overview-preview.txt"), result); }

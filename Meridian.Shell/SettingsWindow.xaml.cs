@@ -242,7 +242,7 @@ public sealed partial class SettingsWindow : Window
         AddSettingsSection("Trackpad gestures");
         AddCheckRow("Use two-finger swipes for page history", "precision_touchpad_history_swipe", true,
             _ => _main.RefreshPrecisionTouchpadOverview());
-        AddCheckRow("Use touchpad pinch for Tab Overview", "precision_touchpad_overview", false,
+        AddCheckRow("Use touchpad pinch for Tab Overview", "precision_touchpad_overview", true,
             _ => _main.RefreshPrecisionTouchpadOverview());
         AddSettingsControl(new TextBlock
         {

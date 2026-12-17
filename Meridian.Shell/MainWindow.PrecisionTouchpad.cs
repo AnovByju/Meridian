@@ -17,11 +17,8 @@ public sealed partial class MainWindow
 
     internal void RefreshPrecisionTouchpadOverview()
     {
-        // Preview opt-in until the native path has been exercised on real hardware.
-        const string setting = "precision_touchpad_overview";
-        _precisionPinchEnabled = string.IsNullOrEmpty(Store.GetSetting(setting))
-            ? Environment.GetCommandLineArgs().Contains("--precision-touchpad-overview", StringComparer.OrdinalIgnoreCase)
-            : Store.GetBoolSetting(setting, false);
+        // New profiles use browser pinch gestures; an explicit Settings choice still wins.
+        _precisionPinchEnabled = Store.GetBoolSetting("precision_touchpad_overview", true);
         _precisionHistorySwipeEnabled = Store.GetBoolSetting("precision_touchpad_history_swipe", true);
         if (!_precisionPinchEnabled && !_precisionHistorySwipeEnabled)
         {
