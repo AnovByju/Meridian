@@ -11,6 +11,8 @@ public sealed partial class MainWindow
     private ToolbarLayout _toolbarLayout = ToolbarLayout.Default;
     private bool _toolbarEditorOpen;
     private bool _toolbarEditorQueued;
+    private MenuFlyout? _toolbarCaptionMenu;
+    private ContentDialog? _toolbarDialog;
 
     private void InitializeToolbarCustomization()
     {
@@ -21,7 +23,7 @@ public sealed partial class MainWindow
 
         // The address editor keeps its own editing menu. Both button groups
         // and the native drag areas provide the toolbar customization entry.
-        foreach (var target in new FrameworkElement[] { LeftToolbarItems, RightActionsPill })
+        foreach (var target in new FrameworkElement[] { LeftToolbarItems, RightActionsPill, DragRegionLeft, DragRegionRight })
             target.ContextFlyout = CreateToolbarContextMenu();
 
         RegisterToolbarCaptionMenu();
@@ -86,7 +88,7 @@ public sealed partial class MainWindow
                     if ((Contains(DragRegionLeft) || Contains(DragRegionRight)) && !Contains(AddressFieldBorder) &&
                         RootGrid.DispatcherQueue.TryEnqueue(() =>
                         {
-                            try { CreateToolbarContextMenu().ShowAt(RootGrid, new FlyoutShowOptions { Position = point }); }
+                            try { (_toolbarCaptionMenu ??= CreateToolbarContextMenu()).ShowAt(RootGrid, new FlyoutShowOptions { Position = point }); }
                             catch (Exception ex) { Diagnostics.Log("INFO", $"Toolbar menu unavailable: {ex.GetType().Name}"); }
                         }))
                         return 0;
@@ -120,45 +122,63 @@ public sealed partial class MainWindow
         leading.Items[0] is MenuFlyoutItem { Text: "Customize Toolbar…" } &&
         trailing.Items[0] is MenuFlyoutItem { Text: "Customize Toolbar…" };
 
-    private void OpenToolbarEditorAfterMenuCloses(MenuFlyout menu)
+    private async void OpenToolbarEditorAfterMenuCloses(MenuFlyout menu)
     {
         if (_toolbarEditorOpen || _toolbarEditorQueued) return;
         _toolbarEditorQueued = true;
-        bool scheduled = false;
-        bool subscribed = false;
-        void OnClosed(object? sender, object args) => QueueEditor();
-        void QueueEditor()
-        {
-            if (scheduled) return;
-            scheduled = true;
-            if (subscribed)
-            {
-                subscribed = false;
-                try { menu.Closed -= OnClosed; }
-                catch (ObjectDisposedException) { /* The native popup has already finished closing. */ }
-            }
-            if (!DispatcherQueue.TryEnqueue(() =>
-            {
-                _toolbarEditorQueued = false;
-                ShowToolbarCustomization();
-            })) _toolbarEditorQueued = false;
-        }
-
-        // The acrylic menu is a nonactivating native window. Let WinUI finish
-        // its input dismissal before opening a modal dialog on the owner root.
         try
         {
-            if (!menu.IsOpen)
-            {
-                QueueEditor();
-                return;
-            }
-
-            menu.Closed += OnClosed;
-            subscribed = true;
-            menu.Hide();
+            // An invoked menu item already dismisses its native presenter.
+            // Do not hide it inside Click or the native transition can swallow
+            // the dialog's focus and leave the customization command inert.
+            for (var frame = 0; frame < 24 && menu.IsOpen; frame++)
+                await Task.Delay(25);
+            if (menu.IsOpen) menu.Hide();
+            await Task.Delay(65);
         }
-        catch (ObjectDisposedException) { QueueEditor(); }
+        catch (ObjectDisposedException) { /* A closed popup no longer owns input. */ }
+        catch (COMException) { /* Windows can release the native popup first. */ }
+        finally { _toolbarEditorQueued = false; }
+        if (RootGrid.XamlRoot is not null) ShowToolbarCustomization();
+    }
+
+    internal async Task CheckToolbarAndStartPagePreviewAsync()
+    {
+        var result = "FAIL: Start Page was not ready.";
+        try
+        {
+            BrowserTab? page = null;
+            for (var step = 0; step < 75; step++)
+            {
+                if (ActiveTab is { } active && IsOwnStartPageDocument(active.Engine.State.Uri) && !active.Engine.State.IsLoading)
+                {
+                    page = active;
+                    break;
+                }
+                await Task.Delay(65);
+            }
+            if (page is null) return;
+            var glass = await page.Engine.ExecuteScriptAsync("""
+                (() => !document.body.classList.contains('has-wallpaper') &&
+                    getComputedStyle(document.getElementById('bgLayer')).backgroundImage.includes('radial-gradient') &&
+                    /blur/.test(getComputedStyle(document.querySelector('.privacy')).backdropFilter))()
+                """) == "true";
+            if (RightActionsPill.ContextFlyout is not MenuFlyout menu ||
+                menu.Items.FirstOrDefault() is not MenuFlyoutItem item) return;
+            menu.ShowAt(RightActionsPill);
+            await Task.Delay(180);
+            var nativeMenu = menu.IsOpen;
+            var peer = new Microsoft.UI.Xaml.Automation.Peers.MenuFlyoutItemAutomationPeer(item);
+            if (peer.GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Invoke)
+                is Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider invoke)
+                invoke.Invoke();
+            for (var step = 0; step < 48 && _toolbarDialog is null; step++) await Task.Delay(25);
+            var opened = _toolbarDialog is not null && _toolbarEditorOpen && !menu.IsOpen;
+            _toolbarDialog?.Hide(); // no toolbar preferences change in the preview
+            result = $"{(glass && nativeMenu && opened ? "PASS" : "FAIL")}: startGlass={glass}; menu={nativeMenu}; editor={opened}";
+        }
+        catch (Exception ex) { result = $"FAIL: {ex.GetType().Name}: {ex.Message}"; }
+        finally { File.WriteAllText(Path.Combine(RequestedDataRoot ?? Store.RootDir, "toolbar-start-preview.txt"), result); }
     }
 
     internal async void ShowToolbarCustomization()
@@ -243,13 +263,14 @@ public sealed partial class MainWindow
                     HorizontalScrollMode = ScrollMode.Disabled
                 }
             };
+            dialog.Opened += (_, _) => _toolbarDialog = dialog;
             if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
             var hidden = toggles.Where(pair => pair.Value.IsChecked != true).Select(pair => pair.Key).ToArray();
             var downloadsMode = (download.SelectedItem as ComboBoxItem)?.Tag as string ?? "auto";
             SaveToolbarCustomization(new ToolbarLayout(draftOrder.ToArray(), hidden, downloadsMode));
         }
         catch (Exception ex) { Diagnostics.Log("WARN", $"Toolbar customization unavailable: {ex.GetType().Name}"); }
-        finally { _toolbarEditorOpen = false; }
+        finally { _toolbarDialog = null; _toolbarEditorOpen = false; }
     }
 
     private static string ToolbarActionName(string id) => id switch

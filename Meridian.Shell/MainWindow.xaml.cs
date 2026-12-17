@@ -339,6 +339,37 @@ public sealed partial class MainWindow : Window
         sb.Append("button,input,select,textarea{font-family:inherit;}");
         sb.Append($"#bgLayer{{position:fixed;inset:0;background:{bgCss};background-position:center;z-index:0;transition:opacity 0.4s ease;}}");
         sb.Append($"#scrim{{position:fixed;inset:0;background:{scrim};opacity:{(bgEnabled ? 1 : 0)};z-index:1;pointer-events:none;transition:opacity 0.3s ease;}}");
+        sb.Append("""
+            .start-dark:not(.has-wallpaper) #bgLayer{
+                background:radial-gradient(ellipse at 12% 0%,#3b5367 0%,transparent 53%),
+                    radial-gradient(ellipse at 85% 100%,#283e48 0%,transparent 58%),
+                    linear-gradient(150deg,#272e39,#1e222c 68%,#242c35);
+                --start-glass-fill:rgba(44,51,63,.58);--start-glass-edge:rgba(225,239,255,.20);
+            }
+            .start-light:not(.has-wallpaper) #bgLayer{
+                background:radial-gradient(ellipse at 14% 0%,#e0edf7 0%,transparent 53%),
+                    radial-gradient(ellipse at 88% 100%,#dcebe9 0%,transparent 58%),
+                    linear-gradient(150deg,#f8f9fc,#eef0f5 68%,#e8edf6);
+            }
+            @supports (backdrop-filter:blur(18px)){
+                body.start-dark:not(.has-wallpaper) .content{--start-glass-fill:rgba(44,51,63,.64);--start-glass-edge:rgba(225,239,255,.20);}
+                body.start-light:not(.has-wallpaper) .content{--start-glass-fill:rgba(255,255,255,.60);--start-glass-edge:rgba(255,255,255,.88);}
+                body:not(.has-wallpaper) .content :is(.privacy,.suggestion-card,.recently-closed-pill){
+                    backdrop-filter:blur(18px) saturate(115%);
+                    background:var(--start-glass-fill);
+                    border:1px solid var(--start-glass-edge);
+                }
+                body:not(.has-wallpaper) .content :is(.suggestion-card,.recently-closed-pill):is(:hover,:focus-visible){
+                    box-shadow:0 0 0 1px var(--start-glass-edge),0 6px 16px rgba(0,0,0,.12);
+                }
+            }
+            @media(prefers-reduced-transparency:reduce),(forced-colors:active){
+                body:not(.has-wallpaper) #bgLayer{background:none;}
+                body:not(.has-wallpaper) .content :is(.privacy,.suggestion-card,.recently-closed-pill){
+                    backdrop-filter:none;background:Canvas;border-color:CanvasText;
+                }
+            }
+            """);
         AppendStartPageWallpaperContrastCss(sb, isDark);
         sb.Append(".content{position:relative;z-index:2;margin-left:12%;max-width:1000px;padding:132px 48px 96px 0;box-sizing:border-box;}");
         sb.Append(".meridian-mark{width:28px;height:28px;margin:0 0 18px 0;border-radius:50%;overflow:hidden;opacity:.88;box-shadow:0 3px 12px rgba(0,0,0,.16);}");
@@ -1134,8 +1165,7 @@ public sealed partial class MainWindow : Window
             );
             if (!state.backgroundEnabled) {
               applyWallpaperContrast(null, null);
-              bgLayer.style.background = getComputedStyle(document.body).backgroundColor;
-              bgLayer.style.backgroundImage = "";
+              bgLayer.style.removeProperty("background");
               return;
             }
             if (state.backgroundId === "custom" && state.customBackground) {
