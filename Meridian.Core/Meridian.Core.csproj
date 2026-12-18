@@ -7,7 +7,9 @@
     <RootNamespace>Meridian.Core</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.23" />
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="8.0.23" />
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
+    <PackageReference Include="SQLite" Version="3.53.4" />
     <EmbeddedResource Include="Data\Migrations\*.sql" LogicalName="Meridian.Migrations.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Scripts\reader-extract.js" LogicalName="Meridian.Scripts.reader-extract.js" />
   </ItemGroup>

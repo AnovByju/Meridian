@@ -67,5 +67,29 @@ Check(AddressBarParser.TryCalculate("3.75 % 2", out result) && result == 1.75m, 
 foreach (var invalid in new[] { "1.2", "1/0", "2^13", "2^(1/2)", "alert(1)", "(2+2", "1..2+1", new string('1', 129), new string('(', 18) + "2+2" + new string(')', 18) })
     Check(!AddressBarParser.TryCalculate(invalid, out _), "Calculator rejects unsafe, non-expression or out-of-range input");
 
+// Verify the runtime native library, not just the resolved NuGet metadata.
+var vaultFixture = Directory.CreateTempSubdirectory("Meridian-Vault-Selftest-");
+try
+{
+    var dbPath = Path.Combine(vaultFixture.FullName, "vault.sqlite3");
+    var filePath = Path.Combine(vaultFixture.FullName, "sample.txt");
+    File.WriteAllText(filePath, "synthetic download");
+    var catalog = new VaultDownloadCatalog(dbPath);
+    var entry = catalog.Record(filePath, new Uri("https://example.test/"), DateTimeOffset.UtcNow);
+    Check(new VaultDownloadCatalog(dbPath).ReadRecent().SequenceEqual(new[] { entry }), "Vault migrations and data round-trip with bundled SQLite");
+    using var connection = new Microsoft.Data.Sqlite.SqliteConnection(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
+    {
+        DataSource = dbPath, Mode = Microsoft.Data.Sqlite.SqliteOpenMode.ReadOnly, Pooling = false
+    }.ToString());
+    connection.Open();
+    using var query = connection.CreateCommand();
+    query.CommandText = "SELECT sqlite_version()";
+    var runtimeVersion = query.ExecuteScalar()?.ToString();
+    Check(Version.TryParse(runtimeVersion, out var version) && version >= new Version(3, 53, 4),
+        $"Native SQLite is at least 3.53.4 (actual: {runtimeVersion})");
+}
+catch (Exception ex) { Check(false, $"Vault native dependency check failed: {ex.GetType().Name}: {ex.Message}"); }
+finally { vaultFixture.Delete(recursive: true); }
+
 Console.WriteLine(fails == 0 ? "ALL OK" : $"{fails} FAILED");
 return fails;
