@@ -1,6 +1,5 @@
 
 using Meridian.Shell.Engine;
-using Microsoft.Web.WebView2.Core;
 
 namespace Meridian.Shell;
 
@@ -12,16 +11,16 @@ public sealed partial class MainWindow
         WorkspaceWindows.TryGetValue(_profileId, out var open)
             ? open.Append(this).Distinct().ToArray() : [this];
 
-    private IEnumerable<CoreWebView2Profile> LiveWebProfiles() =>
+    private IEnumerable<WebView2TabEngine> LiveWebProfiles() =>
         WindowsSharingPrivacyProfile().SelectMany(w => w.Tabs)
-            .Select(t => (t.Engine as WebView2TabEngine)?.Profile)
-            .OfType<CoreWebView2Profile>()
-            .GroupBy(p => p.ProfilePath, StringComparer.OrdinalIgnoreCase).Select(p => p.First());
+            .Select(t => t.Engine).OfType<WebView2TabEngine>()
+            .Where(engine => engine.PrivacyProfilePath is not null)
+            .GroupBy(engine => engine.PrivacyProfilePath, StringComparer.OrdinalIgnoreCase).Select(group => group.First());
 
     internal void ApplyTrackingPreference(string value)
     {
         foreach (var profile in LiveWebProfiles())
-            profile.PreferredTrackingPreventionLevel = WebView2TabEngine.ResolveTrackingPreference(value);
+            profile.ApplyProfileTrackingPreference(value);
     }
 
     private bool OnlyBlankTabsRemain() => WindowsSharingPrivacyProfile().All(window =>
@@ -62,20 +61,8 @@ public sealed partial class MainWindow
             var profiles = LiveWebProfiles().ToArray();
             if (profiles.Length == 0)
                 throw new InvalidOperationException("No active browser profile is available.");
-            var kinds = CoreWebView2BrowsingDataKinds.BrowsingHistory;
-            if (clearSiteData)
-                kinds |= CoreWebView2BrowsingDataKinds.AllSite |
-                         CoreWebView2BrowsingDataKinds.DiskCache |
-                         CoreWebView2BrowsingDataKinds.ServiceWorkers;
             foreach (var profile in profiles)
-            {
-                if (!clearSiteData && historyAge is { } age)
-                {
-                    var now = DateTime.UtcNow;
-                    await profile.ClearBrowsingDataAsync(kinds, now - age, now);
-                }
-                else await profile.ClearBrowsingDataAsync(kinds);
-            }
+                await profile.ClearProfileBrowsingDataAsync(historyAge, clearSiteData);
             if (clearSiteData && !OnlyBlankTabsRemain())
                 throw new InvalidOperationException("A tab or window opened during the clear. Some data may have been recreated.");
             foreach (var store in windows.Select(w => w.Store).Distinct())
