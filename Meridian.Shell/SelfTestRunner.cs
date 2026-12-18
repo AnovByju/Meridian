@@ -934,15 +934,21 @@ internal static class SelfTestRunner
             tempStore.ClearHistory();
             Record("History", histFound && !tempStore.SearchHistory("Test").Any());
 
+            var bookmarkBaseline = tempStore.Bookmarks.Count;
             var bm = tempStore.AddBookmark("Example", "https://example.com");
             tempStore.RenameBookmark(bm, "Example 2");
             var bmRenamed = tempStore.Bookmarks.Any(b => b.Title == "Example 2");
             tempStore.RemoveBookmark(bm);
-            Record("Bookmarks", bmRenamed && tempStore.Bookmarks.Count == 0);
+            Record("Bookmarks", bmRenamed && tempStore.Bookmarks.Count == bookmarkBaseline && !tempStore.Bookmarks.Contains(bm));
 
             tempStore.SaveSession(["https://example.com/1", "https://example.com/2"], 1);
             var loadedSession = tempStore.LoadSession();
             Record("SessionRestore", loadedSession is { TabUrls.Count: 2, ActiveIndex: 1 });
+            Record("SessionRestoreStripsSignInParameters",
+                WorkspaceSessions.NormalizeUrl("https://fixture.invalid/callback?code=synthetic#access_token=synthetic") ==
+                    "https://fixture.invalid/callback" &&
+                WorkspaceSessions.NormalizeUrl("https://fixture.invalid/search?q=synthetic#results") ==
+                    "https://fixture.invalid/search?q=synthetic#results");
 
             await window.ActiveTab!.Engine.ExecuteScriptAsync(
                 "window.__gpuInfo=null; navigator.mediaCapabilities.decodingInfo({type:'file',video:{contentType:'video/mp4; codecs=\"avc1.42E01E\"',width:1920,height:1080,bitrate:5000000,framerate:30}}).then(r=>window.__gpuInfo=JSON.stringify({supported:r.supported,smooth:r.smooth,powerEfficient:r.powerEfficient}))");
