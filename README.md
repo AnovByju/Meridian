@@ -16,6 +16,19 @@ Meridian is an independent Windows browser with a compact toolbar, frosted menus
 - **Frosted glass:** Adjust the UI tint in **Settings → Appearance**. Downloads and other menus float above the current page.
 - **Downloads at hand:** See file types and sizes, reveal files in Explorer, or drag completed downloads into compatible apps without moving the originals.
 
+## Touchpad gestures
+
+On a supported Windows Precision Touchpad:
+
+| Gesture | Action |
+| --- | --- |
+| Pinch in | Open Tab Overview (All Tabs) |
+| Pinch out in Tab Overview | Return to the active tab |
+| Swipe right with two fingers on a page | Go back |
+| Swipe left with two fingers on a page | Go forward |
+
+Turn these gestures on or off in **Settings → Tabs → Trackpad gestures**. Use **Ctrl + scroll** to zoom the page.
+
 ## Screenshots
 
 | Address suggestions | Tab Overview |
