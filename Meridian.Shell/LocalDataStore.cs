@@ -147,19 +147,58 @@ internal sealed class LocalDataStore
         catch (System.Xml.XmlException) { return null; }
     }
 
+    private static readonly HttpClient FaviconClient = new(new HttpClientHandler
+    {
+        AllowAutoRedirect = false,
+        UseCookies = false,
+        UseDefaultCredentials = false,
+        AutomaticDecompression = System.Net.DecompressionMethods.None
+    }) { Timeout = Timeout.InfiniteTimeSpan };
+
     public async Task CacheFaviconAsync(string pageUrl, Uri faviconUri)
     {
-        if (HasYouTubeStartPageIcon(pageUrl)) return;
+        if (SafeMode || HasYouTubeStartPageIcon(pageUrl) ||
+            !Uri.TryCreate(pageUrl, UriKind.Absolute, out var page) ||
+            !faviconUri.IsAbsoluteUri || faviconUri.Scheme is not ("https" or "http") ||
+            !string.IsNullOrEmpty(faviconUri.UserInfo) ||
+            !page.Scheme.Equals(faviconUri.Scheme, StringComparison.OrdinalIgnoreCase) ||
+            !page.IdnHost.Equals(faviconUri.IdnHost, StringComparison.OrdinalIgnoreCase) ||
+            page.Port != faviconUri.Port)
+            return;
+
+        string? temp = null;
         try
         {
             var path = GetFaviconCachePath(pageUrl);
             if (File.Exists(path) && GetCachedFaviconDataUri(pageUrl) is not null) return;
-            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
-            var bytes = await http.GetByteArrayAsync(faviconUri);
-            if (FaviconMimeType(bytes) is not null)
-                await File.WriteAllBytesAsync(path, bytes);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            using var response = await FaviconClient.GetAsync(faviconUri, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+            if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength is >= FaviconByteLimit)
+                return;
+            await using var input = await response.Content.ReadAsStreamAsync(timeout.Token);
+            using var output = new MemoryStream();
+            var buffer = new byte[8192];
+            for (int read; (read = await input.ReadAsync(buffer, timeout.Token)) != 0;)
+            {
+                if (output.Length + read >= FaviconByteLimit) return;
+                output.Write(buffer, 0, read);
+            }
+            var bytes = output.ToArray();
+            if (FaviconMimeType(bytes) is null) return;
+            temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            await File.WriteAllBytesAsync(temp, bytes, timeout.Token);
+            File.Move(temp, path, overwrite: true);
         }
-        catch { }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException or UnauthorizedAccessException)
+        { /* An icon is optional; browsing and bookmarks still work. */ }
+        finally
+        {
+            if (temp is not null)
+            {
+                try { File.Delete(temp); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+        }
     }
 
     public LocalDataStore(string? rootDir = null, bool safeMode = false)

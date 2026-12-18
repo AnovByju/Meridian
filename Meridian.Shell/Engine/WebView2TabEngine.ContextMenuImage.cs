@@ -216,7 +216,7 @@ public sealed partial class WebView2TabEngine
             await using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None,
                 bufferSize: 4096, useAsync: true))
                 await file.WriteAsync(png);
-            try { await File.WriteAllTextAsync(path + ":Zone.Identifier", "[ZoneTransfer]\\r\\nZoneId=3\\r\\n"); }
+            try { await File.WriteAllTextAsync(path + ":Zone.Identifier", "[ZoneTransfer]\r\nZoneId=3\r\n"); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
             { /* Filesystems without stream support keep the PNG as a regular file. */ }
             request.OnProgress?.Invoke(png.Length, png.Length);

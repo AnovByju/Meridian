@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Meridian.Core.Extensions;
 
 namespace Meridian.Shell;
 
@@ -11,7 +12,6 @@ internal static class OfficialAdGuardPackage
     private const string ManifestVersion = "5.6.3.12";
     private const string Digest = "51AE829F5A53C02D3EE88651D949D9005620894071390D64E2700EECA8381FA1";
     private const long ArchiveLength = 31720194;
-    private const long ExpandedLimit = 256L * 1024 * 1024;
     private static readonly Uri Archive = new($"https://github.com/AdguardTeam/AdguardBrowserExtension/releases/download/v{Version}/chrome-mv3.zip");
     private static readonly SemaphoreSlim Gate = new(1, 1);
     private static readonly HttpClient Client = new() { Timeout = Timeout.InfiniteTimeSpan };
@@ -22,44 +22,65 @@ internal static class OfficialAdGuardPackage
         try
         {
             var cache = Path.Combine(root, "OfficialExtensions", "AdGuard");
-            var release = Path.Combine(cache, Version);
-            var final = Path.Combine(release, "unpacked");
-            var verified = Path.Combine(release, "sha256");
-            if (File.Exists(verified) &&
-                string.Equals(await File.ReadAllTextAsync(verified, ct), Digest, StringComparison.Ordinal) &&
-                File.Exists(Path.Combine(final, "manifest.json")))
-            {
-                ValidateManifest(final);
-                return final;
-            }
-            if (Directory.Exists(release))
-                throw new IOException("The cached AdGuard package is incomplete. Meridian will not install it.");
             Directory.CreateDirectory(cache);
-            var pending = Path.Combine(cache, ".pending-" + Guid.NewGuid().ToString("N"));
+
+            // Do not trust the legacy unpacked cache or a saved checksum marker. Only
+            // reuse archive bytes that still match the pin, and extract for each install.
+            var cachedArchive = Path.Combine(cache, $"package-{Version}.zip");
+            var nonce = Guid.NewGuid().ToString("N");
+            var pending = Path.Combine(cache, ".pending-" + nonce);
             Directory.CreateDirectory(pending);
             try
             {
-                var zip = Path.Combine(pending, "download.zip");
-                await DownloadVerifiedAsync(zip, ct);
+                var fresh = Path.Combine(pending, "download.zip");
+                var source = File.Exists(cachedArchive) ? cachedArchive : fresh;
+                if (source == fresh) await DownloadVerifiedAsync(fresh, ct);
                 var unpacked = Path.Combine(pending, "unpacked");
-                await Task.Run(() => ExtractChecked(zip, unpacked, ct), ct);
+                try
+                {
+                    await ExtractVerifiedAsync(source, unpacked, ct);
+                }
+                catch (InvalidDataException) when (source == cachedArchive && !Directory.Exists(unpacked))
+                {
+                    await DownloadVerifiedAsync(fresh, ct);
+                    await ExtractVerifiedAsync(fresh, unpacked, ct);
+                }
                 ValidateManifest(unpacked);
-                File.Delete(zip);
-                await File.WriteAllTextAsync(Path.Combine(pending, "sha256"), Digest, ct);
-                Directory.Move(pending, release);
-                return final;
+                if (File.Exists(fresh)) File.Move(fresh, cachedArchive, overwrite: true);
+
+                // Existing extension registrations keep their original on-disk paths.
+                var install = Path.Combine(cache, $"verified-{Version}-{nonce}");
+                Directory.Move(unpacked, install);
+                return install;
             }
             finally
             {
                 if (Directory.Exists(pending))
                 {
                     try { Directory.Delete(pending, recursive: true); }
-                    catch (IOException ex) { Diagnostics.Log("WARN", $"AdGuard temporary cleanup: {ex.Message}"); }
-                    catch (UnauthorizedAccessException ex) { Diagnostics.Log("WARN", $"AdGuard temporary cleanup: {ex.Message}"); }
+                    catch (IOException ex) { Diagnostics.Log("WARN", $"AdGuard temporary cleanup: {ex.GetType().Name}"); }
+                    catch (UnauthorizedAccessException ex) { Diagnostics.Log("WARN", $"AdGuard temporary cleanup: {ex.GetType().Name}"); }
                 }
             }
         }
         finally { Gate.Release(); }
+    }
+
+    private static async Task ExtractVerifiedAsync(string path, string destination, CancellationToken ct)
+    {
+        // Authenticate and extract through the very same handle. Do not allow concurrent
+        // writers or replacement to turn this into a hash-one-file, extract-a-different-file operation.
+        await using var source = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (source.Length != ArchiveLength ||
+            !string.Equals(Convert.ToHexString(await SHA256.HashDataAsync(source, ct)), Digest, StringComparison.Ordinal))
+            throw new InvalidDataException("AdGuard archive no longer matches the official digest.");
+        source.Position = 0;
+        Directory.CreateDirectory(destination);
+        await Task.Run(() =>
+        {
+            using var archive = new ZipArchive(source, ZipArchiveMode.Read, leaveOpen: true);
+            ExtensionUnpacker.ExtractChecked(archive, destination, ct);
+        }, ct);
     }
 
     private static async Task DownloadVerifiedAsync(string path, CancellationToken ct)
@@ -82,31 +103,6 @@ internal static class OfficialAdGuardPackage
         }
         if (written != ArchiveLength || !string.Equals(Convert.ToHexString(hash.GetHashAndReset()), Digest, StringComparison.Ordinal))
             throw new InvalidDataException("AdGuard package did not match the official SHA-256 digest.");
-    }
-
-    private static void ExtractChecked(string zip, string folder, CancellationToken ct)
-    {
-        using var archive = ZipFile.OpenRead(zip);
-        if (archive.Entries.Count > 10000 || archive.Entries.Sum(entry => entry.Length) > ExpandedLimit)
-            throw new InvalidDataException("AdGuard archive exceeded extraction limits.");
-        var root = Path.GetFullPath(folder) + Path.DirectorySeparatorChar;
-        foreach (var entry in archive.Entries)
-        {
-            ct.ThrowIfCancellationRequested();
-            if (entry.FullName.Contains(':') || Path.IsPathRooted(entry.FullName) ||
-                ((entry.ExternalAttributes >> 16) & 0xF000) == 0xA000 ||
-                (entry.ExternalAttributes & (int)FileAttributes.ReparsePoint) != 0)
-                throw new InvalidDataException("Unsafe entry in the AdGuard archive.");
-            var dest = Path.GetFullPath(Path.Combine(folder, entry.FullName));
-            if (!dest.StartsWith(root, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("AdGuard archive entry escaped its extraction folder.");
-            if (string.IsNullOrEmpty(entry.Name)) Directory.CreateDirectory(dest);
-            else
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
-                entry.ExtractToFile(dest, overwrite: false);
-            }
-        }
     }
 
     private static void ValidateManifest(string folder)

@@ -45,6 +45,26 @@ var safeManifest = Meridian.Core.Extensions.ExtensionManifestParser.ParseJson(
     "{\"manifest_version\":3,\"name\":\"Safe\",\"version\":\"1.0\",\"permissions\":[\"storage\"]}");
 Check(!safeManifest.HasBroadHostAccess && safeManifest.Permissions.Count == 1, "Extension manifest parses non-broad permissions");
 
+// Ordinary extension packaging and the configured input size ceiling.
+var packageScratch = Directory.CreateTempSubdirectory("Meridian-ExtensionCheck-");
+try
+{
+    var packagePath = Path.Combine(packageScratch.FullName, "safe.zip");
+    using (var archive = System.IO.Compression.ZipFile.Open(packagePath, System.IO.Compression.ZipArchiveMode.Create))
+    using (var entry = new StreamWriter(archive.CreateEntry("manifest.json").Open()))
+        entry.Write("""{"manifest_version":3,"name":"Safe","version":"1.0"}""");
+    var installRoot = Path.Combine(packageScratch.FullName, "installed");
+    var unpacked = Meridian.Core.Extensions.ExtensionUnpacker.UnpackPackage(packagePath, installRoot);
+    Check(File.Exists(Path.Combine(unpacked, "manifest.json")), "Extension unpacker accepts ordinary ZIP");
+    using (var oversized = File.OpenWrite(Path.Combine(packageScratch.FullName, "over-cap.zip")))
+        oversized.SetLength(64L * 1024 * 1024 + 1);
+    bool capped = false;
+    try { Meridian.Core.Extensions.ExtensionUnpacker.UnpackPackage(Path.Combine(packageScratch.FullName, "over-cap.zip"), installRoot); }
+    catch (InvalidDataException e) { capped = e.Message.Contains("64 MB", StringComparison.Ordinal); }
+    Check(capped && Directory.GetDirectories(installRoot).Length == 1, "Extension unpacker enforces input size without modifying existing extensions");
+}
+finally { packageScratch.Delete(recursive: true); }
+
 // Smart address bar
 Check(AddressBarParser.Resolve("camera review").Host == "www.google.com", "Address search remains Google by default");
 Check(AddressBarParser.Resolve("camera review", "bing", null).Query == "?q=camera%20review", "Bing uses escaped typed query");
