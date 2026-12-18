@@ -2,7 +2,7 @@ param(
  [Parameter(Mandatory)][string]$AppOutput,
  [Parameter(Mandatory)][string]$Wix,
  [Parameter(Mandatory)][string]$OutputMsi,
- [string]$Version = '1.2.0'
+ [string]$Version = '1.2.1'
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
