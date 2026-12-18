@@ -2,6 +2,8 @@
 
 **The feel of Safari, built for Windows.**
 
+YES THERE ARE BUGS, tell me maybe fix it, depending on modeeeee
+
 Meridian is an independent Windows browser with a compact toolbar, frosted menus, and a visual tab overview. It keeps shortcuts, tabs, and saved pages close at hand without taking space away from the page.
 
 [**Download for Windows (x64)**](https://github.com/AnovByju/Meridian/releases/latest) · [Release notes](https://github.com/AnovByju/Meridian/releases) · [Keyboard shortcuts](docs/KEYBOARD.md)
