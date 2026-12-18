@@ -261,6 +261,16 @@ public sealed partial class MainWindow
         if (!IsTabOverviewOpen || e.OriginalSource is not DependencyObject element)
             return;
         var pointer = e.GetCurrentPoint(RootGrid);
+        if (pointer.Properties.PointerUpdateKind == Microsoft.UI.Input.PointerUpdateKind.MiddleButtonPressed)
+        {
+            var (handled, tab) = ResolveOverviewMiddleClick(element);
+            if (handled)
+            {
+                e.Handled = true;
+                _ = ExecuteOverviewPointerCommandAsync(tab);
+            }
+            return;
+        }
         if (e.Pointer.PointerDeviceType.ToString() == "Mouse" && !pointer.Properties.IsLeftButtonPressed)
             return;
 
@@ -276,6 +286,53 @@ public sealed partial class MainWindow
         DismissOverviewByPointer();
     }
 
+    private (bool Handled, BrowserTab? Tab) ResolveOverviewMiddleClick(DependencyObject source)
+    {
+        if (!IsTabOverviewOpen || _overviewBatchClosing) return (false, null);
+
+        var overCard = false;
+        for (DependencyObject? current = source; current is not null; current = VisualTreeHelper.GetParent(current))
+        {
+            if (current is FrameworkElement { Name: "OverviewPageCard" or "OverviewNewTabCard" })
+                overCard = true;
+            if (current is GridViewItem item && TabOverviewGrid.IndexFromContainer(item) >= 0)
+            {
+                // The item container includes the gap around the visible card.
+                if (!overCard) return (true, null);
+                var content = TabOverviewGrid.ItemFromContainer(item);
+                return content is BrowserTab tab
+                    ? (Tabs.Contains(tab), tab)
+                    : (ReferenceEquals(content, OverviewTileTemplateSelector.NewTabMarker), null);
+            }
+            if (current is TextBox or Microsoft.UI.Xaml.Controls.Primitives.ScrollBar or Microsoft.UI.Xaml.Controls.Primitives.Thumb ||
+                ReferenceEquals(current, OverviewBatchControls))
+                return (false, null);
+            if (ReferenceEquals(current, TabOverviewOverlay))
+                return (true, null);
+        }
+        return (false, null);
+    }
+
+    private async Task ExecuteOverviewPointerCommandAsync(BrowserTab? tab)
+    {
+        if (!IsTabOverviewOpen || _overviewBatchClosing) return;
+        try
+        {
+            if (tab is null)
+            {
+                await OpenNewTabFromOverviewAsync();
+                return;
+            }
+            if (!Tabs.Contains(tab)) return;
+            await CloseTabAsync(tab);
+            if (IsTabOverviewOpen) RefreshOverviewTiles();
+        }
+        catch (Exception ex) { Diagnostics.Log("WARN", $"Overview middle-click failed: {ex.GetType().Name}"); }
+    }
+
+    private const Windows.System.VirtualKey OverviewLegacyKey = (Windows.System.VirtualKey)0xDC;
+
+
     private bool IsInsideTabOverview(DependencyObject element)
     {
         for (DependencyObject? current = element; current is not null; current = VisualTreeHelper.GetParent(current))
@@ -285,7 +342,7 @@ public sealed partial class MainWindow
 
     private void RestoreFocusAfterOverview(BrowserTab? select)
     {
-        if (select?.Engine.Surface is Control web && web.Focus(FocusState.Programmatic)) return;
+        if (select?.Engine.Surface is UIElement web && web.Focus(FocusState.Programmatic)) return;
         if (_preOverviewFocus?.TryGetTarget(out var prior) == true &&
             prior.IsEnabled && prior.Visibility == Visibility.Visible &&
             prior.Focus(FocusState.Programmatic)) return;
@@ -829,12 +886,8 @@ public sealed partial class MainWindow
 
     private async void OnCloseOverviewTabClick(object sender, RoutedEventArgs e)
     {
-        if (sender is not FrameworkElement { Tag: BrowserTab tab }) return;
-        await CloseTabAsync(tab);
-        if (IsTabOverviewOpen)
-        {
-            RefreshOverviewTiles();
-        }
+        if (sender is FrameworkElement { Tag: BrowserTab tab })
+            await ExecuteOverviewPointerCommandAsync(tab);
     }
 
     internal async Task<bool> VerifyOverviewReferenceForTestAsync()

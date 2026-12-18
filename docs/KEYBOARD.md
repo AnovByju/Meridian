@@ -13,3 +13,7 @@
 | `Ctrl+D` | Add Bookmark | `Meridian.Shell/MainWindow.xaml.cs` |
 | `Ctrl+H` | History | `Meridian.Shell/MainWindow.xaml.cs` |
 | `Alt+Left` / `Alt+Right` | Back / Forward | `Meridian.Shell/MainWindow.xaml.cs` |
+| F8 | Toggle Tab Overview (Ctrl+Shift+Backslash also works on US layouts) | MainWindow.TabOverview.cs |
+| Esc (in Tab Overview) | Return to the active tab | MainWindow.TabOverview.cs |
+
+In Tab Overview, middle-click a tab preview to close that tab. Middle-click empty space or the plus tile to open a new tab.

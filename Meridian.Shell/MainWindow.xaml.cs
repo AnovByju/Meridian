@@ -183,7 +183,25 @@ public sealed partial class MainWindow : Window
     }
 
     internal bool IsStartPageUri(Uri? uri) =>
-        uri is not null && uri.IsFile && string.Equals(Path.GetFileName(uri.LocalPath), "startpage.html", StringComparison.OrdinalIgnoreCase);
+        uri is { IsFile: true, IsLoopback: true } &&
+        string.Equals(uri.LocalPath, Path.Combine(Store.RootDir, "startpage.html"), StringComparison.OrdinalIgnoreCase);
+
+    private readonly Task _workspaceStartup;
+
+    internal async Task OpenExternalTabAsync(Uri uri)
+    {
+        try
+        {
+            // Keep normal startup/session restoration; then open the activation
+            // document in its own tab rather than letting startup steal selection.
+            await _workspaceStartup;
+            await OpenTabAsync(uri, activate: true);
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log("WARN", $"External tab activation failed: {ex.GetType().Name}");
+        }
+    }
 
     public MainWindow() : this(ReadDefaultProfile()) { }
 
@@ -310,7 +328,7 @@ public sealed partial class MainWindow : Window
         Activated += (_, e) => { if (e.WindowActivationState == WindowActivationState.Deactivated) HideToolbarTooltip(); };
 
         AttachWorkspaceSession();
-        _ = InitializeWorkspaceStartupAsync(_isSelfTest || isShots);
+        _workspaceStartup = InitializeWorkspaceStartupAsync(_isSelfTest || isShots);
     }
 
     internal string BuildStartPageHtml(bool isDark)
@@ -1767,7 +1785,10 @@ public sealed partial class MainWindow : Window
         ApplyTabPalette(tab);
         ApplyWebColorScheme(engine, RootGrid.RequestedTheme);
         engine.WebMessageReceived += (_, message) =>
-            DispatcherQueue.TryEnqueue(() => _ = HandleStartPageMessageAsync(message, tab));
+        {
+            if (IsStartPageUri(tab.Engine.State.Uri))
+                DispatcherQueue.TryEnqueue(() => _ = HandleStartPageMessageAsync(message, tab));
+        };
 
         if (engine is Engine.WebView2TabEngine wv2)
         {
@@ -2739,37 +2760,43 @@ public sealed partial class MainWindow : Window
     private void OnRootGridPreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
         HideToolbarTooltip();
-        if (e.Key == VirtualKey.V && OverviewModifierDown(VirtualKey.Control) &&
-            !OverviewModifierDown(VirtualKey.Menu) && !OverviewModifierDown(VirtualKey.Shift) &&
+        var modifiers = ReadBrowserShortcutModifiers();
+
+        if (e.Key == VirtualKey.V && modifiers == VirtualKeyModifiers.Control &&
             FindAddressEditor(AddressBar) is { FocusState: not FocusState.Unfocused } addressEditor &&
             TryStartAddressClipboardPaste(addressEditor))
         {
             e.Handled = true;
             return;
         }
-        if (TryHandleSearchSuggestionKey(e.Key)) { e.Handled = true; return; }
-        if (e.Key == VirtualKey.Escape && (CloseReaderView(focusSource: true) || DismissTabOverviewFromEscape()))
+
+        if (e.Key == VirtualKey.Escape && CloseReaderView(focusSource: true))
         {
             e.Handled = true;
             return;
         }
-        if (e.Key == Windows.System.VirtualKey.F11)
+        if (TryRunBrowserShortcut(e.Key, modifiers, e.KeyStatus.WasKeyDown))
         {
-            ToggleFullScreen();
             e.Handled = true;
+            return;
         }
-        else if (e.Key == Windows.System.VirtualKey.Escape && _isFullScreen)
+        if (modifiers == VirtualKeyModifiers.None && TryHandleSearchSuggestionKey(e.Key))
         {
-            ExitFullScreen();
             e.Handled = true;
+            return;
         }
-        else if ((int)e.Key == 188) // Ctrl+,
+        if (e.Key == VirtualKey.Escape && modifiers == VirtualKeyModifiers.None)
         {
-            var ctrl = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Control);
-            if ((ctrl & Windows.UI.Core.CoreVirtualKeyStates.Down) == Windows.UI.Core.CoreVirtualKeyStates.Down)
+            if (DismissTabOverviewFromEscape())
             {
-                OpenSettingsWindow();
                 e.Handled = true;
+                return;
+            }
+            if (_isFullScreen)
+            {
+                ExitFullScreen();
+                e.Handled = true;
+                return;
             }
         }
     }
@@ -3603,25 +3630,57 @@ public sealed partial class MainWindow : Window
 
     internal UIElement VisualRootForScreenshot => RootGrid;
 
+    private readonly Dictionary<(VirtualKey Key, VirtualKeyModifiers Modifiers), Action> _browserShortcuts = new();
+
+    private static VirtualKeyModifiers ReadBrowserShortcutModifiers()
+    {
+        var mods = VirtualKeyModifiers.None;
+        if (OverviewModifierDown(VirtualKey.Control)) mods |= VirtualKeyModifiers.Control;
+        if (OverviewModifierDown(VirtualKey.Shift)) mods |= VirtualKeyModifiers.Shift;
+        if (OverviewModifierDown(VirtualKey.Menu)) mods |= VirtualKeyModifiers.Menu;
+        if (OverviewModifierDown(VirtualKey.LeftWindows) || OverviewModifierDown(VirtualKey.RightWindows))
+            mods |= VirtualKeyModifiers.Windows;
+        return mods;
+    }
+
+    private bool TryRunBrowserShortcut(VirtualKey key, VirtualKeyModifiers modifiers, bool repeat)
+    {
+        if (!_browserShortcuts.TryGetValue((key, modifiers), out var action)) return false;
+        if (!repeat) action();
+        return true;
+    }
+
     private void RegisterShortcuts()
     {
-        AddAccel(VirtualKey.T, VirtualKeyModifiers.Control, () => _ = OpenProfileNewTabWithMotionAsync());
+        AddAccel(VirtualKey.T, VirtualKeyModifiers.Control, () =>
+            _ = IsTabOverviewOpen ? OpenNewTabFromOverviewAsync() : OpenProfileNewTabWithMotionAsync());
+        AddAccel(VirtualKey.F11, VirtualKeyModifiers.None, ToggleFullScreen);
+        AddAccel((VirtualKey)0xBC, VirtualKeyModifiers.Control, () => OpenSettingsWindow()); // VK_OEM_COMMA
         AddAccel(VirtualKey.T, VirtualKeyModifiers.Menu | VirtualKeyModifiers.Shift, ShowToolbarCustomization);
         AddAccel(VirtualKey.N, VirtualKeyModifiers.Control, OpenAnotherProfileWindow);
         AddAccel(VirtualKey.Q, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, QuitAndSaveWindows);
         AddAccel(VirtualKey.T, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => _ = ReopenLastClosedTabAsync());
-        AddAccel(VirtualKey.W, VirtualKeyModifiers.Control, () => { if (ActiveTab is not null) _ = CloseTabAsync(ActiveTab); });
+        AddAccel(VirtualKey.W, VirtualKeyModifiers.Control, () =>
+        {
+            if (ActiveTab is { } tab) _ = IsTabOverviewOpen ? ExecuteOverviewPointerCommandAsync(tab) : CloseTabAsync(tab);
+        });
         AddAccel(VirtualKey.L, VirtualKeyModifiers.Control, FocusAddressFromShortcut);
         AddAccel(VirtualKey.R, VirtualKeyModifiers.Control, ReloadCurrentPage);
         AddAccel(VirtualKey.F, VirtualKeyModifiers.Control, () => { FindBar.Visibility = Visibility.Visible; FindBox.Focus(FocusState.Keyboard); });
-        AddAccel(VirtualKey.H, VirtualKeyModifiers.Control, () => HistoryFlyout.ShowAt(NavPill));
-        AddAccel(VirtualKey.D, VirtualKeyModifiers.Control, () => OnAddBookmarkClick(this, new RoutedEventArgs()));
-        AddAccel((VirtualKey)0xDC, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift,
-            () => OnTabOverviewToolbarClick(this, new RoutedEventArgs())); // VK_OEM_5 (Backslash on US layouts)
+        AddAccel(VirtualKey.H, VirtualKeyModifiers.Control, () =>
+        {
+            if (_historyPopupOpen) DismissUtilityPopupWithMotion(HistoryFlyout);
+            else HistoryFlyout.ShowAt(SidebarLayoutOpen ? SidebarHistoryButton : NavPill);
+        });
+        AddAccel(VirtualKey.D, VirtualKeyModifiers.Control, () => SaveFavorite(ActiveTab?.Engine.State.Uri, ActiveTab?.Title));
+        AddAccel(VirtualKey.F8, VirtualKeyModifiers.None,
+            () => SetTabOverviewOpen(!IsTabOverviewOpen, select: null, surfaceMotion: true));
+        AddAccel(OverviewLegacyKey, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift,
+            () => SetTabOverviewOpen(!IsTabOverviewOpen, select: null, surfaceMotion: true));
         AddAccel(VirtualKey.Tab, VirtualKeyModifiers.Control, () => CycleTab(1));
         AddAccel(VirtualKey.Tab, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => CycleTab(-1));
-        AddAccel(VirtualKey.Left, VirtualKeyModifiers.Menu, () => ActiveTab?.Engine.GoBack());
-        AddAccel(VirtualKey.Right, VirtualKeyModifiers.Menu, () => ActiveTab?.Engine.GoForward());
+        AddAccel(VirtualKey.Left, VirtualKeyModifiers.Menu, () => NavigateHistoryWithMotion(ActiveTab, forward: false));
+        AddAccel(VirtualKey.Right, VirtualKeyModifiers.Menu, () => NavigateHistoryWithMotion(ActiveTab, forward: true));
 
         for (var i = 0; i < 9; i++)
         {
@@ -3635,8 +3694,9 @@ public sealed partial class MainWindow : Window
 
     private void AddAccel(VirtualKey key, VirtualKeyModifiers mods, Action action)
     {
+        _browserShortcuts.Add((key, mods), action);
         var accel = new KeyboardAccelerator { Key = key, Modifiers = mods };
-        accel.Invoked += (_, e) => { action(); e.Handled = true; };
+        accel.Invoked += (_, e) => e.Handled = TryRunBrowserShortcut(key, mods, repeat: false);
         RootGrid.KeyboardAccelerators.Add(accel);
     }
 

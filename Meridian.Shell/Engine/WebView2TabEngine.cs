@@ -548,7 +548,16 @@ public sealed partial class WebView2TabEngine : IBrowserTabEngine
             NewWindowRequested?.Invoke(this, new NewWindowRequestedEventArgs(uri, NewWindowDisposition.BackgroundTab)));
         _core.WebMessageReceived += (_, e) =>
         {
-            var message = e.TryGetWebMessageAsString();
+            // A previous document or a page racing a navigation must not send
+            // a native UI command on behalf of the current Start Page.
+            if (!Uri.TryCreate(e.Source, UriKind.Absolute, out var senderUri) ||
+                !Uri.TryCreate(_core.Source, UriKind.Absolute, out var currentUri) ||
+                senderUri != currentUri)
+                return;
+
+            string message;
+            try { message = e.TryGetWebMessageAsString(); }
+            catch (ArgumentException) { return; }
             if (!TryReceivePagePinch(message))
                 WebMessageReceived?.Invoke(this, message);
         };

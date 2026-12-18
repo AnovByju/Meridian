@@ -225,6 +225,11 @@ public sealed partial class SettingsWindow : Window
             catch (Exception ex) { Diagnostics.Log("WARN", $"Could not open Default Apps: {ex.GetType().Name}"); }
         };
         AddSettingsControl(defBtn);
+        AddSettingsControl(new TextBlock
+        {
+            Text = "Windows controls file defaults separately. In Default apps, choose Meridian for PDF, HTML, or whichever supported web file types you want it to open.",
+            TextWrapping = TextWrapping.Wrap
+        });
     }
 
     private void BuildAppearancePane()

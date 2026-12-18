@@ -150,7 +150,7 @@ public partial class App : Application
                      cmd.Contains("--chrome-polish-preview", StringComparer.OrdinalIgnoreCase))
                 _ = mainWindow.CheckChromePolishPreviewAsync();
             else if (TryParseLaunchUrl(cmd, out var launchUri))
-                _ = mainWindow.OpenTabAsync(launchUri, activate: true);
+                _ = mainWindow.OpenExternalTabAsync(launchUri!);
         }
     }
 
@@ -166,27 +166,11 @@ public partial class App : Application
             SetForegroundWindow(hwnd);
             mainWindow.Activate();
             if (e.Data is Windows.ApplicationModel.Activation.ILaunchActivatedEventArgs launch &&
-                TryParseLaunchUrl(launch.Arguments.Split(' ', StringSplitOptions.RemoveEmptyEntries), out var uri))
+                TryParseLaunchUrl(SplitRedirectedLaunchArguments(launch.Arguments), out var uri))
             {
-                _ = mainWindow.OpenTabAsync(uri, activate: true);
+                _ = mainWindow.OpenExternalTabAsync(uri!);
             }
         });
-    }
-
-    internal static bool TryParseLaunchUrl(string[] args, out Uri? uri)
-    {
-        uri = null;
-        foreach (var a in args)
-        {
-            var value = a.Trim('"');
-            if (value.StartsWith("--", StringComparison.Ordinal)) continue;
-            if (Uri.TryCreate(value, UriKind.Absolute, out var u) && (u.Scheme == "http" || u.Scheme == "https"))
-            {
-                uri = u;
-                return true;
-            }
-        }
-        return false;
     }
 
     [DllImport("user32.dll")]

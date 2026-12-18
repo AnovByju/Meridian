@@ -60,6 +60,21 @@ $tree += @"
 </Component>
 "@
 $icon=Escape (Join-Path $app 'Assets\Logo\Meridian.ico')
+$webFileAssociations = [ordered]@{
+ '.pdf' = 'Meridian.Pdf'
+ '.htm' = 'Meridian.Html'
+ '.html' = 'Meridian.Html'
+ '.shtml' = 'Meridian.Html'
+ '.xht' = 'Meridian.Html'
+ '.xhtml' = 'Meridian.Html'
+}
+# Advertise candidates to Settings and Open with; never set UserChoice or
+# overwrite the default value of another application's extension class.
+$webFileRegistration = foreach($extension in $webFileAssociations.Keys) {
+  $progId = $webFileAssociations[$extension]
+  "            <RegistryValue Root=""HKCU"" Key=""Software\Clients\StartMenuInternet\Meridian\Capabilities\FileAssociations"" Name=""$extension"" Type=""string"" Value=""$progId"" />"
+  "            <RegistryValue Root=""HKCU"" Key=""Software\Classes\$extension\OpenWithProgids"" Name=""$progId"" Type=""string"" Value="""" />"
+}
 $wxs=@"
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <Package Name="Meridian" Manufacturer="Anov Byju" Version="$Version" Scope="perUser" UpgradeCode="758EC501-657C-4C76-9F9B-58537ABA1640">
@@ -91,7 +106,7 @@ $wxs=@"
             <RegistryValue Root="HKCU" Key="Software\Clients\StartMenuInternet\Meridian" Type="string" Value="Meridian" />
             <RegistryValue Root="HKCU" Key="Software\Clients\StartMenuInternet\Meridian\shell\open\command" Type="string" Value="&quot;[#MeridianExe]&quot;" />
             <RegistryValue Root="HKCU" Key="Software\Clients\StartMenuInternet\Meridian\Capabilities" Name="ApplicationName" Type="string" Value="Meridian" />
-            <RegistryValue Root="HKCU" Key="Software\Clients\StartMenuInternet\Meridian\Capabilities" Name="ApplicationDescription" Type="string" Value="Open web links in Meridian." />
+            <RegistryValue Root="HKCU" Key="Software\Clients\StartMenuInternet\Meridian\Capabilities" Name="ApplicationDescription" Type="string" Value="Open web links, HTML documents, and PDF files in Meridian." />
             <RegistryValue Root="HKCU" Key="Software\Clients\StartMenuInternet\Meridian\Capabilities" Name="ApplicationIcon" Type="string" Value="&quot;[#MeridianExe]&quot;,0" />
             <RegistryValue Root="HKCU" Key="Software\Clients\StartMenuInternet\Meridian\Capabilities\URLAssociations" Name="http" Type="string" Value="Meridian.Url" />
             <RegistryValue Root="HKCU" Key="Software\Clients\StartMenuInternet\Meridian\Capabilities\URLAssociations" Name="https" Type="string" Value="Meridian.Url" />
@@ -99,6 +114,15 @@ $wxs=@"
             <RegistryValue Root="HKCU" Key="Software\Classes\Meridian.Url" Name="URL Protocol" Type="string" Value="" />
             <RegistryValue Root="HKCU" Key="Software\Classes\Meridian.Url\DefaultIcon" Type="string" Value="&quot;[#MeridianExe]&quot;,0" />
             <RegistryValue Root="HKCU" Key="Software\Classes\Meridian.Url\shell\open\command" Type="string" Value="&quot;[#MeridianExe]&quot; &quot;%1&quot;" />
+          </Component>
+          <Component Id="FileAssociationRegistration" Guid="CF55E938-7A82-4EF0-8AD6-ED0929DDEFA5">
+            $($webFileRegistration -join [Environment]::NewLine)
+            <RegistryValue Root="HKCU" Key="Software\Classes\Meridian.Html" Type="string" Value="Meridian HTML document" />
+            <RegistryValue Root="HKCU" Key="Software\Classes\Meridian.Html\DefaultIcon" Type="string" Value="&quot;[#MeridianExe]&quot;,0" />
+            <RegistryValue Root="HKCU" Key="Software\Classes\Meridian.Html\shell\open\command" Type="string" Value="&quot;[#MeridianExe]&quot; &quot;%1&quot;" />
+            <RegistryValue Root="HKCU" Key="Software\Classes\Meridian.Pdf" Type="string" Value="Meridian PDF document" KeyPath="yes" />
+            <RegistryValue Root="HKCU" Key="Software\Classes\Meridian.Pdf\DefaultIcon" Type="string" Value="&quot;[#MeridianExe]&quot;,0" />
+            <RegistryValue Root="HKCU" Key="Software\Classes\Meridian.Pdf\shell\open\command" Type="string" Value="&quot;[#MeridianExe]&quot; &quot;%1&quot;" />
           </Component>
           $tree
         </Directory>
@@ -117,6 +141,7 @@ $wxs=@"
       <ComponentRef Id="InstallLocation" />
       <ComponentRef Id="StartMenu" />
       <ComponentRef Id="DefaultBrowserRegistration" />
+      <ComponentRef Id="FileAssociationRegistration" />
       $([regex]::Matches($tree,'<Component Id="([^"]+)"') | ForEach-Object {'<ComponentRef Id="'+$_.Groups[1].Value+'" />'})
     </Feature>
   </Package>

@@ -25,3 +25,7 @@
 | `startpage_bg_enabled` | `0` | `MainWindow.BuildStartPageHtml` |
 | `startpage_bg` | `tahoe-dunes` | `MainWindow.BuildStartPageHtml` |
 | `startpage_custom_bgs` | `""` | `StartPageManager.GetCustomBackgrounds` |
+
+## Default browser and local files
+
+Open **Meridian → Settings → General → Make Meridian default…**. In Windows Default apps, choose Meridian as the default browser and select any supported file types you want it to open by default, such as **.pdf**, **.html**, and **.htm**. The installer also registers **.xhtml**, **.xht**, and **.shtml**. Changing the browser default may not change your existing PDF app. Meridian never changes those selections for you.
