@@ -2,37 +2,55 @@
 
 **The feel of Safari, built for Windows.**
 
-Meridian brings Safari’s compact toolbar, traffic-light controls, frosted menus, and visual Tab Overview to Windows. The browser chrome can pick up the color of the page beneath it, so the toolbar feels like part of the site rather than a separate strip.
+Meridian is an independent Windows browser with a compact toolbar, frosted menus, and a visual tab overview. It keeps shortcuts, tabs, and saved pages close at hand without taking space away from the page.
 
-[**Get the Windows installer**](https://github.com/AnovByju/Meridian/releases/latest)
+[**Download for Windows (x64)**](https://github.com/AnovByju/Meridian/releases/latest) · [Release notes](https://github.com/AnovByju/Meridian/releases) · [Keyboard shortcuts](docs/KEYBOARD.md)
+
+![Meridian Start Page with a pastel wallpaper, Favorites, and the vertical tab sidebar](docs/screenshots/start-page.png)
+
+## Features
+
+- **Smart address bar:** Search or navigate from one field, with suggestions from your search engine, bookmarks, and history.
+- **Flexible tabs:** Use the horizontal tab strip or the vertical sidebar, hover over a tab to preview it, or open Tab Overview to search open tabs by title.
+- **Personal Start Page:** Pick a wallpaper and choose which sections to show, including Favorites, Reading List, and Recently Closed Tabs.
+- **Frosted glass:** Adjust the UI tint in **Settings → Appearance**. Downloads and other menus float above the current page.
+- **Downloads at hand:** See file types and sizes, reveal files in Explorer, or drag completed downloads into compatible apps without moving the originals.
+
+## Screenshots
+
+| Address suggestions | Tab Overview |
+| --- | --- |
+| ![Frosted address suggestions below the toolbar](docs/screenshots/address-suggestions.png) | ![Tab Overview with a Start Page preview and a new-tab tile](docs/screenshots/tab-overview.png) |
+
+| Downloads | Start Page editor | Settings |
+| --- | --- | --- |
+| <img src="docs/screenshots/downloads.png" alt="Downloads popup with file type icons and reveal buttons" width="235"> | <img src="docs/screenshots/start-page-editor.png" alt="Start Page editor with section toggles and wallpaper choices" width="235"> | <img src="docs/screenshots/settings.png" alt="Meridian Settings window with the About pane selected" width="430"> |
+
+*Personal browsing details and private repository content have been masked in the screenshots.*
 
 ## Install on Windows
 
-1. On the release page, open **Assets** and download `Meridian-Setup-1.2.0-x64.msi`.
-2. Double-click the MSI, then open **Meridian** from the Windows Start menu. There is no ZIP to unpack and no folder of loose files to keep track of.
-3. To remove Meridian, use **Settings → Apps → Installed apps → Meridian → Uninstall**. The installer does not include or remove your downloads or browser profile.
+1. Open the [latest GitHub release](https://github.com/AnovByju/Meridian/releases/latest) and download the x64 MSI under **Assets**.
+2. Run the installer and launch **Meridian** from the Start menu.
+3. To make it your default browser, open **Settings → General → Make Meridian default…** and select Meridian in Windows Settings.
 
-**Requirements:** Windows 10 version 2004 or later, or Windows 11, on x64. If these Microsoft components are missing, install the [.NET 8 x64 Runtime](https://dotnet.microsoft.com/download/dotnet/8.0), [Windows App Runtime 1.6 x64](https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads-archive), and [WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). The MSI is unsigned; Windows may show an unknown-publisher warning. Only download it from a release you trust.
+**Requirements:** Windows 11 or Windows 10 version 2004 or later, on x64. If a runtime is missing, install [.NET 8 Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/8.0), [Windows App Runtime 1.6 (x64)](https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads-archive), or [WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
 
-## What makes it feel like Safari
+> The MSI is unsigned, so Windows may show an unknown-publisher warning. Only use an installer from a release you trust.
 
-- **One compact toolbar.** Search and addresses share one field, with rounded controls and a toolbar you can customize.
-- **Glass that stays out of the way.** Downloads, History, Extensions, and right-click menus appear over the current page. Adjust the glass tint in Settings.
-- **A visual way to switch tabs.** Use vertical tabs in the sidebar or open Tab Overview for a grid of previews. Supported Windows Precision Touchpads can pinch for the overview and swipe through page history.
-- **A Start Page you can make your own.** Choose a wallpaper, organize Favorites, and decide how Suggestions and Recently Closed Tabs appear.
+To uninstall, go to **Windows Settings → Apps → Installed apps → Meridian → Uninstall**. Uninstalling does not delete your downloads or browser profile.
 
-## Built for Windows
+## Build from source
 
-Meridian uses WinUI 3 and Microsoft Edge WebView2. It is an independent project inspired by Safari, not an Apple browser or a port of WebKit. Completed downloads stay in the Windows Downloads folder and can be dragged into compatible apps without moving the original.
-
-
-## Build and test
-
-With the .NET 8 SDK on Windows:
+On Windows with the .NET 8 SDK, run these commands from the repository root:
 
 ```powershell
 dotnet build Meridian.sln -p:Platform=x64
 dotnet run --project Meridian.Core.Selftest
 ```
 
-Use the [installer build script](installer/Build-MeridianInstaller.ps1) with PowerShell 7, WiX 5.0.2, and a clean WinUI application output. It selects runtime files and application assets only; it does not package the source tree, design references, test fixtures, or user data. See [Architecture](docs/ARCHITECTURE.md), [Keyboard shortcuts](docs/KEYBOARD.md), and [Third-party notices](THIRD-PARTY.md).
+To package a Windows installer, see [Build-MeridianInstaller.ps1](installer/Build-MeridianInstaller.ps1).
+
+Meridian uses **WinUI 3** with the **Microsoft Edge WebView2** engine. It is not affiliated with Apple and does not use WebKit.
+
+[Architecture](docs/ARCHITECTURE.md) · [Settings reference](docs/SETTINGS.md) · [Keyboard shortcuts](docs/KEYBOARD.md) · [Third-party notices](THIRD-PARTY.md)
