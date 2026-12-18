@@ -177,7 +177,15 @@ $wxs=@"
 $source=[IO.Path]::ChangeExtension($out,'.generated.wxs')
 [IO.File]::WriteAllText($source,$wxs,[Text.UTF8Encoding]::new($false))
 $env:DOTNET_ROLL_FORWARD='Major'
-& $Wix build -arch x64 -out $out $source
-if($LASTEXITCODE -ne 0){throw 'WiX failed to build the installer.'}
-if(!$UnsignedPreview) { SignMeridianFile $out }
-Get-FileHash -LiteralPath $out -Algorithm SHA256
+$stage=if($UnsignedPreview){$out}else{Join-Path ([IO.Path]::GetDirectoryName($out)) ('.meridian-signing-'+[guid]::NewGuid().ToString('N')+'.msi')}
+try {
+ & $Wix build -arch x64 -out $stage $source
+ if($LASTEXITCODE -ne 0){throw 'WiX failed to build the installer.'}
+ if(!$UnsignedPreview) {
+  SignMeridianFile $stage
+  [IO.File]::Move($stage, $out)
+ }
+ Get-FileHash -LiteralPath $out -Algorithm SHA256
+} finally {
+ if(!$UnsignedPreview -and (Test-Path -LiteralPath $stage -PathType Leaf)){Remove-Item -LiteralPath $stage}
+}

@@ -2367,7 +2367,7 @@ public sealed partial class MainWindow : Window
         HideToolbarTooltip();
         if (!_isAddressEditing && AddressBar.FocusState == FocusState.Unfocused)
         {
-            var isHttps = s.Uri?.Scheme == "https";
+            var isHttps = s.LoadedOverHttps && !s.IsLoading && s.Uri?.Scheme == Uri.UriSchemeHttps;
             AddressSecurityIcon.Visibility = isHttps ? Visibility.Visible : Visibility.Collapsed;
             if (s.Uri is null || s.Uri.Scheme == "data" || IsStartPageUri(s.Uri))
                 AddressBar.Text = string.Empty;

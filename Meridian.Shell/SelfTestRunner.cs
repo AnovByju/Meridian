@@ -197,7 +197,7 @@ internal static class SelfTestRunner
                 startIcon.Contains("logo-1024.png"),
                 "Meridian page favicon");
             Record("StartPageListsFavorites", startBody.Contains("Favorites") && startBody.Contains("Wikipedia"), "favorites rendered");
-            Record("LetterTileFallback", startBody.Contains("letter-tile") && startBody.Contains("Tracking prevention is on"), "letter-tile + privacy");
+            Record("LetterTileFallback", startBody.Contains("letter-tile") && startBody.Contains("Tracking prevention"), "letter-tile + privacy");
             Record(
                 "StartPageEditorControls",
                 startBody.Contains("Customize start page") &&

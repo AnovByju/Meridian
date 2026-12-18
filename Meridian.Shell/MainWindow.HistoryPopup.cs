@@ -153,11 +153,20 @@ public sealed partial class MainWindow
         HistoryClearButton.Focus(FocusState.Programmatic);
     }
 
-    private void OnConfirmClearHistoryClick(object sender, RoutedEventArgs e)
+    private async void OnConfirmClearHistoryClick(object sender, RoutedEventArgs e)
     {
         if (HistoryClearConfirmation.Visibility != Visibility.Visible) return;
-        Store.ClearHistory();
         SetHistoryClearConfirmation(false);
+        HistoryClearButton.IsEnabled = false;
+        try { await ClearPrivacyDataAsync(null, clearSiteData: false); }
+        catch (Exception ex)
+        {
+            Diagnostics.Log("Privacy", $"History clear failed ({ex.GetType().Name}).");
+            HistoryEmptyText.Text = "History could not be fully cleared. Try again from Settings.";
+            HistoryEmptyText.Visibility = Visibility.Visible;
+            HistoryClearButton.IsEnabled = true;
+            return;
+        }
         RefreshHistoryPopup();
         if (HistorySearchRow.Visibility == Visibility.Visible) HistorySearchBox.Focus(FocusState.Programmatic);
         else HistorySearchToggle.Focus(FocusState.Programmatic);

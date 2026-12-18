@@ -21,7 +21,7 @@ public sealed record TabEngineOptions(
 
 public sealed record TabState(
     Uri? Uri, string Title, bool CanGoBack, bool CanGoForward,
-    bool IsLoading, bool IsAudible, bool IsMuted, Uri? FaviconUri)
+    bool IsLoading, bool IsAudible, bool IsMuted, Uri? FaviconUri, bool LoadedOverHttps = false)
 {
     public static readonly TabState Empty = new(null, "", false, false, false, false, false, null);
 }

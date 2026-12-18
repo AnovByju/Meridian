@@ -188,13 +188,15 @@ public sealed partial class WebView2TabEngine : IBrowserTabEngine
 
         _core.Profile.PreferredTrackingPreventionLevel = ResolveTrackingPreference(options.TrackingPreference);
 
+        ulong? latestNavigation = null;
         _core.NavigationStarting += (_, e) =>
         {
             if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri)) return;
             var args = new NavigationStartingEventArgs(uri, e.IsUserInitiated);
             NavigationStarting?.Invoke(this, args);
             e.Cancel = args.Cancel;
-            UpdateState(_state with { IsLoading = !args.Cancel });
+            if (!args.Cancel) latestNavigation = e.NavigationId;
+            UpdateState(_state with { IsLoading = !args.Cancel, LoadedOverHttps = args.Cancel && _state.LoadedOverHttps });
         };
 
         // SourceChanged fires when Chromium commits the address, before the
@@ -215,7 +217,8 @@ public sealed partial class WebView2TabEngine : IBrowserTabEngine
                 Title = _core.DocumentTitle,
                 CanGoBack = _core.CanGoBack,
                 CanGoForward = _core.CanGoForward,
-                IsLoading = false
+                IsLoading = false,
+                LoadedOverHttps = e.NavigationId == latestNavigation && e.IsSuccess && uri?.Scheme == Uri.UriSchemeHttps
             });
             if (uri is not null)
                 LoadCompleted?.Invoke(this, new LoadCompletedEventArgs(uri, _core.DocumentTitle, e.IsSuccess));

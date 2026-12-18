@@ -4,9 +4,7 @@ internal static class Diagnostics
 {
     private static readonly object Gate = new();
     private static DateOnly? _lastPrune;
-    private static readonly string LogDir = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "Meridian", "logs");
+    private static readonly string LogDir = Path.Combine(MainWindow.AppDataRoot, "logs");
 
     public static string LogFilePath => Path.Combine(LogDir, $"shell-{DateTime.UtcNow:yyyyMMdd}.log");
 
