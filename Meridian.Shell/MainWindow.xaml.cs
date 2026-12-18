@@ -598,8 +598,8 @@ public sealed partial class MainWindow : Window
             else if (sec.Id == "privacy_report")
             {
                 sb.Append("<h2>Privacy Report</h2>");
-                sb.Append("<div class='privacy'><span style='font-size:20px'>&#x1F6E1;</span><div><div style='font-weight:600;font-size:14px'>Tracking prevention is on</div>");
-                sb.Append($"<div style='font-size:12px;color:{sub};margin-top:2px'>WebView2 Balanced tracking prevention is active.</div></div></div>");
+                sb.Append("<div class='privacy'><span style='font-size:20px'>&#x1F6E1;</span><div><div style='font-weight:600;font-size:14px'>Tracking prevention</div>");
+                sb.Append($"<div style='font-size:12px;color:{sub};margin-top:2px'>Check the active setting under Settings → Privacy.</div></div></div>");
             }
             else if (sec.Id == "reading_list")
             {
@@ -2065,7 +2065,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            Diagnostics.Log("WARN", $"Start page edit failed: {ex.Message}");
+            Diagnostics.Log("WARN", $"Start page edit failed: {ex.GetType().Name}");
         }
     }
 

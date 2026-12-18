@@ -41,7 +41,7 @@ internal static class GlassSurface
         }
         catch (Exception ex)
         {
-            Diagnostics.Log("WARN", $"Liquid glass fallback to transparent surface: {ex.Message}");
+            Diagnostics.Log("WARN", $"Liquid glass fallback to transparent surface: {ex.GetType().Name}");
             surface.Background = new SolidColorBrush(Colors.Transparent);
             surface.Shadow = null;
         }
@@ -71,7 +71,7 @@ internal static class GlassSurface
         }
         catch (Exception ex)
         {
-            Diagnostics.Log("WARN", $"GlassSurface.Apply fallback to plain Mica: {ex.Message}");
+            Diagnostics.Log("WARN", $"GlassSurface.Apply fallback to plain Mica: {ex.GetType().Name}");
             surface.Background = null;
             surface.Shadow = null;
         }

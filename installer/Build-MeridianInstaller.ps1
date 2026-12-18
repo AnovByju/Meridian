@@ -2,7 +2,11 @@ param(
  [Parameter(Mandatory)][string]$AppOutput,
  [Parameter(Mandatory)][string]$Wix,
  [Parameter(Mandatory)][string]$OutputMsi,
- [string]$Version = '1.2.1'
+ [string]$Version = '1.2.1',
+ [switch]$UnsignedPreview,
+ [string]$SignTool,
+ [string]$SigningThumbprint,
+ [uri]$TimestampUri
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -13,6 +17,29 @@ if([IO.Path]::GetExtension($out) -ne '.msi'){throw 'Output must be an MSI.'}
 if(Test-Path -LiteralPath $out){throw 'Choose a new output path.'}
 foreach($required in 'Meridian.Shell.exe','Meridian.Shell.dll','Meridian.Core.dll','App.xbf','MainWindow.xbf','SettingsWindow.xbf','resources.pri') {
  if(!(Test-Path -LiteralPath (Join-Path $app $required) -PathType Leaf)){ throw "Missing required app file: $required" }
+}
+function AssertMeridianSignature([string]$path) {
+ $sig=Get-AuthenticodeSignature -LiteralPath $path
+ if($sig.Status -ne 'Valid' -or !$sig.SignerCertificate -or
+    $sig.SignerCertificate.Thumbprint -ne $SigningThumbprint -or !$sig.TimeStamperCertificate){
+   throw "Trusted, timestamped Meridian publisher signature is missing on $([IO.Path]::GetFileName($path))."
+ }
+}
+function SignMeridianFile([string]$path) {
+ & $SignTool sign /sha1 $SigningThumbprint /fd SHA256 /tr $TimestampUri.AbsoluteUri /td SHA256 $path
+ if($LASTEXITCODE -ne 0){throw 'Authenticode signing failed.'}
+ AssertMeridianSignature $path
+}
+if($UnsignedPreview) {
+ if([IO.Path]::GetFileNameWithoutExtension($out) -notmatch '(?i)preview'){throw 'An unsigned output must include Preview in its filename.'}
+} else {
+ if($SigningThumbprint -notmatch '^[a-fA-F0-9]{40}$' -or !$SignTool -or !(Test-Path -LiteralPath $SignTool -PathType Leaf) -or
+    !$TimestampUri -or !$TimestampUri.IsAbsoluteUri -or $TimestampUri.Scheme -ne 'https'){
+  throw 'Release packaging requires SignTool, the trusted signing certificate thumbprint, and an HTTPS RFC 3161 timestamp service. Use -UnsignedPreview only for local testing.'
+ }
+ foreach($publisherFile in 'Meridian.Shell.exe','Meridian.Shell.dll','Meridian.Core.dll'){
+   SignMeridianFile (Join-Path $app $publisherFile)
+ }
 }
 function Escape([string]$s){[Security.SecurityElement]::Escape($s)}
 function Key([string]$s){ [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($s.ToLowerInvariant()))).Substring(0,32) }
@@ -152,4 +179,5 @@ $source=[IO.Path]::ChangeExtension($out,'.generated.wxs')
 $env:DOTNET_ROLL_FORWARD='Major'
 & $Wix build -arch x64 -out $out $source
 if($LASTEXITCODE -ne 0){throw 'WiX failed to build the installer.'}
+if(!$UnsignedPreview) { SignMeridianFile $out }
 Get-FileHash -LiteralPath $out -Algorithm SHA256

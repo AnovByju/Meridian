@@ -128,7 +128,7 @@ internal static class StartPageManager
         }
         catch (Exception ex)
         {
-            Diagnostics.Log("WARN", $"AddCustomBackgroundAsync failed: {ex.Message}");
+            Diagnostics.Log("WARN", $"AddCustomBackgroundAsync failed: {ex.GetType().Name}");
             return null;
         }
     }

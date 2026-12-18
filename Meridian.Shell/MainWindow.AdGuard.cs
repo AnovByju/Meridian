@@ -143,7 +143,7 @@ public sealed partial class MainWindow
         }
         catch (Exception ex)
         {
-            Diagnostics.Log("WARN", $"Default AdGuard setup: {ex.GetType().Name}: {ex.Message}");
+            Diagnostics.Log("WARN", $"Default AdGuard setup: {ex.GetType().Name}");
             state.Status = "AdGuard setup did not finish. You can retry from Settings > Extensions.";
             return false;
         }
