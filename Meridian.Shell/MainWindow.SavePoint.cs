@@ -11,7 +11,7 @@ public sealed partial class MainWindow
 {
     internal const string AutomaticDraftsSetting = "automatic_form_drafts";
     private static readonly JsonSerializerOptions SavePointJson = new(JsonSerializerDefaults.Web);
-    private static readonly TimeSpan DraftRecoveryAge = TimeSpan.FromHours(24);
+    private DispatcherQueueTimer? _draftRetentionTimer;
     private readonly ConditionalWeakTable<BrowserTab, AutomaticDraftState> _automaticDraftStates = new();
     private DispatcherQueueTimer? _automaticDraftTimer;
     private bool _automaticDraftBusy;
@@ -32,8 +32,19 @@ public sealed partial class MainWindow
     private void InitializeAutomaticDrafts()
     {
         SetAutomaticDrafts(Store.GetBoolSetting(AutomaticDraftsSetting, false));
+        if (!Store.SafeMode)
+        {
+            PrivateSessionDirectory.QueueStaleSweep();
+            var store = new SavePointStore(Store.RootDir);
+            _ = Task.Run(store.PruneExpired);
+            _draftRetentionTimer = DispatcherQueue.CreateTimer();
+            _draftRetentionTimer.Interval = TimeSpan.FromMinutes(15);
+            _draftRetentionTimer.Tick += (_, _) => _ = Task.Run(store.PruneExpired);
+            _draftRetentionTimer.Start();
+        }
         Closed += (_, _) =>
         {
+            _draftRetentionTimer?.Stop();
             _automaticDraftClosed = true;
             _automaticDraftTimer?.Stop();
         };
@@ -119,7 +130,7 @@ public sealed partial class MainWindow
                 state.LastEdits = edits;
             }
             else if (state.RecoveryAttempts < 6 && state.Previous is { } saved &&
-                     DateTimeOffset.UtcNow - saved.SavedAt is { } age && age >= TimeSpan.Zero && age <= DraftRecoveryAge)
+                     DateTimeOffset.UtcNow - saved.SavedAt is { } age && age >= TimeSpan.Zero && age < SavePointStore.Retention)
             {
                 state.RecoveryAttempts++;
                 var restored = await ApplySavePointAsync(tab.Engine, page, saved.Fields, automatic: true);

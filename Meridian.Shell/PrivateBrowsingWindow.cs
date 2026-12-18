@@ -13,7 +13,8 @@ internal sealed class PrivateBrowsingWindow : Window
     private const string PrivateProfile = "MeridianPrivateSession";
     private static readonly Lazy<Windows.UI.ViewManagement.AccessibilitySettings> Accessibility = new(() => new());
     private const string LandingCopy = "Meridian won't save your browsing history or restore these tabs. Site data is separate from your regular windows. Downloads can remain on this device, and websites and your network may still see your activity.";
-    private string? _data;
+    private PrivateSessionDirectory? _data;
+    private uint _browserPid;
     private const string PrivateSearchEngine = "duckduckgo";
     private readonly TabView _tabs = new() { Height = 42, IsAddTabButtonVisible = true, CanReorderTabs = true };
     private readonly Grid _pageSlot = new();
@@ -224,6 +225,9 @@ internal sealed class PrivateBrowsingWindow : Window
             if (core is null || !core.Profile.IsInPrivateModeEnabled)
                 throw new InvalidOperationException("WebView2 did not provide an InPrivate profile.");
 
+            var browserPid = core.BrowserProcessId;
+            _browserPid = browserPid;
+            _data?.RecordBrowser(browserPid);
             core.Profile.IsPasswordAutosaveEnabled = false;
             core.Profile.IsGeneralAutofillEnabled = false;
             page.Core = core;
@@ -285,14 +289,14 @@ internal sealed class PrivateBrowsingWindow : Window
         {
             page.Starting = false;
             _pendingTabs--;
-            if (_closing && _pendingTabs == 0 && _environment is not { IsCompletedSuccessfully: true })
+            if (_closing && _pendingTabs == 0 && _browserPid == 0 && _environment is not { IsCompleted: false })
                 TryEraseDirectory();
         }
     }
 
     private async Task<CoreWebView2Environment> CreateEnvironmentAsync()
     {
-        var path = _data ??= Directory.CreateTempSubdirectory("Meridian-Private-").FullName;
+        var path = (_data ??= PrivateSessionDirectory.Create()).Path;
         var env = await CoreWebView2Environment.CreateWithOptionsAsync(null, path, new CoreWebView2EnvironmentOptions
         {
             AreBrowserExtensionsEnabled = false,
@@ -300,10 +304,11 @@ internal sealed class PrivateBrowsingWindow : Window
         });
         if (!string.Equals(Path.GetFullPath(env.UserDataFolder), Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("WebView2 overrode the private data path.");
-        env.BrowserProcessExited += (_, _) =>
+        env.BrowserProcessExited += (_, e) =>
         {
             // An abnormal exit while this window remains in use must not remove its active directory.
-            if (_closing) TryEraseDirectory();
+            if (_browserPid == e.BrowserProcessId) _browserPid = 0;
+            if (_closing && _pendingTabs == 0 && _browserPid == 0) TryEraseDirectory();
         };
         return env;
     }
@@ -348,23 +353,9 @@ internal sealed class PrivateBrowsingWindow : Window
             page.Web?.Close();
         }
         _pages.Clear();
-        if (_pendingTabs == 0 && _environment is not { IsCompletedSuccessfully: true })
+        if (_pendingTabs == 0 && _browserPid == 0 && _environment is not { IsCompleted: false })
             TryEraseDirectory();
     }
 
-    private void TryEraseDirectory()
-    {
-        try
-        {
-            if (_data is not { } path) return;
-            var dir = new DirectoryInfo(path);
-            var parent = Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar);
-            if (dir.Exists && string.Equals(dir.Parent?.FullName, parent, StringComparison.OrdinalIgnoreCase)
-                && dir.Name.StartsWith("Meridian-Private-", StringComparison.Ordinal)
-                && (dir.Attributes & FileAttributes.ReparsePoint) == 0)
-                dir.Delete(recursive: true);
-        }
-        catch (IOException) { /* An interrupted or busy runtime may retain its temporary folder; never reopen it. */ }
-        catch (UnauthorizedAccessException) { /* Off-the-record site data is not restored from a temporary folder. */ }
-    }
+    private void TryEraseDirectory() => _data?.EraseAfterClose();
 }

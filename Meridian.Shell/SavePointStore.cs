@@ -13,6 +13,39 @@ internal sealed class SavePointStore(string profileDirectory)
 {
     private readonly string _directory = Path.Combine(profileDirectory, "save-points");
     private const int MaxBytes = 1200000;
+    internal static readonly TimeSpan Retention = TimeSpan.FromHours(24);
+    private static readonly object FileGate = new();
+
+    internal void PruneExpired()
+    {
+        lock (FileGate)
+        {
+            try
+            {
+                var directory = new DirectoryInfo(_directory);
+                if (!PrivateSessionDirectory.PlainDirectory(directory)) return;
+                var cutoff = DateTime.UtcNow - Retention;
+                foreach (var entry in directory.EnumerateFiles())
+                {
+                    var stem = Path.GetFileNameWithoutExtension(entry.Name);
+                    var owned = (entry.Extension.Equals(".draft", StringComparison.OrdinalIgnoreCase) &&
+                                 stem.Length == 64 && stem.All(char.IsAsciiHexDigit)) ||
+                                (entry.Extension.Equals(".tmp", StringComparison.OrdinalIgnoreCase) &&
+                                 Guid.TryParseExact(stem, "N", out _));
+                    if (!owned) continue;
+                    try
+                    {
+                        if ((entry.Attributes & FileAttributes.ReparsePoint) == 0 && entry.LastWriteTimeUtc <= cutoff)
+                            entry.Delete();
+                    }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+                }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
 
     private string Key(Uri page)
     {
@@ -27,9 +60,20 @@ internal sealed class SavePointStore(string profileDirectory)
     {
         var key = Key(page);
         var path = PathFor(key);
-        if (!File.Exists(path)) return null;
-        if (new FileInfo(path).Length > MaxBytes) throw new InvalidDataException("Draft is too large.");
-        var bytes = await File.ReadAllBytesAsync(path);
+        byte[] bytes;
+        lock (FileGate)
+        {
+            if (!PrivateSessionDirectory.PlainDirectory(new DirectoryInfo(_directory))) return null;
+            var file = new FileInfo(path);
+            if (!file.Exists || (file.Attributes & FileAttributes.ReparsePoint) != 0) return null;
+            if (file.LastWriteTimeUtc <= DateTime.UtcNow - Retention)
+            {
+                file.Delete();
+                return null;
+            }
+            if (file.Length > MaxBytes) throw new InvalidDataException("Draft is too large.");
+            bytes = File.ReadAllBytes(path);
+        }
         var provider = new DataProtectionProvider();
         var clear = await provider.UnprotectAsync(CryptographicBuffer.CreateFromByteArray(bytes));
         CryptographicBuffer.CopyToByteArray(clear, out var json);
@@ -39,7 +83,8 @@ internal sealed class SavePointStore(string profileDirectory)
             if (draft is not { Fields.Length: > 0 and <= SavePoint.MaxFields } || draft.Key != key ||
                 !draft.Fields.All(SavePoint.Valid) || draft.Fields.Select(field => field.Key).Distinct().Count() != draft.Fields.Length)
                 throw new InvalidDataException("Draft does not match this page.");
-            return draft;
+            var age = DateTimeOffset.UtcNow - draft.SavedAt;
+            return age >= TimeSpan.Zero && age < Retention ? draft : null;
         }
         finally { CryptographicOperations.ZeroMemory(json); }
     }
@@ -61,7 +106,11 @@ internal sealed class SavePointStore(string profileDirectory)
         finally { CryptographicOperations.ZeroMemory(json); }
 
         if (encrypted.Length > MaxBytes) throw new InvalidDataException("Draft is too large.");
+        if (!PrivateSessionDirectory.PlainDirectory(new DirectoryInfo(profileDirectory)))
+            throw new UnauthorizedAccessException("Draft profile directory is not a local directory.");
         Directory.CreateDirectory(_directory);
+        if (!PrivateSessionDirectory.PlainDirectory(new DirectoryInfo(_directory)))
+            throw new UnauthorizedAccessException("Draft directory is not a local directory.");
         var temporary = Path.Combine(_directory, Guid.NewGuid().ToString("N") + ".tmp");
         try
         {
@@ -71,13 +120,27 @@ internal sealed class SavePointStore(string profileDirectory)
                 await stream.WriteAsync(encrypted);
                 await stream.FlushAsync();
             }
-            File.Move(temporary, PathFor(key), overwrite: true);
+            lock (FileGate)
+            {
+                if (!PrivateSessionDirectory.PlainDirectory(new DirectoryInfo(_directory)))
+                    throw new UnauthorizedAccessException("Draft directory changed.");
+                File.Move(temporary, PathFor(key), overwrite: true);
+            }
         }
         finally
         {
-            if (File.Exists(temporary)) File.Delete(temporary);
+            if (PrivateSessionDirectory.PlainDirectory(new DirectoryInfo(_directory)) && File.Exists(temporary))
+                File.Delete(temporary);
         }
     }
 
-    internal void Forget(Uri page) => File.Delete(PathFor(Key(page)));
+    internal void Forget(Uri page)
+    {
+        lock (FileGate)
+        {
+            if (!PrivateSessionDirectory.PlainDirectory(new DirectoryInfo(_directory))) return;
+            var file = new FileInfo(PathFor(Key(page)));
+            if (file.Exists && (file.Attributes & FileAttributes.ReparsePoint) == 0) file.Delete();
+        }
+    }
 }
