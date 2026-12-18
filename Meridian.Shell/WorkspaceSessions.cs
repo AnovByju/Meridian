@@ -36,6 +36,8 @@ internal static class WorkspaceSessions
 
     private static string Location(LocalDataStore store) => Path.Combine(store.RootDir, "window-session-v1.json");
 
+    internal static void Forget(LocalDataStore store) => File.Delete(Location(store));
+
     internal static BrowserWorkspace? Read(LocalDataStore store)
     {
         if (store.SafeMode || !store.RestoreSessionOnLaunch) return null;

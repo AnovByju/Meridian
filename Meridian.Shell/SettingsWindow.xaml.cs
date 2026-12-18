@@ -310,7 +310,8 @@ public sealed partial class SettingsWindow : Window
         AddSettingsControl(CreateSettingsField("Custom URL template:", tplBox));
 
         AddSettingsSection("Suggestions");
-        AddCheckRow("Include search engine suggestions", "search_suggestions", true);
+        AddCheckRow("Send eligible address-bar text to Google for suggestions", "search_suggestions", false);
+        AddSettingsControl(new TextBlock { Text = "When enabled with Google selected, eligible text can be sent before you press Enter. Local suggestions still work with this off.", TextWrapping = TextWrapping.Wrap });
     }
 
     private void BuildPrivacyPane()
@@ -330,58 +331,81 @@ public sealed partial class SettingsWindow : Window
             if (SettingsRoot.XamlRoot is { } root) await _main.ForgetCurrentAutomaticDraftAsync(root);
         };
         AddSettingsControl(forgetDraft);
-        AddSettingsSection("Tracking and cookies");
+        AddSettingsSection("Tracking prevention");
         AddComboRow("Tracking prevention:", "tracking_prevention", "balanced",
-            [("off", "Off"), ("basic", "Basic"), ("balanced", "Balanced"), ("strict", "Strict")]);
-
-        AddComboRow("Cookie policy:", "cookie_policy", "block_third_party",
-            [("allow_all", "Allow all cookies"), ("block_third_party", "Block third-party cookies"), ("block_all", "Block all cookies")]);
+            [("off", "Off"), ("basic", "Basic"), ("balanced", "Balanced"), ("strict", "Strict")],
+            _main.ApplyTrackingPreference);
+        AddSettingsControl(new TextBlock { Text = "WebView2 manages cookies and permissions. Meridian does not offer a separate cookie-blocking policy.", TextWrapping = TextWrapping.Wrap });
 
         AddSettingsSection("Browsing data");
         var clearRow = CreateSettingsActionRow(390);
-        var rangeCombo = new ComboBox { Width = 180 };
-        rangeCombo.Items.Add(new ComboBoxItem { Content = "Last hour", Tag = "1h" });
-        rangeCombo.Items.Add(new ComboBoxItem { Content = "Last 24 hours", Tag = "24h" });
-        rangeCombo.Items.Add(new ComboBoxItem { Content = "Last 7 days", Tag = "7d" });
-        rangeCombo.Items.Add(new ComboBoxItem { Content = "All history", Tag = "all" });
-        rangeCombo.SelectedIndex = 3;
-        var clearBtn = new Button { Content = "Clear History & Site Data" };
-        clearBtn.Click += (_, _) => _main.Store.ClearHistory();
-        clearRow.Children.Add(rangeCombo);
-        clearRow.Children.Add(clearBtn);
+        var range = new ComboBox { Width = 155 };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(range, "History time range");
+        range.Items.Add("Last hour");
+        range.Items.Add("Last 24 hours");
+        range.Items.Add("Last 7 days");
+        range.Items.Add("All history");
+        range.SelectedIndex = 0;
+        var clearHistory = new Button { Content = "Clear History" };
+        var clearSite = new Button { Content = "Clear All History & Site Data" };
+        var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        clearHistory.Click += async (_, _) => await ClearAsync(false);
+        clearSite.Click += async (_, _) => await ClearAsync(true);
+        clearRow.Children.Add(range);
+        clearRow.Children.Add(clearHistory);
         AddSettingsControl(clearRow);
+        AddSettingsControl(clearSite);
+        AddSettingsControl(status);
+
+        async Task ClearAsync(bool allSiteData)
+        {
+            if (SettingsRoot.XamlRoot is not { } root) return;
+            var choice = range.SelectedIndex;
+            clearHistory.IsEnabled = clearSite.IsEnabled = false;
+            try
+            {
+                var confirm = new ContentDialog
+                {
+                    XamlRoot = root,
+                    Title = allSiteData ? "Clear all history and site data?" : "Clear history for this profile?",
+                    Content = allSiteData
+                        ? "This clears all history, cookies, and site storage in this profile. It closes its open tabs, forgets the saved session, and may sign you out. Bookmarks, saved passwords, drafts, and downloaded files are kept."
+                        : "This clears browsing and search history for the selected time. Cookies, site data, and saved tabs are kept.",
+                    PrimaryButtonText = "Clear",
+                    CloseButtonText = "Cancel",
+                    DefaultButton = ContentDialogButton.Close
+                };
+                if (await confirm.ShowAsync() != ContentDialogResult.Primary) return;
+                var age = choice switch { 0 => TimeSpan.FromHours(1), 1 => TimeSpan.FromDays(1), 2 => TimeSpan.FromDays(7), _ => (TimeSpan?)null };
+                status.Text = "Clearing…";
+                await _main.ClearPrivacyDataAsync(age, allSiteData);
+                status.Text = allSiteData ? "History and site data cleared." : "Browsing and search history cleared.";
+            }
+            catch (Exception ex)
+            {
+                Diagnostics.Log("Privacy", $"Clear failed ({ex.GetType().Name}).");
+                status.Text = "Meridian could not finish clearing. Some data may remain.";
+            }
+            finally { clearHistory.IsEnabled = clearSite.IsEnabled = true; }
+        }
     }
 
     private void BuildWebsitesPane()
     {
         AddHeading("Websites");
         AddSettingsSection("Site permissions");
-        var raw = _main.Store.GetSetting("site_settings", "");
-        var sites = string.IsNullOrWhiteSpace(raw)
-            ? new List<string> { "example.com | Zoom: 100% | Pop-ups: Block | Camera: Ask" }
-            : raw.Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList();
-
-        foreach (var site in sites)
+        AddSettingsControl(new TextBlock
         {
-            var row = new StackPanel { Spacing = 8 };
-            var siteName = new TextBlock { Text = site, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
-            var rem = new Button { Content = "Remove", Tag = site };
-            rem.Click += (_, _) =>
-            {
-                sites.Remove(site);
-                _main.Store.SetSetting("site_settings", string.Join("\n", sites));
-                RenderPane("Websites");
-            };
-            row.Children.Add(siteName);
-            row.Children.Add(rem);
-            AddSettingsControl(row);
-        }
+            Text = "WebView2 handles website permission prompts. Meridian does not currently provide a separate per-site permissions editor.",
+            TextWrapping = TextWrapping.Wrap
+        });
     }
 
     private void BuildExtensionsPane()
     {
         AddHeading("Extensions");
         AddSettingsSection("AdGuard and extensions");
+        AddSettingsControl(new TextBlock { Text = "Chrome Web Store installation is disabled until Meridian can verify package signatures. Existing extensions can be managed below.", TextWrapping = TextWrapping.Wrap });
         var status = new TextBlock { Text = _main.AdGuardDisplayStatus, TextWrapping = TextWrapping.Wrap };
         var extensionLayout = new Grid { ColumnSpacing = 10, RowSpacing = 8, HorizontalAlignment = HorizontalAlignment.Stretch };
         extensionLayout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(200) });

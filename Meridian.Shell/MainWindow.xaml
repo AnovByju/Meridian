@@ -663,11 +663,8 @@
         </Border>
 
         <InfoBar x:Name="StartupWarningBar" Grid.Row="4" VerticalAlignment="Top" IsOpen="False" Severity="Warning" Title="Data Recovery" />
-        <InfoBar x:Name="StoreBanner" Grid.Row="4" VerticalAlignment="Top" IsOpen="False" Severity="Informational" Title="Chrome Web Store Extension" Message="Install this extension directly in Meridian.">
-            <InfoBar.ActionButton>
-                <Button Content="Add to Meridian" Click="OnStoreBannerInstallClick" />
-            </InfoBar.ActionButton>
-        </InfoBar>
+        <!-- Chrome Web Store downloads are disabled until authenticated intake is available. -->
+
         <InfoBar x:Name="MeridianEggNotice" Grid.Row="4" IsOpen="False" Severity="Informational"
                  IsIconVisible="False" IsClosable="True" VerticalAlignment="Bottom" HorizontalAlignment="Center"
                  Margin="15,10,15,20" MaxWidth="510" />

@@ -72,9 +72,9 @@ internal sealed class LocalDataStore
         try { File.WriteAllText(_settingsPath, JsonSerializer.Serialize(_settings)); } catch { }
     }
 
-    public void ClearHistory(TimeSpan? maxAge = null)
+    public void ClearHistory(TimeSpan? maxAge = null, bool requirePersistence = false)
     {
-        RecentSearches.Clear(maxAge);
+        RecentSearches.Clear(maxAge, requirePersistence);
         if (maxAge is null)
             History.Clear();
         else
@@ -82,7 +82,8 @@ internal sealed class LocalDataStore
             var cutoff = DateTime.UtcNow - maxAge.Value;
             History.RemoveAll(h => h.VisitedUtc >= cutoff);
         }
-        try { File.WriteAllText(_historyPath, JsonSerializer.Serialize(History)); } catch { }
+        if (requirePersistence) File.WriteAllText(_historyPath, JsonSerializer.Serialize(History));
+        else SaveJson(_historyPath, History);
     }
 
     public string GetFaviconCachePath(string pageUrl)
@@ -302,11 +303,6 @@ internal sealed class LocalDataStore
         return string.Equals(Path.GetFileName(uri.LocalPath), "startpage.html", StringComparison.OrdinalIgnoreCase);
     }
 
-    public void ClearHistory()
-    {
-        History.Clear();
-        SaveJson(_historyPath, History);
-    }
 
     public BookmarkEntry AddBookmark(string title, string url)
     {
@@ -334,6 +330,8 @@ internal sealed class LocalDataStore
         var state = new SessionState(urls.ToList(), activeIndex, RestoreSessionOnLaunch);
         SaveJson(_sessionPath, state);
     }
+
+    internal void ForgetLegacySession() => File.Delete(_sessionPath);
 
     public SessionState? LoadSession()
     {

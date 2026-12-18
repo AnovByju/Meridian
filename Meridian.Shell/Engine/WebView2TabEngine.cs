@@ -157,6 +157,14 @@ public sealed partial class WebView2TabEngine : IBrowserTabEngine
     public Task<string> CallDevToolsProtocolAsync(string method, string parametersJson) =>
         _core is null ? Task.FromResult("") : _core.CallDevToolsProtocolMethodAsync(method, parametersJson).AsTask();
 
+    internal static CoreWebView2TrackingPreventionLevel ResolveTrackingPreference(string value) => value switch
+    {
+        "off" => CoreWebView2TrackingPreventionLevel.None,
+        "basic" => CoreWebView2TrackingPreventionLevel.Basic,
+        "strict" => CoreWebView2TrackingPreventionLevel.Strict,
+        _ => CoreWebView2TrackingPreventionLevel.Balanced
+    };
+
     public async Task InitializeAsync(TabEngineOptions options, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
@@ -178,7 +186,7 @@ public sealed partial class WebView2TabEngine : IBrowserTabEngine
         if (!string.IsNullOrEmpty(options.UserAgent))
             _core.Settings.UserAgent = options.UserAgent;
 
-        _core.Profile.PreferredTrackingPreventionLevel = CoreWebView2TrackingPreventionLevel.Balanced;
+        _core.Profile.PreferredTrackingPreventionLevel = ResolveTrackingPreference(options.TrackingPreference);
 
         _core.NavigationStarting += (_, e) =>
         {

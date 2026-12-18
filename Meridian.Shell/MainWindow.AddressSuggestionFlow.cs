@@ -47,7 +47,7 @@ public sealed partial class MainWindow
         var engine = Store.GetSetting("search_engine", "google");
         if (local.Length == 10 || !AddressSuggestionProvider.AllowsWebQuery(query, engine) ||
             (_isSelfTest && _suggestionFixture is null) ||
-            Store.GetSetting("search_suggestions", "1") == "0")
+            !Store.GetBoolSetting("search_suggestions", false))
             return;
         var request = new CancellationTokenSource();
         _searchRequest = request;
@@ -63,7 +63,8 @@ public sealed partial class MainWindow
             var phrases = await (_suggestionFixture ?? AddressSuggestionProvider.GoogleAsync)(query, request.Token);
             if (request.IsCancellationRequested || number != _searchRequestNumber || !_isAddressEditing ||
                 raw != _typedSearchText || AddressBar.Text != raw || phrases.Count == 0 ||
-                !Store.GetSetting("search_engine", "google").Equals("google", StringComparison.OrdinalIgnoreCase)) return;
+                !Store.GetSetting("search_engine", "google").Equals("google", StringComparison.OrdinalIgnoreCase) ||
+                !Store.GetBoolSetting("search_suggestions", false)) return;
 
             var names = new HashSet<string>(local.Select(row => row.Title), StringComparer.OrdinalIgnoreCase);
             var results = new List<AddressSuggestion>(local);
@@ -243,7 +244,7 @@ private void SelectSearchRow(int index, bool scroll, bool fromPointer = false)
         const string stale = "meridian fixture stale";
         const string fresh = "meridian fixture fresh";
         var oldEngine = Store.GetSetting("search_engine", "google");
-        var oldSuggestions = Store.GetSetting("search_suggestions", "1");
+        var oldSuggestions = Store.GetSetting("search_suggestions", "0");
         var slow = new TaskCompletionSource<IReadOnlyList<string>>(TaskCreationOptions.RunContinuationsAsynchronously);
         try
         {

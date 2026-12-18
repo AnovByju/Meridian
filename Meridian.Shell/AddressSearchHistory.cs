@@ -42,14 +42,14 @@ internal sealed class AddressSearchHistory(string profileRoot, bool safeMode)
             return true;
         }
     }
-    internal void Clear(TimeSpan? maxAge)
+    internal void Clear(TimeSpan? maxAge, bool requirePersistence = false)
     {
         if (safeMode) return;
         lock (Gate)
         {
             if (maxAge is null) Entries.Clear();
             else Entries.RemoveAll(entry => entry.SearchedUtc >= DateTimeOffset.UtcNow - maxAge.Value);
-            Save();
+            Save(requirePersistence);
         }
     }
 
@@ -79,7 +79,7 @@ internal sealed class AddressSearchHistory(string profileRoot, bool safeMode)
         }
     }
 
-    private void Save()
+    private void Save(bool requirePersistence = false)
     {
         var temp = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
@@ -91,6 +91,7 @@ internal sealed class AddressSearchHistory(string profileRoot, bool safeMode)
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Diagnostics.Log("WARN", $"Recent searches could not be saved: {ex.GetType().Name}");
+            if (requirePersistence) throw;
         }
         finally
         {

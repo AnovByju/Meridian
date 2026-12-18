@@ -1778,7 +1778,8 @@ public sealed partial class MainWindow : Window
             ProfileId: _profileId,
             Kind: ProfileKind.Persistent,
             UserDataFolder: _dataRoot,
-            InitialUri: waitForPopupNavigation ? null : uri ?? StartPageUri);
+            InitialUri: waitForPopupNavigation ? null : uri ?? StartPageUri,
+            TrackingPreference: Store.GetSetting("tracking_prevention", "balanced"));
 
         var engine = await factory.CreateAsync(options);
         var tab = new BrowserTab(engine) { IsPinned = isPinned, InitialTabAddress = options.InitialUri };
@@ -2361,7 +2362,7 @@ public sealed partial class MainWindow : Window
             StartAddressLoadingAnimation();
         else
             CompleteAddressLoadingAnimation();
-        StoreBanner.IsOpen = s.Uri is not null && Meridian.Core.Extensions.ChromeStoreClient.TryParseExtensionId(s.Uri.AbsoluteUri, out _);
+
 
         HideToolbarTooltip();
         if (!_isAddressEditing && AddressBar.FocusState == FocusState.Unfocused)
