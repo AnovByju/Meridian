@@ -16,11 +16,31 @@ internal static class WorkspaceSessions
     {
         if (string.IsNullOrWhiteSpace(url) || url.Length > 8192 ||
             !Uri.TryCreate(url, UriKind.Absolute, out var uri)) return StartPage;
-        if ((uri.Scheme is "http" or "https") && uri.UserInfo.Length == 0) return uri.AbsoluteUri;
+        if ((uri.Scheme is "http" or "https") && uri.UserInfo.Length == 0)
+        {
+            // Do not retain common sign-in callback secrets in a restore snapshot.
+            // Keep normal search text and router fragments working as before.
+            if (!ContainsAuthParameter(uri.Query) && !ContainsAuthParameter(uri.Fragment)) return uri.AbsoluteUri;
+            return new UriBuilder(uri) { Query = "", Fragment = "" }.Uri.AbsoluteUri;
+        }
         if (uri.IsFile && !uri.IsUnc && !Path.GetFileName(uri.LocalPath).Equals("startpage.html", StringComparison.OrdinalIgnoreCase))
             return uri.AbsoluteUri;
         if (uri.AbsoluteUri == "about:blank") return "about:blank";
         return StartPage;
+    }
+
+    private static bool ContainsAuthParameter(string component)
+    {
+        foreach (var field in component.TrimStart('?', '#').Split(['&', '?', ';', '#']))
+        {
+            var separator = field.IndexOf('=');
+            if (separator <= 0) continue;
+            var key = Uri.UnescapeDataString(field[..separator]).ToLowerInvariant();
+            if (key is "access_token" or "refresh_token" or "id_token" or "oauth_token" or "oauth_verifier"
+                or "token" or "password" or "client_secret" or "code" or "assertion" or "samlresponse")
+                return true;
+        }
+        return false;
     }
 
     internal static string NormalizeGroup(string? value) => string.IsNullOrWhiteSpace(value)

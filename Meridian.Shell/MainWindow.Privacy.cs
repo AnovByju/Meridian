@@ -24,6 +24,10 @@ public sealed partial class MainWindow
             profile.PreferredTrackingPreventionLevel = WebView2TabEngine.ResolveTrackingPreference(value);
     }
 
+    private bool OnlyBlankTabsRemain() => WindowsSharingPrivacyProfile().All(window =>
+        window.Tabs.Count == 1 && window.Tabs.All(tab =>
+            (tab.Engine.State.Uri ?? tab.InitialTabAddress)?.AbsoluteUri == "about:blank"));
+
     internal async Task ClearPrivacyDataAsync(TimeSpan? historyAge, bool clearSiteData)
     {
         if (Store.SafeMode || !ClearingProfiles.Add(_profileId))
@@ -53,6 +57,8 @@ public sealed partial class MainWindow
                 }
             }
 
+            if (clearSiteData && !OnlyBlankTabsRemain())
+                throw new InvalidOperationException("A tab or window opened during the clear. Try again.");
             var profiles = LiveWebProfiles().ToArray();
             if (profiles.Length == 0)
                 throw new InvalidOperationException("No active browser profile is available.");
@@ -70,6 +76,8 @@ public sealed partial class MainWindow
                 }
                 else await profile.ClearBrowsingDataAsync(kinds);
             }
+            if (clearSiteData && !OnlyBlankTabsRemain())
+                throw new InvalidOperationException("A tab or window opened during the clear. Some data may have been recreated.");
             foreach (var store in windows.Select(w => w.Store).Distinct())
                 store.ClearHistory(clearSiteData ? null : historyAge, requirePersistence: true);
             foreach (var window in windows)

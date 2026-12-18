@@ -366,7 +366,7 @@ internal sealed class LocalDataStore
     public void SaveSession(IEnumerable<string> urls, int activeIndex)
     {
         if (!RestoreSessionOnLaunch) return;
-        var state = new SessionState(urls.ToList(), activeIndex, RestoreSessionOnLaunch);
+        var state = new SessionState(urls.Select(WorkspaceSessions.NormalizeUrl).ToList(), activeIndex, RestoreSessionOnLaunch);
         SaveJson(_sessionPath, state);
     }
 
